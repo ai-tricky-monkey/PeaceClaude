@@ -19,6 +19,7 @@
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/Go-零第三方依赖标准库-00ADD8?style=flat-square&logo=go" alt="Zero Dependencies Go" />
   <img src="https://img.shields.io/badge/出站门禁-Fail--Closed%20%2B%20pf-0D9488?style=flat-square" alt="Fail-Closed + pf" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-AGPL--3.0-2563EB?style=flat-square" alt="License AGPL-3.0" /></a>
 </p>
 
 ---
@@ -265,3 +266,33 @@ peacegate lock "maintenance"            # 触发 Fail-Closed 紧急锁网并切�
    - PeaceGate 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，并不绕过任何服务的使用条款，也无法保证账号永不受限——请遵守各 AI 服务商的使用政策。
 5. **工作台接入安全边界**：
    - 接入只改写已备份且可回滚的应用配置；运行中的应用只会被优雅重启，绝不强杀。
+
+### T3 Code / Orca 接入安全与官方风控边界
+
+很多用户在启用 **Orca** 或 **T3 Code** 一键接入前最关心：「这样接是否安全？会不会被 **Claude** 或 **Google Antigravity** 官方判定违规封号？」
+
+- **PeaceGate 自身做到的安全保证（可直接在源码中审计）**：
+  1. **零 TLS 解密（无 MITM）、不篡改官方客户端**：本地代理仅走标准 HTTPS `CONNECT` 透传，不安装自签根证书、不解密会话内容、不伪造 TLS 或 User-Agent；启动器剥离宿主机残留的 `ANTHROPIC_BASE_URL`、`ANTHROPIC_API_KEY`、`NODE_EXTRA_CA_CERTS` 后，直接 `exec` 拉起你本机安装的**官方原版 `claude` / `agy` 二进制**。
+  2. **绝不跨目录窃取或复制凭据**：各档案严格隔离 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME`，绝不从 `~/.claude` 复制 OAuth 凭据，并主动关闭 Orca 的独立用量裸探测避免绕过门禁。
+  3. **排除 `accounts.google.com` 登录页**：Antigravity 与 Gemini 域包仅让纯 API 域名走静态出口，Google 登录页面仍走本机直连，减少多因素认证和登录异常风控。
+  4. **写前备份、写后读回校验、随时回滚**：Orca 采用 SQLite `revision` 乐观锁写入，T3 Code 原子写入 `settings.json`，所有改写先备份至 `~/.peaceclaude/backups/integrations/`，随时可执行 `peacegate integrate rollback` 恢复。
+- **真正可能引发官方封号的 4 条现实边界（务必遵守）**：
+  1. **官方订阅 OAuth 用于第三方外壳的条款边界**：T3 Code / Orca 在本地拉起官方原版 CLI，远比“抽取 OAuth Token 给三方中转服务端”稳妥；但消费级订阅仍受限于厂商服务条款——高并发自动化场景建议使用官方 API Key，**切勿**使用逆向伪造 Client ID 或多号刷免费额度的非官方客户端（这类服务端行为识别，任何静态 IP 工具都无法替你免责）。
+  2. **上游静态 IP 质量**：PeaceGate 负责锁死你配置的静态 IP 不漂移不回退直连；若上游 IP 本身属于万人骑共享机房或已被风控拉黑，仍会被限流或封号，请使用独享干净的静态住宅 / ISP IP。
+  3. **同一账号避免 Split-IP 并发**：在 PeaceGate 切换账号档案后请及时点击「同步当前档案」（`peacegate integrate sync`），避免同一账号同时在未受护航的设备或不同出口 IP 上并发登录。
+  4. **不要绕过包装器裸跑**：请始终通过接入后的工作台或 `peacegate cli` / `peacegate run` 启动，避免手动跑裸二进制泄漏宿主机真实 IP 与 `Asia/Shanghai` 时区。
+
+---
+
+## 致谢
+
+- PeaceGate 的防风控理念受到开源社区 Fail-Closed 静态出口隔离实践（包括 `Claude-Cage` 普及的隔离校验思路）的启发，并在本项目中以零虚拟机、零第三方依赖的纯 Go 本地守护与原生 SwiftUI 架构独立原创实现。
+- 浏览器环境信号公开检测能力致谢 [`fuck-claude.app`](https://fuck-claude.app/)。
+
+---
+
+## 开源协议（License）
+
+本项目采用 **GNU Affero General Public License v3.0 only（`AGPL-3.0-only`）** 开源，完整条款见 [`LICENSE`](LICENSE)，版权、商标保留与 App Store 分发说明见 [`NOTICE`](NOTICE)。
+
+简明说明：任何修改并分发本软件（或将修改版本作为网络服务对外提供）的衍生作品，均须在 `AGPL-3.0-only` 下同步公开相应源码并保留原始署名；代码开源协议不授予 `PeaceGate` / `安门` / `PeaceSwitch` 商标的冒名使用权，版权持有人保留官方 App Store 分发及商业双许可权利。

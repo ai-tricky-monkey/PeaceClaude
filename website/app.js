@@ -144,6 +144,8 @@
       faq_a7: 'No. Packs are opt-in (<code>peacegate providers enable &lt;id&gt;</code>) and hot-apply to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> keep using your local direct path; only pure API hostnames — for example Antigravity OAuth token refresh — go through the static IP. The Claude pack is always on.',
       faq_q8: 'Is one-click Orca / T3 Code integration safe? Will it kill my running app?',
       faq_a8: 'PeaceGate only rewrites application settings it has backed up first (<code>~/.peaceclaude/backups/integrations/</code>) and reads them back after writing. A running app is quit gracefully and relaunched — never force-killed (use <code>--no-restart</code> to skip the relaunch). <code>peacegate integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> restores the backup at any time.',
+      faq_q9: 'Is wiring T3 Code / Orca safe? Could Claude or Antigravity ban my account?',
+      faq_a9: 'PeaceGate performs zero TLS MITM, never patches official binaries, never copies OAuth tokens across profiles, and keeps <code>accounts.google.com</code> direct — Orca and T3 Code simply invoke your authentic local CLI through the static-IP gate. Still, follow three rules: use a clean dedicated static IP, avoid unofficial clients that spoof IDs to scrape free quotas, and sync profiles instead of splitting one account across two IPs.',
       bnd_4: '<strong>No Compliance Bypass:</strong> PeaceGate provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service\'s terms and cannot guarantee an account will never be restricted — follow each provider\'s usage policy.',
     },
     zh: {
@@ -288,6 +290,8 @@
       faq_a7: '不会。域包需要手动开启（<code>peacegate providers enable &lt;id&gt;</code>），开启后 PAC、网关策略与原生浏览器护航同时热生效。<code>accounts.google.com</code> 等登录页仍走本机直连；只有纯 API 域名（例如 Antigravity 的 OAuth 令牌刷新）才走静态 IP。Claude 域包始终开启。',
       faq_q8: 'Orca / T3 Code 一键接入安全吗？会强杀我正在运行的应用吗？',
       faq_a8: 'PeaceGate 只改写已先备份的应用配置（<code>~/.peaceclaude/backups/integrations/</code>），写后读回校验。运行中的应用只会被优雅退出再重启，绝不强杀（加 <code>--no-restart</code> 可跳过重启）。随时可用 <code>peacegate integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> 恢复备份。',
+      faq_q9: '接入 T3 Code / Orca 安全吗？会不会被 Claude 或 Antigravity 官方判定违规封号？',
+      faq_a9: 'PeaceGate 开源可审计：不做 HTTPS 抓包解密（零 MITM）、不篡改官方二进制、不跨档案复制 OAuth Token，且保持 <code>accounts.google.com</code> 登录页直连——工作台本质上仍是调用你本机原版官方 CLI 经静态出口访问。但请遵守三条底线：选用干净独享静态 IP、勿用伪造 Client ID 刷额度的非官方工具，并在切号后同步工作台，避免同号 Split-IP。',
       bnd_4: '<strong>不绕过任何服务条款：</strong>PeaceGate 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，并不绕过任何服务的使用条款，也无法保证账号永不受限——请遵守各 AI 服务商的使用政策。',
     },
   };

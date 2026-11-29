@@ -1,0 +1,31 @@
+PeaceGate (formerly PeaceClaude)
+Copyright (C) 2026 ai-tricky-monkey (https://github.com/ai-tricky-monkey/PeaceClaude)
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License (only).
+
+License identifier: GNU Affero General Public License v3.0 only (SPDX-License-Identifier: AGPL-3.0-only)
+See the LICENSE file in the repository root for the full license text.
+
+TRADEMARK RESERVATION
+---------------------
+The names "PeaceGate", "安门", "PeaceSwitch", and official logos/icons in this
+repository are NOT licensed for trademark use under the AGPL-3.0 license.
+Modified or redistributed versions must not use these marks in a manner that
+implies official endorsement or creates confusion with official releases from
+ai-tricky-monkey.
+
+DUAL LICENSING & APPLE APP STORE DISTRIBUTION
+---------------------------------------------
+The copyright holder reserves the right to distribute this software (including
+official PeaceSwitch iOS builds on the Apple App Store) and offer commercial
+arrangements under separate dual-licensing terms.
+
+EXTERNAL CONTRIBUTIONS (PULL REQUESTS)
+--------------------------------------
+By submitting a Pull Request or patch to this repository, contributors confirm
+that their contribution is original work or properly authorized for open-source
+distribution, and grant the copyright holder the right to include the
+contribution under AGPL-3.0-only as well as official compliant distributions
+(including Apple App Store PeaceSwitch builds).

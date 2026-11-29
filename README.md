@@ -19,6 +19,7 @@
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/Go-100%25%20Stdlib%20Zero--Deps-00ADD8?style=flat-square&logo=go" alt="Zero Dependencies Go" />
   <img src="https://img.shields.io/badge/egress-Fail--Closed%20%2B%20pf-0D9488?style=flat-square" alt="Fail-Closed + pf" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-2563EB?style=flat-square" alt="License AGPL-3.0" /></a>
 </p>
 
 ---
@@ -260,3 +261,33 @@ PeaceGate optimizes for **zero-friction native speed and deterministic network/f
 3. **Host browser extension safety**: Chromium browsers on macOS block silent force-installation of unsigned extensions; PeaceGate generates the domain-scoped MV3 bundle locally, guides a 10-second developer-mode load per chosen browser, and verifies active status directly from browser `Preferences`.
 4. **No compliance bypass**: PeaceGate provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service's terms and cannot guarantee that an account will never be restricted — follow each provider's usage policy.
 5. **Workbench integration safety**: integration only rewrites application configuration that has been backed up and can be rolled back; running apps are only restarted gracefully, never force-killed.
+
+### T3 Code / Orca Integration Safety & Official ToS Boundaries
+
+Users frequently ask whether wiring **Orca** or **T3 Code** into PeaceGate will trigger **Claude / Anthropic** or **Google Antigravity** abuse detection or account bans:
+
+- **What PeaceGate itself guarantees (verified in local Go source)**:
+  1. **Zero TLS MITM / Zero Binary Patching**: HTTPS connections pass through standard `CONNECT` tunnels without installing root certificates, decrypting traffic, or spoofing TLS/User-Agent signatures. The launcher (`peacegate cli`) strips polluting host relay env vars (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `NODE_EXTRA_CA_CERTS`) and `exec`s your authentic upstream `claude` / `agy` binary.
+  2. **No Cross-Account Token Copying**: PeaceGate isolates `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME` per profile and never copies `~/.claude` OAuth credentials across profiles.
+  3. **Direct Google Login Pages**: The Antigravity and Gemini packs explicitly exclude `accounts.google.com` so interactive Google Sign-In traffic stays direct while only backend API endpoints (`cloudcode-pa.googleapis.com`, `oauth2.googleapis.com`, etc.) use your static IP.
+  4. **Backed-Up & Reversible Writes**: Settings updates in Orca (optimistic revision lock on SQLite) and T3 Code (`settings.json`) are backed up under `~/.peaceclaude/backups/integrations/`, verified by read-back, and reversible via `peacegate integrate rollback`.
+- **Four Real Ban Boundaries Users Must Keep in Mind**:
+  1. **Official Subscription OAuth Policies**: Launching your local official `claude` / `agy` CLI from Orca or T3 Code is far safer than extracting OAuth tokens into third-party relays, yet consumer subscriptions still remain subject to each vendor's Terms of Service — for heavy unattended automation, prefer official API keys, and **never** use unofficial tools that spoof client IDs or scrape free quotas (no static IP can protect against server-side behavior detection).
+  2. **Upstream Static IP Reputation**: PeaceGate locks whichever upstream static IP you configure; shared or flagged datacenter IPs can still be rejected by providers (use a clean dedicated residential/ISP IP).
+  3. **No Split-IP Logins**: Always click **Sync Current Profile** (`peacegate integrate sync`) after switching PeaceGate profiles, and avoid signing in with the same account concurrently from an unshielded device on another IP.
+  4. **Never Bypass the Gate Wrapper**: Always invoke `claude` / `agy` through PeaceGate rather than running a bare unproxied binary that leaks `Asia/Shanghai` or local IPs.
+
+---
+
+## Acknowledgements
+
+- PeaceGate's security architecture was inspired by open-source community research into Fail-Closed static-IP isolation (including concepts popularized by `Claude-Cage`), implemented here from scratch as an independent zero-VM pure-Go native daemon and SwiftUI companion.
+- Browser posture verification relies on the public diagnostics hosted at [`fuck-claude.app`](https://fuck-claude.app/).
+
+---
+
+## License
+
+PeaceGate is open source under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. See [`LICENSE`](LICENSE) for the full terms and [`NOTICE`](NOTICE) for copyright, trademark reservation (`PeaceGate`, `PeaceSwitch`), Apple App Store dual-licensing, and external Pull Request terms.
+
+In short: anyone who distributes modified versions or runs a modified version as a network service must release the corresponding source code under `AGPL-3.0-only`, while preserving attribution notices and without claiming official brand endorsement.
