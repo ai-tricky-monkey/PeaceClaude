@@ -1,0 +1,41 @@
+# PeaceGate（安门，原 PeaceClaude）— Project Context & Domain Glossary
+
+## Purpose
+`peacegate`（PeaceGate / 安门，原 PeaceClaude，命令兼容别名 `pgate` / `peaceclaude` / `pclaude`）是一套面向 macOS 的**零虚拟机、轻量级、Fail-Closed 静态 IP 隔离与全链路安全工具套件**，定位为 **One static-IP gate for every AI**：用同一道静态 IP 出口门禁安全、稳定、无感地使用 **Claude Desktop / Claude Code CLI**，并通过 **Provider Pack（AI 安全域包）** 与 **Multi-Product Profile（多产品独立隔离档案）** 覆盖 **Claude / Antigravity / GPT·Codex / Gemini CLI / Cursor**，通过 **Workbench Integration（工作台接入）** 幂等一键接入 **Orca 与 T3 Code**。数据目录 `~/.peaceclaude/`、端口 18897/18898/18899、LaunchAgent `com.peaceclaude.daemon` 与 PAC `/peaceclaude.pac` 双轨兼容保持不变（新增 `/peacegate.pac` 别名）。当前版本 **v0.3.0**，`go.mod` 声明 `go 1.25.0` 且保持 **0 外部第三方依赖**（纯 Go 标准库，Orca SQLite 通过系统 `/usr/bin/sqlite3` CLI 操作）；`go test -race ./...` 覆盖全仓 17 个 Go 包中 15 个有测试包并通过测试（另 2 个纯资源/常量包无测试文件）。
+
+它融合了：
+- **ReClaude (`recode.cat`)** 的轻量单二进制体验：统一托管 CLI 与 Desktop、共用本地代理守护进程、原生 macOS `.app` 启动器、直通域名泄漏审计（`leaks`）、脱敏本地抓包（`capture`）、多账号 Profile 隔离、全局规则共享（`rules`）、macOS Cowork `vm-proxy` 与医生自检（`doctor`）。
+- **Claude-Cage (`Lee-xeo/Claude-Cage`)** 的核心防风控安全理念：Fail-Closed 永不直连回退、多源出口 IP 强验证、时区/语言随出口 IP 自动同步、环境与指纹体检（含 FuckClaude 浏览器侧检查项）、多环境隔离与可恢复指纹清理、现代化可视化控制台。
+- **macOS 原生界面入口 (`/Applications/PeaceGate.app`)**: 双击打开基于 Swift + WKWebView 的原生管理窗口（`http://127.0.0.1:18899/#accounts`），严格按 **Unslop** (`@heydamir`, CC-BY-4.0) 极简精密仪器规范为 PeaceGate 原创设计，采用单一分组固定侧栏（共 10 个导航分页：工作台区 `#accounts`/`#integrations`/`#security`/`#leaks`/`#capture` + 系统与连接区 `#remote`/`#appearance`/`#network`/`#storage`/`#cli`）、单行顶部遥测轨与非对称工作流：
+  - **多账号中心**：顶部紧凑「多 AI 安心护航矩阵」状态带（一眼掌握 Claude / Antigravity / GPT·Codex / Gemini CLI / Cursor 域包、档案与实时流量并直达管理）+「当前使用」账号宽幅焦点仪表卡（随当前主题主色 `--accent` 边框高亮 + 实心胶囊标签）+ 下方列对齐待命账号清单（准确区分 `已激活` vs `未登录` 与独立 `Desktop PID`、自动识别仅 Desktop 登录的 `Free` 档案及无付费配额明确提示、彩色套餐胶囊、每账号直接显示可跳转的 0-100 安全得分与二次确认删除，长名称自动截断并悬停显示全名）；
+  - **AI 产品与工作台中心（`#integrations`）**：上半区「受护 AI 产品矩阵」按产品聚合 5 个 AI 的域包开关、受护域名展开、放行/拦截/泄漏流量、CLI 版本角标、独立隔离 Profile 切换/新建/删除/路径复制/Finder 打开与 `peacegate run` 启动命令；中段「本机 AI CLI 版本与更新」实时检测本机 Claude Code / Codex / Gemini CLI 版本与远端更新并支持一键升级（升级 Claude 后自动保留 PeaceGate 静态 IP 包装，升级 Codex 不破坏本地 wrapper）；下半区提供 Claude Code CLI、Orca、T3 Code 的只读检测、严格无变更短路幂等一键接入（已一致则不新建冗余备份也不重启）、当前绑定档案的 Claude CLI 登录态提醒（绝不跨号复制 `~/.claude` 凭据）、`CODEX_HOME` 联动、读回校验、回滚与切号自动同步开关；
+  - **大白话泄漏审计与脱敏抓包（`#leaks` / `#capture`）**：支持按 AI 产品筛选计数、通俗事件/动作翻译、点击任意记录从右侧滑出结构化详情抽屉 `#inspect-drawer`（说明发生了什么、脱敏 Header 表与一键复制脱敏 JSON）；
+  - **原生浏览器与 Arc Space 护航（`#network`）**：开启系统 PAC 后独立打开浏览器即自动走静态出口；解析 Arc `StorableSidebar.json` 按 Space 分组多选护航（持久化 `ShieldConfig.ArcProtectedProfiles`），未选办公 Space 组不报缺失告警；
+  - **CLI 使用指南页（`#cli`）**：左侧导航独立分区，汇总 5 大分类常用 CLI 命令卡片（含 `peacegate run` / `product-profile`）与一键复制，并醒目提示 CLI 唤起系统浏览器（Arc 等）时须保持系统 PAC 开启或改用隔离浏览器；
+  - **7:5 外观工坊（`#appearance`）**：左侧实时微缩 PeaceGate 仪表画布（实时预览亮/暗、三态安全语义条、表面质感纹理与终端等宽字体）+ 右侧鲜明高辨识度 6+6 原创色板矩阵（浅色 6 套 `paper`/`linen`/`frost`/`stone`/`chalk`/`porcelain` 与深色 6 套 `obsidian`/`midnight`/`slate`/`amber`/`moss`/`plum`，向后兼容历史预设别名）、6 款可叠加表面材质纹理（`none`/`glass`/`droplets`/`wood`/`marble`/`linen-weave`）与自定义前景/底色/强调色及字体尺度调节；
+  - **7:5 远程配对台**：左侧三节点连接拓扑与授权设备管理 + 右侧四角定位配对通行证（纯 Go ISO-18004 SVG 二维码 + 120s 实时倒计时进度条，驱动限权 `/mobile` 控制台）；
+  - **左下角一体式身份控制托盘**：呼出带内联浅/深/跟随速切与 2×2 快捷入口的控制面板，支持 `⌘L` 锁定控制台（代理持续守护不中断）。
+- **网络韧性与 PAC/Policy 单一源**：`egress` 探针采用多源并行竞速 + 瞬态超时 1 次宽容/快速复检（IP/国家违规仍 0 容忍秒锁）；`upstream` / `proxy` 开启 `TCP_NODELAY`、瞬断重试与主备无缝切换、`tunnelBidirectional` 半关闭防泄漏；`pac.go` 与 `policy.go` 共用 Provider Packs 与策略单源：默认 `proxy_auth_domains=false` 时 `accounts.google.com` 与 `www.google.com` 保持 `DIRECT` 直连；启用 `antigravity` 域包时仅纯 API/令牌刷新域（如 `oauth2.googleapis.com`、`cloudcode-pa.googleapis.com`）走静态 IP；勾选 `proxy_auth_domains=true` 后才在 PAC 中代理完整登录辅助域。
+- **本机存储与防关联边界**: 账号数据与隔离环境均存于 `~/.peaceclaude/` 下的 `0700`/`0600` 目录与 JSON 文件（PeaceGate 自身存储为目录 + JSON，非 SQLite；仅在接入第三方 Orca 时通过系统 `/usr/bin/sqlite3` CLI 读写 Orca 数据库），可消除本机文件/Cookie/DeviceUUID 串号，但不能替代多 IP（多号共享同一静态 IP 或相同硬件指纹仍存在服务端关联风险）。
+- **官方个人版 (`1p`) 主端与三方模型边界**: 官方 `Claude.app` 个人版聊天使用私有 Web 会话协议，不支持在保持 `1p` 原生交互体验的同时挂接三方模型 API；三方模型应仅在宿主机独立 CLI 通道使用，绝不强行破解桌面主端。
+
+## Domain Glossary (Canonical Terms)
+- **Egress Gate (出口门禁)**: `peacegate` 守护网关内置的 Fail-Closed 状态机。未验证或出口 IP 偏离预期时处于 `LOCKED`，拒绝一切 Claude/Anthropic 流量，永不回退 DIRECT。_Avoid_: `fallback`、`auto-direct`。
+- **Upstream (上游链路)**: 出口流量实际发往的代理目标，支持 `direct-socks5` / `direct-http`（直连 Webshare 静态 IP，零 Split-IP）与 `local-proxy`（接入本机 Clash Verge `127.0.0.1:7897`）。
+- **Profile (隔离档案)**: 位于 `~/.peaceclaude/profiles/<name>/` 的独立身份沙箱，包含独立 `CLAUDE_CONFIG_DIR`、Desktop `--user-data-dir`、隔离登录浏览器目录与模拟指纹元数据。_Avoid_: `org`（无第三方拼车组织语义）、`default slot`。
+- **Shared Rules (共享规则)**: 通过 `peacegate rules` 在所有 Profile 之间共享的全局 `CLAUDE.md`、`skills/`、`agents/`、`hooks/`，保持身份隔离而工作流一致。
+- **Telemetry Shield (遥测阻断盾)**: 网关层与环境变量层联合阻断 `sentry.io`、`statsigapi.net` 等遥测域名与错误上报。
+- **Leak Audit (直通泄漏审计)**: 记录所有经过网关的非白名单/直通域名决策，以及后台 `lsof` 扫描到的宿主机直连 Anthropic socket。
+- **Sanitized Capture (脱敏抓包)**: 网关层可选开启的请求元数据审计，严格剥离 `Authorization`、`Cookie`、`x-api-key`、`Proxy-Authorization` 等一切凭据。
+- **Provider Pack (AI 安全域包)**: 按 AI 服务划分的域名与策略集合，ids 为 `claude`（必选）/ `openai`（GPT·Codex）/ `antigravity` / `cursor`，由 `peacegate providers [list|enable <id>|disable <id>]` 管理；开启即对 PAC、网关策略与原生浏览器护航同时热生效。`accounts.google.com` 等登录页仍走本机直连，仅纯 API 域名（如 Antigravity OAuth 令牌刷新）走静态 IP。_Avoid_: `plugin`、`whitelist`、`profile`（与 Profile 隔离档案混淆）。
+- **Workbench Integration (工作台接入)**: 把 Orca、T3 Code 与全机 `claude` 命令接入 PeaceGate 门禁的一键流程（`peacegate integrate status|<orca|t3code|claude-cli|all>|sync|rollback` 与 Web 控制台「工作台接入」页）；改写前自动备份到 `~/.peaceclaude/backups/integrations/`，写后读回校验，可回滚；切换账号档案时可自动同步。_Avoid_: `patch`、`hook`、`inject`（暗示不可逆或侵入式改写）。
+- **PeaceGate / PeaceSwitch 家族**: **PeaceGate**（安门）是桌面端守护进程 + CLI + Web 工作台，管出口门禁；**PeaceSwitch** 是原生 iOS 伴侣应用，管开关与切号。二者合称 PeaceGate + PeaceSwitch 家族。_Avoid_: 把 PeaceSwitch 称作 PeaceGate 的 iOS 版或 `PeaceClaude iOS`。
+- **Split-IP Risk (分流双出口风险)**: 使用分流型本地代理时，Claude 主域名走静态 IP 而页面辅助域名走宿主机/企业 VPN 出口的现象。
+
+## Hard Security Boundaries
+1. **Fail-Closed Only**: Egress Gate 未通过时，所有 Claude/Anthropic/OAuth 域名必须硬拒绝（503 / 拒连），绝不回退直连。
+2. **No Secret Leakage**: 上游代理密码、API Key、OAuth Token、Cookie 严禁写入日志、抓包、诊断报告、Web UI 或 CLI stdout。
+3. **Never Enable TUN**: 绝不修改 Clash Verge 开启 TUN 模式，绝不破坏宿主机企业 VPN（如飞连）与内网路由。
+4. **Loopback-Only Control Plane + CSRF Guard**: Control API/Web UI 仅绑定 `127.0.0.1`，所有状态变更端点校验 `Host` 与同源 `Origin`。
+5. **Non-Destructive Coexistence**: 不覆盖宿主机原生 `claude`、现有 `reclaude`、现有 `claude-egress-guard` 或原生 `Claude.app` 数据。
+6. **Workbench Integration Safety**: 工作台接入只改写已备份且可回滚的应用配置；运行中应用只优雅重启，绝不强杀。

@@ -1,0 +1,1422 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeaceGate · 静态出口与多 AI 工作台</title>
+  <script>
+    (function () {
+      try {
+        var cached = localStorage.getItem('peaceclaude_appearance');
+        if (cached) {
+          var app = JSON.parse(cached);
+          var mode = app.theme_mode || 'dark';
+          if (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            mode = 'light';
+          }
+          document.documentElement.dataset.theme = mode === 'light' ? 'light' : 'dark';
+          document.documentElement.dataset.texture = app.surface_texture || 'none';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Unified Single-Level Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-head">
+        <img class="brand-logo-img" src="/peace-logo.png" alt="PeaceGate" width="34" height="34" />
+        <div class="brand-meta">
+          <div class="brand-name">PeaceGate</div>
+          <div class="brand-ver mono" id="version-badge">0.1.0</div>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">工作台</div>
+        <nav class="nav-list" role="tablist">
+          <button class="nav-item active" data-tab="accounts" type="button">
+            <span class="nav-ico" data-icon="users"></span>
+            <span class="nav-label">多账号中心</span>
+            <span class="nav-count" id="nav-account-count">1</span>
+          </button>
+          <button class="nav-item" data-tab="integrations" type="button">
+            <span class="nav-ico" data-icon="plug"></span>
+            <span class="nav-label">AI 产品与工作台</span>
+            <span class="nav-count" id="nav-int-count">—</span>
+          </button>
+          <button class="nav-item" data-tab="security" type="button">
+            <span class="nav-ico" data-icon="shield"></span>
+            <span class="nav-label">安全检测</span>
+            <span class="nav-count" id="nav-security-badge">—</span>
+          </button>
+          <button class="nav-item" data-tab="leaks" type="button">
+            <span class="nav-ico" data-icon="alert"></span>
+            <span class="nav-label">泄漏审计</span>
+            <span class="nav-count" id="nav-leak-count">0</span>
+          </button>
+          <button class="nav-item" data-tab="capture" type="button">
+            <span class="nav-ico" data-icon="activity"></span>
+            <span class="nav-label">脱敏抓包</span>
+            <span class="nav-count" id="nav-cap-count">0</span>
+          </button>
+        </nav>
+
+        <div class="nav-group-label">系统与连接</div>
+        <nav class="nav-list" role="tablist">
+          <button class="nav-item" data-tab="remote" type="button">
+            <span class="nav-ico" data-icon="smartphone"></span>
+            <span class="nav-label">远程配对</span>
+          </button>
+          <button class="nav-item" data-tab="appearance" type="button">
+            <span class="nav-ico" data-icon="palette"></span>
+            <span class="nav-label">外观工坊</span>
+          </button>
+          <button class="nav-item" data-tab="network" type="button">
+            <span class="nav-ico" data-icon="sliders"></span>
+            <span class="nav-label">网络与策略</span>
+          </button>
+          <button class="nav-item" data-tab="storage" type="button">
+            <span class="nav-ico" data-icon="database"></span>
+            <span class="nav-label">存储与边界</span>
+          </button>
+          <button class="nav-item" data-tab="cli" type="button">
+            <span class="nav-ico" data-icon="terminal"></span>
+            <span class="nav-label">CLI 使用指南</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Integrated Bottom Status & Command Dock (Original Unslop Tray) -->
+      <div class="sidebar-footer">
+        <div class="gateway-status-strip">
+          <span class="status-dot" id="sb-status-dot"></span>
+          <span id="sb-gateway-status">正在探测网关</span>
+          <code class="mono" id="sb-gateway-ports">:18897</code>
+        </div>
+
+        <div class="dock-tray-wrap">
+          <div class="command-sheet hidden" id="sidebar-command-sheet" role="menu">
+            <div class="sheet-head">
+              <span class="sheet-title">快速控制</span>
+              <div class="quick-theme-seg" id="quick-theme-seg" role="group" aria-label="切换外观模式">
+                <button type="button" data-qmode="light" title="浅色模式"><span class="nav-ico" data-icon="sun"></span></button>
+                <button type="button" data-qmode="dark" title="深色模式"><span class="nav-ico" data-icon="moon"></span></button>
+                <button type="button" data-qmode="system" title="跟随系统"><span class="nav-ico" data-icon="monitor"></span></button>
+              </div>
+            </div>
+
+            <div class="sheet-grid">
+              <button class="sheet-tile" id="pop-go-appearance" role="menuitem" type="button">
+                <span class="nav-ico" data-icon="palette"></span>
+                <span>外观工坊</span>
+              </button>
+              <button class="sheet-tile" id="pop-go-remote" role="menuitem" type="button">
+                <span class="nav-ico" data-icon="smartphone"></span>
+                <span>远程配对</span>
+              </button>
+              <button class="sheet-tile" id="pop-go-settings" role="menuitem" type="button">
+                <span class="nav-ico" data-icon="sliders"></span>
+                <span>网络与策略</span>
+              </button>
+              <button class="sheet-tile" id="pop-go-storage" role="menuitem" type="button">
+                <span class="nav-ico" data-icon="database"></span>
+                <span>存储边界</span>
+              </button>
+            </div>
+
+            <div class="sheet-divider"></div>
+            <button class="sheet-action" id="pop-edit-identity" role="menuitem" type="button">
+              <span class="nav-ico" data-icon="users"></span>
+              <span class="sheet-act-main">昵称与 3D 头像</span>
+              <span class="sheet-act-meta">9 款可选</span>
+            </button>
+            <button class="sheet-action" id="pop-lock-ui" role="menuitem" type="button">
+              <span class="nav-ico" data-icon="lock"></span>
+              <span class="sheet-act-main">锁定控制台</span>
+              <span class="sheet-act-meta">代理运行</span>
+              <kbd class="keycap">⌘L</kbd>
+            </button>
+            <button class="sheet-action" id="pop-restart-gateway" role="menuitem" type="button">
+              <span class="nav-ico" data-icon="refresh-cw"></span>
+              <span class="sheet-act-main">重启安全网关</span>
+              <span class="sheet-act-meta">后台服务</span>
+            </button>
+            <button class="sheet-action" id="pop-stop-active-desktop" role="menuitem" type="button">
+              <span class="nav-ico" data-icon="power"></span>
+              <span class="sheet-act-main">停止当前 Desktop</span>
+            </button>
+          </div>
+
+          <button class="dock-identity-btn" id="account-dock-btn" type="button" aria-expanded="false">
+            <span class="host-monogram" id="sb-host-avatar">P</span>
+            <span class="dock-identity-meta">
+              <strong id="sb-host-name">local</strong>
+              <small id="sb-active-summary">静态隔离 · default</small>
+            </span>
+            <span class="nav-ico" data-icon="chevrons-up-down"></span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <!-- Single-Row Precision Instrument Telemetry Rail -->
+      <header class="top-rail" id="gate-banner" data-state="loading">
+        <div class="rail-left">
+          <span class="rail-status">
+            <span class="status-dot" id="gate-dot"></span>
+            <span id="gate-pill-text">检测出口门禁</span>
+          </span>
+          <span class="rail-sep" aria-hidden="true"></span>
+          <div class="rail-metrics">
+            <span>出口 <strong class="mono" id="hero-ip">—</strong></span>
+            <span>节点 <strong id="hero-geo">—</strong></span>
+            <span>时区 <strong class="mono" id="hero-tz">—</strong></span>
+            <span>SSE <strong class="mono" id="hero-streams">0</strong></span>
+            <span class="rail-probe-meta mono" id="hero-probe-meta">探测中</span>
+          </div>
+        </div>
+        <div class="rail-actions">
+          <button class="btn btn-primary btn-sm" id="btn-launch-desktop" type="button" title="在隔离目录与静态出口下启动或切回当前账号的官方 Claude Desktop">启动 Desktop</button>
+          <button class="btn btn-secondary btn-sm" id="btn-launch-browser" type="button" title="为当前账号开启独立 Cookie/时区/语言/静态 IP 隔离浏览器登录 claude.ai（不影响日常浏览器）">隔离浏览器</button>
+          <button class="btn btn-ghost btn-sm" id="btn-recheck" type="button" title="立刻经上游静态代理并行测速，校验出口 IP 与延迟并刷新上方状态栏">重检出口</button>
+          <button class="btn btn-ghost btn-sm" id="btn-restart-gateway" type="button" title="重启 PeaceGate 后台安全网关（不影响已打开的 Claude Desktop 与隔离浏览器）">重启网关</button>
+          <button class="btn btn-ghost btn-sm" id="btn-lock-toggle" type="button" title="Fail-Closed 紧急总闸：立即锁定出站并切断当前所有 Claude 连接，防止本机 IP 泄漏">紧急熔断</button>
+        </div>
+      </header>
+      <div class="gate-alert hidden" id="gate-alert"></div>
+
+      <div id="toast" class="toast hidden" role="status"></div>
+
+      <!-- TAB 1: Multi-Account Workbench (Hero Stage + Compact Roster) -->
+      <section class="tab-panel active" id="tab-accounts">
+        <div class="page-head">
+          <div>
+            <h1>多账号中心</h1>
+            <p class="muted mono-inline" id="accounts-summary-line">正在读取账号档案与用量…</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-accounts" type="button">刷新额度</button>
+            <button class="btn btn-primary btn-sm" id="btn-open-create-account" type="button">新增账号</button>
+          </div>
+        </div>
+
+        <div class="inline-notice hidden" id="account-pac-warn">
+          <div class="inline-notice-text">
+            <span class="nav-ico" data-icon="alert-triangle"></span>
+            <span>系统浏览器尚未开启 PeaceGate PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走正常直连）；若用 Desktop/普通浏览器登录报地区或网络错误，点右侧一键开启即可</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-enable-pac-inline" type="button">开启浏览器 PAC</button>
+        </div>
+
+        <div class="inline-notice hidden" id="account-multi-warn">
+          <div class="inline-notice-text">
+            <span class="nav-ico" data-icon="alert-triangle"></span>
+            <span>检测到多个账号 Desktop 同时运行，macOS 会将网页 <code>claude://</code> 回调固定发往最早启动的窗口</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-converge-desktops" type="button">仅保留默认窗口</button>
+        </div>
+
+        <div class="inline-notice hidden" id="account-cli-update-banner">
+          <div class="inline-notice-text">
+            <span class="nav-ico" data-icon="download"></span>
+            <span id="account-cli-update-text">检测到本机 AI CLI 有可用更新</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-go-cli-upgrade" type="button">前往升级</button>
+        </div>
+
+        <!-- 多 AI 护航矩阵状态带 -->
+        <section class="home-products-strip card" id="home-products-strip" aria-label="多 AI 护航矩阵">
+          <div class="home-prod-head">
+            <div class="home-prod-title">
+              <strong>多 AI 安心护航矩阵</strong>
+              <span class="muted">静态 IP 门禁与多产品隔离状态一览</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btn-go-products-center" type="button">管理各产品与工作台</button>
+          </div>
+          <div class="home-prod-grid" id="home-prod-grid"></div>
+        </section>
+
+        <!-- Moment: Active Default Account Hero Instrument Stage -->
+        <div id="account-hero-slot">
+          <div class="card"><p class="muted">正在加载活跃账号…</p></div>
+        </div>
+
+        <!-- Compact Roster Table for Standby Profiles -->
+        <div class="card roster-card hidden" id="account-roster-wrap">
+          <div class="roster-head">
+            <span class="roster-title">其他隔离账号档案</span>
+            <span class="muted" id="roster-count-note"></span>
+          </div>
+          <div class="roster-rows" id="account-roster-rows"></div>
+        </div>
+
+        <div class="cli-strip">
+          <div class="cli-strip-cmds">
+            <span class="muted">终端直连</span>
+            <code>peacegate cli</code>
+            <code>peacegate cli --profile &lt;ID&gt;</code>
+            <code>peacegate login-browser --profile &lt;ID&gt;</code>
+          </div>
+          <span class="muted">各档案物理隔离目录、Cookie 与设备 UUID，个人版 1p 桌面主端不支持混挂三方模型</span>
+        </div>
+      </section>
+
+      <!-- TAB 2: Security Audit & Telemetry -->
+      <section class="tab-panel" id="tab-security">
+        <div class="page-head">
+          <div>
+            <h1>安全检测与分诊</h1>
+            <p class="muted">核验出口约束、DNS、时区语言、Fail-Closed 门禁、UDP/IPv6 与静态 IP 一致性，每项风险均支持直接一键修复</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-ghost btn-sm" id="btn-copy-report" type="button">复制报告</button>
+            <button class="btn btn-secondary btn-sm" id="btn-pause-recheck" type="button">暂停并重检</button>
+            <button class="btn btn-accent btn-sm" id="btn-fix-all-doctor" type="button">一键修复全部</button>
+            <button class="btn btn-primary btn-sm" id="btn-run-doctor" type="button">运行全部 11 项检测</button>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-label">安全放行请求</div>
+            <div class="kpi-value" id="kpi-proxied">0</div>
+            <div class="kpi-sub">经已校验静态 IP 转发</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Fail-Closed 熔断拦截</div>
+            <div class="kpi-value" id="kpi-blocked-fc">0</div>
+            <div class="kpi-sub">异常即拒绝，无直连回退</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">遥测屏蔽盾拦截</div>
+            <div class="kpi-value" id="kpi-blocked-tel">0</div>
+            <div class="kpi-sub">Sentry / Statsig / Segment</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">宿主机直连告警</div>
+            <div class="kpi-value" id="kpi-direct-leaks">0</div>
+            <div class="kpi-sub">lsof 扫描 Anthropic CIDR</div>
+          </div>
+        </div>
+
+        <div class="grid-asym-7-5">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>隔离自检项 (<span id="doctor-crit-count">0 / 11</span> 通过)</h2>
+                <p class="muted">覆盖宿主环境、隔离进程参数、浏览器与内核防直连层</p>
+              </div>
+            </div>
+            <div class="doctor-summary">
+              <div class="score-ring">
+                <svg viewBox="0 0 100 100" width="96" height="96">
+                  <circle class="ring-bg" cx="50" cy="50" r="42" />
+                  <circle class="ring-fg" id="score-ring-fg" cx="50" cy="50" r="42" stroke-dasharray="264" stroke-dashoffset="264" />
+                </svg>
+                <div class="ring-text">
+                  <span id="doctor-score">--</span>
+                  <small>安全分</small>
+                </div>
+              </div>
+              <div class="score-info">
+                <div class="grade-badge" id="doctor-grade">检测中</div>
+                <p id="doctor-summary-text" class="muted">正在扫描本机运行态…</p>
+                <div class="btn-row" style="margin-top:8px;">
+                  <button class="btn btn-secondary btn-sm" id="btn-inspect-desktop" type="button">检测 Desktop 进程</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-check-browser-fp" type="button">浏览器指纹自检</button>
+                </div>
+              </div>
+            </div>
+            <div class="anomaly-box hidden" id="doctor-anomaly-box"></div>
+            <div class="check-list" id="doctor-checks"></div>
+          </div>
+
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>浏览器环境信号自检</h2>
+                  <p class="muted">核对当前页面所在浏览器的时区、语言、Intl 与隐私信号</p>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-ghost btn-sm" id="btn-go-native-shield" type="button" title="为本机 Arc / Chrome / Brave / Edge 开启 PAC 与域名定向护航扩展">原生浏览器护航</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-launch-browser-fc" type="button" title="使用当前账号的隔离浏览器打开 https://fuck-claude.app/ 实测指纹得分">隔离浏览器实测</button>
+                </div>
+              </div>
+              <div class="fp-grid" id="browser-fp-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>403 / 断流三分诊</h2>
+                  <p class="muted">区分 network / auth / unknown，避免网络波动误判退登</p>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-run-diagnose" type="button">运行分诊</button>
+              </div>
+              <div id="diagnose-result" class="diagnose-box">
+                <p class="muted">探测 api.anthropic.com / claude.ai / platform.claude.com 连通性</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>一键授权安装内核 pf 护盾</h2>
+                  <p class="muted">封死宿主机及 VM 直连 Anthropic CIDR</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-install-pf-card" type="button">授权安装 pf</button>
+              </div>
+              <div id="vmproxy-box" class="kv-list"></div>
+              <div class="section-sep">
+                <div class="small-label">也可复制终端执行（与上方一键授权等效）</div>
+                <pre class="code-box" id="pf-install-cmd">sudo bash ~/.peaceclaude/state/pf/install-pf.sh</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Leaks Audit -->
+      <section class="tab-panel" id="tab-leaks">
+        <div class="page-head">
+          <div>
+            <h1>泄漏审计</h1>
+            <p class="muted">记录被拦下的直连与隐私上报风险，点击任意记录从右侧查看说明（默认保留 30 天）</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-leaks" type="button">刷新</button>
+            <button class="btn btn-danger btn-sm" id="btn-clear-leaks" type="button">清空事件</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="filter-pill-bar" id="leaks-product-filters"></div>
+          <div id="host-sockets-banner" class="host-sockets-banner hidden"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>时间</th><th>AI 产品</th><th>事件类型</th><th>目标地址</th><th>处理结果</th><th>摘要说明</th></tr>
+              </thead>
+              <tbody id="leaks-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Redacted Packet Capture -->
+      <section class="tab-panel" id="tab-capture">
+        <div class="page-head">
+          <div>
+            <h1>脱敏请求抓包</h1>
+            <p class="muted">查看各 AI 工具发出的请求是否已走安全通道，点击任意记录从右侧查看脱敏详情（敏感令牌自动打码，保留 30 天）</p>
+          </div>
+          <div class="btn-row">
+            <label class="switch-label">
+              <input type="checkbox" id="toggle-capture" />
+              <span>开启抓包</span>
+            </label>
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-capture" type="button">刷新</button>
+            <button class="btn btn-danger btn-sm" id="btn-clear-capture" type="button">清空</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="filter-pill-bar" id="capture-product-filters"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>时间</th><th>AI 产品</th><th>方式</th><th>访问地址</th><th>用途</th><th>放行方式</th><th>出口 IP · 耗时</th><th>流量</th></tr>
+              </thead>
+              <tbody id="capture-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Appearance Studio (Simplified 6 Presets + Custom Foreground/Surface Colors) -->
+      <section class="tab-panel" id="tab-appearance">
+        <div class="page-head">
+          <div>
+            <h1>外观工坊</h1>
+            <p class="muted">选择浅色 / 深色各 6 款主题或微调前景色与主色，保存后即时全站生效</p>
+          </div>
+          <div class="btn-row">
+            <div class="segmented" id="app-theme-mode-seg" role="group">
+              <button type="button" data-mode="light"><span class="nav-ico" data-icon="sun"></span><span>浅色</span></button>
+              <button type="button" data-mode="dark"><span class="nav-ico" data-icon="moon"></span><span>深色</span></button>
+              <button type="button" data-mode="system"><span class="nav-ico" data-icon="monitor"></span><span>跟随系统</span></button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-save-appearance" type="button">保存主题设置</button>
+          </div>
+        </div>
+
+        <div class="grid-asym-7-5 appearance-layout">
+          <!-- Left Stage: Real Miniature PeaceGate Instrument Canvas + 6 Presets -->
+          <div class="stack">
+            <div class="card studio-stage-card">
+              <div class="stage-toolbar">
+                <div class="stage-title-group">
+                  <strong>实时画布预览</strong>
+                  <span class="muted" id="stage-active-hint">正在编辑当前激活主题</span>
+                </div>
+                <div class="segmented segmented-sm" id="edit-side-seg" role="group">
+                  <button type="button" data-eside="dark">深色方案</button>
+                  <button type="button" data-eside="light">浅色方案</button>
+                </div>
+              </div>
+
+              <!-- Faithful Live Miniature of PeaceGate UI -->
+              <div class="live-theme-stage" id="live-theme-stage">
+                <div class="stage-mini-sidebar" id="stage-mini-sidebar">
+                  <div class="stage-brand">
+                    <span class="stage-dot" id="stage-brand-dot"></span>
+                    <span>PeaceGate</span>
+                  </div>
+                  <div class="stage-nav active" id="stage-nav-active">多账号中心</div>
+                  <div class="stage-nav">安全检测</div>
+                  <div class="stage-nav">远程配对</div>
+                  <div class="stage-nav">网络与策略</div>
+                </div>
+                <div class="stage-mini-main" id="stage-mini-main">
+                  <div class="stage-rail" id="stage-mini-rail">
+                    <span class="stage-rail-pill"><span class="stage-dot ok"></span>出口 203.0.113.42</span>
+                    <span class="stage-action-chip" id="stage-mini-btn">启动 Desktop</span>
+                  </div>
+                  <div class="stage-mini-card" id="stage-mini-card">
+                    <div class="stage-card-row">
+                      <strong>工作主力 @default</strong>
+                      <span class="stage-muted">5-Hour Limit · 61%</span>
+                    </div>
+                    <div class="stage-track" id="stage-mini-track">
+                      <div class="stage-fill" id="stage-mini-fill" style="width:61%"></div>
+                    </div>
+                  </div>
+                  <div class="stage-semantic-strip" id="stage-semantic-strip">
+                    <span><span class="nav-ico" data-icon="check-circle"></span>放行正常</span>
+                    <span><span class="nav-ico" data-icon="alert-triangle"></span>重检提醒</span>
+                    <span><span class="nav-ico" data-icon="x-circle"></span>熔断拦截</span>
+                  </div>
+                  <div class="stage-code-sample" id="stage-code-sample">$ peacegate doctor --strict  # egress=203.0.113.42 PASS</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>预设主题色板（6 套）</h2>
+                  <p class="muted" id="inspector-side-desc">点击色板立即应用至当前模式</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btn-reset-side" type="button">恢复默认预设</button>
+              </div>
+              <div class="swatch-grid" id="preset-swatch-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>表面材质与背景纹理（6 款）</h2>
+                  <p class="muted">可与任意深浅色主题叠加，纯本地渲染实时生效</p>
+                </div>
+              </div>
+              <div class="texture-grid" id="texture-picker-grid"></div>
+            </div>
+          </div>
+
+          <!-- Right Inspector: Custom Foreground / Surface / Font -->
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>自定义前景色与画布调色</h2>
+                  <p class="muted" id="side-custom-label">当前为预设色值</p>
+                </div>
+              </div>
+              <div class="color-fields">
+                <div class="color-field-row">
+                  <span>主题强调色 / 前景主调</span>
+                  <div class="color-inputs">
+                    <input type="color" id="pick-side-accent" />
+                    <input type="text" id="hex-side-accent" maxlength="7" spellcheck="false" />
+                  </div>
+                </div>
+                <div class="color-field-row">
+                  <span>主文字前景色</span>
+                  <div class="color-inputs">
+                    <input type="color" id="pick-side-text" />
+                    <input type="text" id="hex-side-text" maxlength="7" spellcheck="false" />
+                  </div>
+                </div>
+                <div class="color-field-row">
+                  <span>工作台底色</span>
+                  <div class="color-inputs">
+                    <input type="color" id="pick-side-bg" />
+                    <input type="text" id="hex-side-bg" maxlength="7" spellcheck="false" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>字体与尺度</h2>
+                  <p class="muted">控制界面正文字体与等宽读数字号</p>
+                </div>
+              </div>
+              <div class="settings-grid">
+                <div class="field">
+                  <label>界面字体</label>
+                  <select id="select-ui-font">
+                    <option value="">系统默认 (SF Pro / PingFang SC)</option>
+                    <option value="Inter, -apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">Inter + 系统中文</option>
+                    <option value='"IBM Plex Sans", -apple-system, PingFang SC, sans-serif'>IBM Plex Sans</option>
+                    <option value='"Geist", -apple-system, PingFang SC, sans-serif'>Geist Sans</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>界面字号</label>
+                  <select id="select-ui-size">
+                    <option value="13">13 px（紧凑）</option>
+                    <option value="14">14 px（标准）</option>
+                    <option value="15">15 px（舒适）</option>
+                    <option value="16">16 px（放大）</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>等宽代码字体</label>
+                  <select id="select-code-font">
+                    <option value="">系统等宽 (SF Mono / Menlo)</option>
+                    <option value='"JetBrains Mono", ui-monospace, SFMono-Regular, monospace'>JetBrains Mono</option>
+                    <option value='"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace'>IBM Plex Mono</option>
+                    <option value='Menlo, Monaco, Consolas, monospace'>Menlo / Consolas</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>等宽字号</label>
+                  <select id="select-code-size">
+                    <option value="11">11 px</option>
+                    <option value="12">12 px（标准）</option>
+                    <option value="13">13 px</option>
+                    <option value="14">14 px</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: AI Products & Workbench Center -->
+      <section class="tab-panel" id="tab-integrations">
+        <div class="page-head">
+          <div>
+            <h1>AI 产品与工作台</h1>
+            <p class="muted">统一管理 Claude、Antigravity、GPT·Codex、Gemini CLI、Cursor 的域包开关、隔离 Profile 路径与工作台一键接入</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-int-apply-all" type="button" data-int-act="apply-all">全部一键接入</button>
+          </div>
+        </div>
+
+        <div class="card int-section">
+          <div class="card-head">
+            <div>
+              <h2>受护 AI 产品矩阵（域包 · 实时流量 · 隔离 Profile）</h2>
+              <p class="muted">按 AI 产品统一控制静态出口域包、独立 Profile 路径与 CLI 启动入口。Claude 为必选，<code>accounts.google.com</code> 登录页默认走本机直连。</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-secondary btn-sm" id="btn-products-refresh" type="button">刷新矩阵</button>
+            </div>
+          </div>
+          <div class="prod-matrix-grid" id="int-products-matrix"><p class="muted">正在读取 AI 产品矩阵…</p></div>
+        </div>
+
+        <div class="card int-section" id="cli-tools-card">
+          <div class="card-head">
+            <div>
+              <h2>本机 AI CLI 版本与更新</h2>
+              <p class="muted">自动识别本机 Claude Code、Codex 与 Gemini CLI 的真实版本与更新；升级 Claude 后自动保持静态 IP 门禁包装，升级 Codex 不破坏本地 wrapper</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-secondary btn-sm" id="btn-cli-tools-check" type="button">检查更新</button>
+              <button class="btn btn-primary btn-sm" id="btn-cli-tools-upgrade-all" type="button">全部升级</button>
+            </div>
+          </div>
+          <div class="cli-tools-meta" id="cli-tools-meta">正在读取本机 CLI 版本…</div>
+          <div class="cli-tools-grid" id="cli-tools-grid"><p class="muted">正在扫描本机 CLI…</p></div>
+          <div class="int-results hidden" id="cli-tools-results" aria-live="polite"></div>
+        </div>
+
+        <div class="card int-section">
+          <div class="card-head">
+            <div>
+              <h2>AI 工作台一键接入（幂等）</h2>
+              <p class="muted">重复点击安全幂等：配置未变化时自动跳过，不新建多余备份也不重启应用；同时实时校验所绑隔离档案 CLI 登录状态，随时可「回滚到接入前」</p>
+            </div>
+          </div>
+          <div class="int-client-grid" id="int-client-grid"><p class="muted">正在探测工作台…</p></div>
+          <div class="int-results hidden" id="int-results" aria-live="polite"></div>
+        </div>
+
+        <div class="card int-section">
+          <div class="card-head">
+            <div>
+              <h2>联动与备份</h2>
+              <p class="muted">切换「当前使用」档案后，已接入的工作台自动重新绑定；运行中的应用不会被强制结束，只会提示需要重启同步</p>
+            </div>
+          </div>
+          <div class="int-link-row">
+            <label class="switch-label" style="color:var(--text);">
+              <span class="switch"><input type="checkbox" id="int-auto-sync" /><span class="slider"></span></span>
+              <span>切换账号档案时自动同步 Orca / T3 Code</span>
+            </label>
+          </div>
+          <div class="int-backup-row">
+            <span class="muted">备份根目录</span>
+            <code class="mono int-path" id="int-backup-root" title="">—</code>
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-int-copy-root">复制</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: Remote Pairing (Original 7:5 Channel Topology + Pairing Pass Ticket) -->
+      <section class="tab-panel" id="tab-remote">
+        <div class="page-head">
+          <div>
+            <h1>远程配对</h1>
+            <p class="muted">通过局域网或 Tailscale 扫码直连，手机浏览器免安装 App 实时查看额度与切号</p>
+          </div>
+          <div class="segmented" id="remote-mode-seg" role="group">
+            <button type="button" data-rmode="lan">局域网 / Tailscale</button>
+            <button type="button" data-rmode="custom">自建 HTTPS 中继</button>
+            <button type="button" data-rmode="official">架构边界</button>
+          </div>
+        </div>
+
+        <div class="remote-pair-grid">
+          <!-- Left: Topology & Device Authorization -->
+          <div class="stack remote-left-col">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>连接拓扑与监听配置</h2>
+                  <p class="muted">仅对一次性扫码签发且 SHA-256 存盘的 Bearer Token 放行</p>
+                </div>
+              </div>
+
+              <div class="topology-strip" id="remote-topology-strip">
+                <div class="topo-node">
+                  <small>本地守护进程</small>
+                  <strong id="topo-daemon-addr">127.0.0.1:18899</strong>
+                </div>
+                <div class="topo-wire"></div>
+                <div class="topo-node">
+                  <small>接入方式</small>
+                  <strong id="topo-channel-mode">局域网 / Tailscale</strong>
+                </div>
+                <div class="topo-wire"></div>
+                <div class="topo-node">
+                  <small>移动受限端点</small>
+                  <strong id="topo-mobile-addr">未启动</strong>
+                </div>
+              </div>
+
+              <div id="remote-lan-panel" class="section-sep">
+                <div class="kv-list" id="remote-lan-info"></div>
+                <div class="btn-row" style="margin-top:12px;">
+                  <label class="switch-label" style="color:var(--text);">
+                    <input type="checkbox" id="cfg-remote-enabled" />
+                    <span>开启独立移动控制端口（支持局域网与 Tailscale 访问）</span>
+                  </label>
+                  <input type="number" id="cfg-remote-port" min="1024" max="65535" value="18900" style="width:96px;" />
+                  <button class="btn btn-secondary btn-sm" id="btn-save-remote" type="button">保存端口</button>
+                </div>
+              </div>
+
+              <div id="remote-custom-panel" class="section-sep hidden">
+                <div class="settings-grid">
+                  <div class="field">
+                    <label>自建兼容中继地址 (HTTPS)</label>
+                    <input type="text" id="cfg-custom-relay-url" placeholder="https://relay.example.com" />
+                  </div>
+                  <div class="field">
+                    <label>管理令牌（留空保持原值）</label>
+                    <input type="password" id="cfg-custom-relay-token" autocomplete="off" placeholder="选填 Bearer Token" />
+                  </div>
+                </div>
+                <div class="btn-row" style="margin-top:12px;">
+                  <button class="btn btn-secondary btn-sm" id="btn-test-relay" type="button">探测 /healthz</button>
+                  <button class="btn btn-primary btn-sm" id="btn-save-custom-relay" type="button">保存自建中继</button>
+                  <span class="muted" id="remote-relay-test-msg"></span>
+                </div>
+              </div>
+
+              <div id="remote-official-panel" class="section-sep hidden">
+                <div class="rea-note-box">
+                  <strong>零公网托管架构说明</strong>
+                  <p>PeaceGate 定位为开源零虚拟机本机安全工作台，不附带第三方公网商业中继服务器，也不将你的本机信息上传云端。跨外网远程建议直接使用 Tailscale 组网，或填写你自己部署的 HTTPS 中继服务。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>已授权手机设备</h2>
+                  <p class="muted" id="remote-devices-sub">尚未授权任何移动设备</p>
+                </div>
+                <button class="btn btn-danger btn-sm hidden" id="btn-revoke-remote" type="button">撤销全部设备</button>
+              </div>
+              <div class="paired-devices-list" id="remote-devices-list">
+                <p class="muted">生成右侧一次性配对通行证并扫码后，设备会话将列于此处，支持随时单台踢除</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Moment: Precision Pairing Pass Ticket with Live Countdown -->
+          <div class="card pairing-pass-card">
+            <span class="corner-mark tl" aria-hidden="true"></span>
+            <span class="corner-mark tr" aria-hidden="true"></span>
+            <span class="corner-mark bl" aria-hidden="true"></span>
+            <span class="corner-mark br" aria-hidden="true"></span>
+
+            <div class="pass-head">
+              <div>
+                <div class="pass-title" id="remote-card-title">一次性配对通行证</div>
+                <div class="muted" style="font-size:12px;">仅对本机局域网 / Tailscale 限权端点生效</div>
+              </div>
+              <span class="countdown-tag mono" id="remote-countdown-tag">待生成</span>
+            </div>
+
+            <div class="remote-qr-box" id="remote-qr-box">
+              <div class="qr-standby">
+                <span class="nav-ico qr-placeholder-ico" data-icon="qr-code"></span>
+                <ol class="qr-steps">
+                  <li>手机与 Mac 连入同一 Wi-Fi 或 Tailscale</li>
+                  <li>点击下方按钮生成 120 秒一次性二维码</li>
+                  <li>相机扫码即自动换取 Bearer Token 进入控制台</li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="pass-code-panel hidden" id="remote-pair-meta">
+              <div class="pass-code-row">
+                <code class="mono" id="remote-pair-code-text">PEACE-</code>
+                <button class="btn btn-ghost btn-sm" id="btn-copy-pair-code" type="button">复制配对码</button>
+              </div>
+              <div class="pass-url mono" id="remote-pair-url-text"></div>
+            </div>
+
+            <div class="pass-progress">
+              <div class="pass-progress-fill" id="remote-countdown-bar" style="width:0%"></div>
+            </div>
+
+            <button class="btn btn-primary" id="btn-gen-pair-qr" type="button" style="width:100%;">
+              <span class="nav-ico" data-icon="qr-code"></span>
+              <span>生成配对通行证</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: Network & Strategy (Subtabs: Proxy/PAC + Isolation/Switching Policy) -->
+      <section class="tab-panel" id="tab-network">
+        <div class="page-head">
+          <div>
+            <h1>网络与策略</h1>
+            <p class="muted">管理静态 IP 上游通道、系统浏览器 PAC 分流、全局规则共享与 Desktop 切号隔离策略</p>
+          </div>
+          <div class="segmented" id="net-subtabs" role="group">
+            <button type="button" class="active" data-net-sub="proxy">代理与路由</button>
+            <button type="button" data-net-sub="policy">隔离与切号策略</button>
+          </div>
+        </div>
+
+        <div id="sub-net-proxy" class="stack">
+          <form id="form-network" class="stack">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>静态 IP 上游路由</h2>
+                  <p class="muted">支持主备双上游热切换，保存后即时重载代理网关</p>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">保存并热生效</button>
+              </div>
+              <div class="settings-grid">
+                <div class="field">
+                  <label>上游代理模式</label>
+                  <select id="cfg-upstream-mode">
+                    <option value="direct-http">direct-http（直连静态 HTTP 代理 + 预热池，推荐高速低延迟）</option>
+                    <option value="direct-socks5">direct-socks5（直连静态 SOCKS5 + 预热池，全协议兼容）</option>
+                    <option value="local-proxy">local-proxy（接管本机 Clash Verge / 本地代理）</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>上游地址 (host:port)</label>
+                  <input type="text" id="cfg-upstream-addr" placeholder="127.0.0.1:7897 或 198.51.100.10:8080" required />
+                </div>
+                <div class="field">
+                  <label>上游用户名（留空保持原值）</label>
+                  <input type="text" id="cfg-upstream-user" autocomplete="off" placeholder="仅直连需认证上游时填写" />
+                </div>
+                <div class="field">
+                  <label>上游密码（永不回显，留空保持原值）</label>
+                  <input type="password" id="cfg-upstream-pass" autocomplete="new-password" placeholder="••••••••" />
+                </div>
+                <div class="field">
+                  <label>锁定预期静态 IP (Expected IP)</label>
+                  <input type="text" id="cfg-expected-ip" placeholder="不匹配即刻 Fail-Closed 熔断" />
+                </div>
+                <div class="field">
+                  <label>允许国家代码（逗号分隔）</label>
+                  <input type="text" id="cfg-allowed-countries" placeholder="US" />
+                </div>
+              </div>
+
+              <div class="section-sep pac-row">
+                <div>
+                  <div class="check-title">普通浏览器分流 PAC 接管（启动自动开启）</div>
+                  <p class="muted" id="pac-status-desc">启动守护进程默认自动接管：严格仅分流 Claude（claude.ai / claude.com / anthropic.com / claudeusercontent.com）及已启用的 AI 安全域包与 Anthropic 官方 IP 段；Google 登录与其他一切网站走本机正常直连。</p>
+                </div>
+                <div class="btn-row">
+                  <span class="status-tag" id="pac-status-tag">--</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-pac">关闭浏览器 PAC</button>
+                </div>
+              </div>
+
+              <div class="pac-split-box">
+                <div class="pac-split-col">
+                  <strong>走静态 IP 代理（Claude 及已启用的 AI 安全域包）</strong>
+                  <p class="muted">claude.ai · claude.com · anthropic.com · claudeusercontent.com · Anthropic 官方 IP 段 · 已启用的 GPT·Codex / Antigravity / Cursor 安全域包 · 遥测屏蔽</p>
+                </div>
+                <div class="pac-split-col">
+                  <strong>保持本机正常网络直连 (DIRECT)</strong>
+                  <p class="muted">Google 登录 (accounts.google.com) · www.google.com · Chrome 更新与安全浏览 · Apple/Cloudflare · GitHub · 国内/外日常网页与内网</p>
+                </div>
+              </div>
+
+              <label class="switch-label" style="margin-top:12px; color:var(--text);">
+                <input type="checkbox" id="cfg-proxy-auth-domains" />
+                <span>同时经静态 IP 代理 Google / Apple / Cloudflare 登录域（默认关闭，仅当您本机直连打不开 Google 登录页时勾选）</span>
+              </label>
+
+              <div class="pac-row" style="margin-top:12px;">
+                <label class="switch-label" style="color:var(--text); margin:0;">
+                  <input type="checkbox" id="cfg-bypass-vpn" />
+                  <span>直连静态代理时绑定物理出口网卡绕开公司 VPN (<code>utun</code>)，失败自动回退，不影响公司内网与飞书</span>
+                </label>
+                <span class="status-tag" id="upstream-route-hint">--</span>
+              </div>
+
+              <div class="section-sep" id="domain-policy-section">
+                <div style="margin-bottom:12px;">
+                  <div class="check-title">桌面端与域名路由策略</div>
+                  <p class="muted" style="margin-top:4px;">控制 Claude Desktop 与隔离浏览器的路由架构及自定义域名名单；PAC 与屏蔽规则保存后即时热生效，切换桌面端代理模式需重启 Claude Desktop。</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="field">
+                    <label>桌面端与隔离浏览器代理模式</label>
+                    <select id="cfg-desktop-proxy-mode">
+                      <option value="pac">智能分流 PAC 模式（推荐：仅 Claude 及已启用的 AI 安全域包与遥测走静态 IP，内网/SSO/CDN 全直连）</option>
+                      <option value="proxy">强制全代理 + 绕过列表模式（非白名单全量经本地代理转发）</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>额外走静态 IP 域名（逗号分隔，PAC / 网关同步生效）</label>
+                    <input type="text" id="cfg-extra-claude-domains" placeholder="如 .custom-ai.example, api-alt.example" />
+                  </div>
+                  <div class="field">
+                    <label>企业内网 / 强制直连域名（逗号分隔，proxy 模式注入绕过列表）</label>
+                    <input type="text" id="cfg-corporate-domains" placeholder="如 .corp.example, git.corp.internal（内置 Anthropic 防穿透守卫）" />
+                  </div>
+                  <div class="field">
+                    <label>额外屏蔽域名（逗号分隔，PAC / 网关拦截）</label>
+                    <input type="text" id="cfg-extra-blocked-domains" placeholder="如 tracker.example, telemetry-extra.example" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>跨账号全局规则共享</h2>
+                  <p class="muted">身份凭据严格隔离，仅跨账号共享一份全局 CLAUDE.md / skills / agents / hooks</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggle-shared-rules" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="kv-list" id="rules-status-box"></div>
+            </div>
+          </form>
+
+          <div class="card" id="native-browsers-card">
+            <div class="card-head">
+              <div>
+                <h2>原生浏览器多选护航（Arc / Chrome / Brave / Edge）</h2>
+                <p class="muted">开启系统 PAC 后，独立打开浏览器访问 AI 网站即可自动走静态出口；MV3 护航扩展仅作用于已启用 AI 域包（飞书与日常网站零干预），Arc 支持按 Space 分组选择护航范围</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-refresh">刷新检测状态</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-nb-copy-path">复制扩展路径</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-nb-apply">开启所选浏览器护航</button>
+              </div>
+            </div>
+            <div class="nb-meta-line" id="nb-meta-line">正在扫描本机浏览器与护航扩展状态…</div>
+            <div class="nb-browser-grid" id="nb-browser-grid"></div>
+            <div class="nb-guide-box hidden" id="nb-guide-box">
+              <div class="nb-guide-head">
+                <strong id="nb-guide-title">加载定向护航扩展</strong>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-nb-open-finder">在 Finder 中打开目录</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-nb-copy-path-guide">复制目录路径</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-nb-copy-exturl">复制扩展页地址</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-close-guide">收起</button>
+                </div>
+              </div>
+              <ol class="nb-guide-steps" id="nb-guide-steps"></ol>
+            </div>
+          </div>
+        </div>
+
+        <div id="sub-net-policy" class="hidden">
+          <form id="form-general" class="card">
+            <div class="card-head">
+              <div>
+                <h2>隔离边界与桌面切号策略</h2>
+                <p class="muted">控制开机自启守护、身份时区语言、单活窗口切号与 Auto-Peace 自动接管行为</p>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">保存策略设置</button>
+            </div>
+            <div class="pac-row" style="margin-bottom:16px;">
+              <div>
+                <div class="check-title">开机自启后台守护（LaunchAgent 幂等注册）</div>
+                <p class="muted" id="autostart-status-desc">打开 PeaceGate.app 时自动检查并幂等注册 com.peaceclaude.daemon（已有则跳过）；防止重启后 Claude.app 漏代理直连。</p>
+              </div>
+              <div class="btn-row">
+                <span class="status-tag" id="autostart-status-tag">--</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-autostart">切换开机自启</button>
+              </div>
+            </div>
+            <div class="settings-grid" style="margin-bottom:16px;">
+              <div class="field">
+                <label>默认伪装语言 (--lang)</label>
+                <input type="text" id="cfg-language" placeholder="en-US" />
+              </div>
+              <div class="field">
+                <label>手动覆盖默认时区（留空随静态 IP 自动同步）</label>
+                <input type="text" id="cfg-timezone" placeholder="留空自动同步 (如 America/Denver)" />
+              </div>
+            </div>
+            <div class="checkbox-group">
+              <label><input type="checkbox" id="cfg-single-active" /> 单活账号切换模式（推荐：切号启动 Desktop 时关闭其他账号窗口，防止网页 claude:// 回调串号无响应）</label>
+              <label><input type="checkbox" id="cfg-auto-peace" /> 误点原生 Claude.app 时自动关闭并以隔离模式重开 (Auto-Peace)</label>
+              <label><input type="checkbox" id="cfg-fail-closed" /> Fail-Closed 硬熔断（策略漂移立刻阻断，连续 2 次超时阻断，绝不回退直连）</label>
+              <label><input type="checkbox" id="cfg-sync-tz" /> 自动根据静态 IP 归属地同步 IANA 时区</label>
+              <label><input type="checkbox" id="cfg-telemetry-shield" /> 遥测屏蔽盾（拦截 Sentry / Statsig / Segment）</label>
+              <label><input type="checkbox" id="cfg-strict-split" /> local-proxy 模式下开启严格域名隔离（阻断 Split-IP）</label>
+              <label><input type="checkbox" id="cfg-skip-sse" /> 活跃 Claude SSE 长流期间避让外部探测</label>
+              <label><input type="checkbox" id="cfg-strip-host-env" /> CLI 启动时剥离宿主机 ANTHROPIC_BASE_URL 等中转污染变量</label>
+              <label><input type="checkbox" id="cfg-corp-direct" /> 放行公司内网白名单直连（不干扰企业内网）</label>
+              <label><input type="checkbox" id="cfg-vm-proxy" /> 启用 macOS Cowork VM 代理访问白名单 (192.168.64.0/24)</label>
+            </div>
+            <div class="btn-row" style="margin-top:16px;">
+              <span class="muted" id="cfg-cred-hint"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 8: Storage & Privacy Boundaries -->
+      <section class="tab-panel" id="tab-storage">
+        <div class="page-head">
+          <div>
+            <h1>存储与边界</h1>
+            <p class="muted">透明展示本机数据存储位置、30 天审计保留占用与多账号防关联真实能力边界</p>
+          </div>
+        </div>
+
+        <div class="grid-asym-7-5">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>本机数据存储目录（非 SQLite）</h2>
+                <p class="muted">全部多账号元数据与隔离目录均存于用户本机 0700 私有目录，零云端同步</p>
+              </div>
+            </div>
+            <div class="kv-list" id="storage-paths-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>多账号防关联真实边界说明</h2>
+                <p class="muted">诚实区分「本机隔离可阻断项」与「网络 / 硬件客观限制项」</p>
+              </div>
+            </div>
+            <div class="rea-note-box">
+              <strong>已完全隔离（阻止本地串号）</strong>
+              <p>各账号独立 <code>CLAUDE_CONFIG_DIR</code>、独立 Claude Desktop <code>--user-data-dir</code> Cookies / LocalStorage / 缓存、独立登录浏览器、以及独立设备 UUID / MachineID / <code>ant-did</code></p>
+            </div>
+            <div class="rea-note-box" style="margin-top:12px;">
+              <strong>客观不可消除的风险（不可盲信绝对无敌）</strong>
+              <p>若多个账号长期共用同一静态出口 IP、同时段规律操作、同一张支付卡或 Apple ID 内购，或同台 Mac 硬件指纹特征，服务端风控仍具备关联概率；核心多账号建议配合独立静态 IP 绑定</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-head">
+            <div>
+              <h2>各 AI 产品隔离 Profile 目录总览</h2>
+              <p class="muted">按产品查看本机原生目录、PeaceGate 隔离根目录、当前生效路径及隔离模式，支持一键复制与 Finder 打开</p>
+            </div>
+          </div>
+          <div class="storage-prod-grid" id="storage-product-profiles-box"><p class="muted">正在加载各 AI 产品目录…</p></div>
+        </div>
+      </section>
+      <!-- TAB 9: CLI Usage Guide -->
+      <section class="tab-panel" id="tab-cli">
+        <div class="page-head">
+          <div>
+            <h1>CLI 使用指南</h1>
+            <p class="muted">全入口终端命令与参数说明，点击右侧即可一键复制。主命令为 <code>peacegate</code>，兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 完全等效；系统浏览器 PAC 地址 <code>/peaceclaude.pac</code> 与 <code>/peacegate.pac</code> 同时可用</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-cli-copy-active" type="button">复制当前账号 CLI 命令</button>
+          </div>
+        </div>
+
+        <div class="int-alias-note">
+          <span class="nav-ico" data-icon="terminal"></span>
+          <span>主命令为 <code>peacegate</code>；兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 完全等效，下方示例统一使用 <code>peacegate</code></span>
+        </div>
+
+        <div class="cli-warn-banner">
+          <span class="nav-ico" data-icon="alert-triangle" style="color:var(--amber); margin-top:2px;"></span>
+          <div>
+            <strong>登录安全提醒：使用 CLI 唤起 Arc 等系统浏览器时的网络条件</strong>
+            <p>运行 <code>peacegate cli</code> 时，CLI 进程内的接口请求 100% 强制经本地代理 (<code id="cli-http-proxy-addr">127.0.0.1:18897</code>) 走静态美国出口；但首次登录由终端自动唤起 <strong>Arc / 系统默认浏览器</strong>时，GUI 浏览器进程不会继承终端环境变量，而是读取 macOS 系统 PAC。<strong>因此必须保持「系统浏览器 PAC」开启（当前守护进程启动已默认自动开启）</strong>；若您手动关闭了 PAC，请勿直接使用系统浏览器完成登录，应点击控制台<strong>「隔离浏览器登录」</strong>或运行 <code>peacegate login-browser --profile &lt;ID&gt;</code>。</p>
+          </div>
+        </div>
+
+        <div class="cli-guide-grid" id="cli-guide-grid">
+          <div class="card cli-cmd-card">
+            <div class="cli-cmd-head">
+              <div><h3>1. 日常启动隔离 CLI / Desktop</h3><p class="muted">自动校验静态 IP、注入时区语言并剥离污染环境变量</p></div>
+            </div>
+            <div class="cli-cmd-line"><code>peacegate cli</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate cli" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate cli --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate cli --profile " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate app --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate app --profile " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate login-browser --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate login-browser --profile " type="button">复制</button></div>
+          </div>
+
+          <div class="card cli-cmd-card">
+            <div class="cli-cmd-head">
+              <div><h3>2. 多账号与共享规则管理</h3><p class="muted">创建、切换当前使用档案，或同步/备份指纹与全局 CLAUDE.md</p></div>
+            </div>
+            <div class="cli-cmd-line"><code>peacegate profile list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile list" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate profile create &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile create " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate profile use &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile use " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate clean --profile &lt;ID&gt; --dry-run</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate clean --profile default --dry-run" type="button">复制</button></div>
+          </div>
+
+          <div class="card cli-cmd-card">
+            <div class="cli-cmd-head">
+              <div><h3>3. 安全门禁与 PAC 接管</h3><p class="muted">控制守护进程、浏览器 PAC 分流、紧急熔断与内核 pf 防护</p></div>
+            </div>
+            <div class="cli-cmd-line"><code>peacegate service restart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate service restart" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate service ensure-autostart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate service ensure-autostart" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate browser-pac status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate browser-pac status" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate browser-shield status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate browser-shield status" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate lock "manual check"</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate lock" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate vm-proxy install</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate vm-proxy install" type="button">复制</button></div>
+          </div>
+
+          <div class="card cli-cmd-card">
+            <div class="cli-cmd-head">
+              <div><h3>4. 状态检查、11 项体检与三分诊</h3><p class="muted">核验静态 IP、OAuth 连通性、直连 Socket 泄漏与抓包日志</p></div>
+            </div>
+            <div class="cli-cmd-line"><code>peacegate status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate status --check" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate doctor --fix</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate doctor --fix" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate diagnose</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate diagnose" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peacegate logs -n 80</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate logs -n 80" type="button">复制</button></div>
+          </div>
+
+          <div class="card cli-cmd-card cli-cmd-card-wide">
+            <div class="cli-cmd-head">
+              <div><h3>5. 多 AI 安全域包、隔离 Profile 与工作台一键接入</h3><p class="muted">按需开启 OpenAI / Antigravity / Gemini / Cursor 域包，按产品独立启动隔离 CLI，一键接入 Orca、T3 Code 与全机 Claude CLI（支持随时回滚）</p></div>
+            </div>
+            <div class="cli-cmd-cols">
+              <div class="cli-cmd-line"><code>peacegate run codex</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run codex" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate run gemini</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run gemini" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate run antigravity</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run antigravity" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate product-profile codex list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate product-profile codex list" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate providers list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate providers list" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate providers enable &lt;id&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate providers enable " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate integrate status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate status" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate integrate apply &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate apply " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate integrate all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate all" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate integrate rollback &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate rollback " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate tools status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate tools status --check" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peacegate tools upgrade all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate tools upgrade all" type="button">复制</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Workbench UI Lock Overlay -->
+  <div class="lock-overlay hidden" id="workbench-lock-overlay" role="dialog" aria-modal="true">
+    <div class="lock-card card">
+      <div class="lock-icon"><span class="nav-ico" data-icon="lock"></span></div>
+      <h2>PeaceGate 界面已锁定</h2>
+      <p class="muted">本地 HTTP / SOCKS5 代理通道、静态 IP 门禁与后台隔离任务仍在继续运行</p>
+      <div class="lock-meta mono" id="lock-overlay-status">—</div>
+      <button class="btn btn-primary" id="btn-unlock-ui" type="button">解锁工作台</button>
+    </div>
+  </div>
+
+  <!-- Account Detail Modal -->
+  <div class="modal-backdrop hidden" id="account-detail-modal" role="dialog" aria-modal="true">
+    <div class="modal-panel card">
+      <div class="modal-head">
+        <div class="account-title-wrap">
+          <div class="avatar-circle lg" id="det-avatar">D</div>
+          <div>
+            <div class="account-title-line">
+              <h2 class="name-ellipsis" id="det-display-name" style="margin:0;">default</h2>
+              <span class="plan-badge" id="det-plan-badge">未识别</span>
+              <span class="state-tag pass hidden" id="det-activated-tag">已激活</span>
+              <span class="state-tag active-use-badge hidden" id="det-active-tag">当前使用</span>
+              <button type="button" class="sec-score-badge hidden" id="det-sec-badge"></button>
+              <span class="state-tag pass hidden" id="det-running-tag">Desktop 运行中</span>
+            </div>
+            <p class="muted" id="det-subtitle">档案 ID：default</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-secondary btn-sm" id="det-btn-refresh-usage" type="button">刷新实时用量</button>
+          <button class="btn btn-ghost btn-sm" id="det-btn-close" type="button">关闭</button>
+        </div>
+      </div>
+
+      <div class="btn-row modal-quick-actions">
+        <button class="btn btn-primary btn-sm" id="det-btn-desktop" type="button">启动隔离 Desktop</button>
+        <button class="btn btn-ghost btn-sm hidden" id="det-btn-stop-desktop" type="button">停止此账号 Desktop</button>
+        <button class="btn btn-secondary btn-sm" id="det-btn-browser" type="button">打开隔离浏览器登录</button>
+        <button class="btn btn-secondary btn-sm" id="det-btn-copy-cli" type="button">复制 CLI 命令</button>
+        <button class="btn btn-ghost btn-sm hidden" id="det-btn-use" type="button">设为当前使用</button>
+      </div>
+
+      <div class="modal-body-grid">
+        <div class="subcard">
+          <div class="subcard-head">
+            <h3>实时套餐用量与限额</h3>
+            <span class="muted mono" id="det-usage-source">—</span>
+          </div>
+          <div id="det-usage-bars" class="stack" style="gap:12px;"></div>
+          <p class="muted" id="det-usage-note" style="margin-top:12px;"></p>
+        </div>
+
+        <div class="subcard">
+          <div class="subcard-head">
+            <h3>账号档案与注册资历</h3>
+          </div>
+          <div id="det-identity-kv" class="kv-list"></div>
+        </div>
+      </div>
+
+      <form id="det-edit-form" class="subcard" style="margin-top:12px;">
+        <div class="subcard-head">
+          <h3>编辑昵称、3D 动物头像与备注</h3>
+          <button type="submit" class="btn btn-primary btn-sm">保存账号信息</button>
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label>选择 3D 动物头像（点击切换）</label>
+          <input type="hidden" id="det-edit-avatar" value="" />
+          <div class="avatar-picker-grid" id="det-avatar-picker"></div>
+        </div>
+        <div class="settings-grid">
+          <div class="field">
+            <label>显示昵称</label>
+            <input type="text" id="det-edit-display" placeholder="如 工作主力 / 美国节点" />
+          </div>
+          <div class="field">
+            <label>备注说明</label>
+            <input type="text" id="det-edit-note" placeholder="如 月付 Pro 账号" />
+          </div>
+          <div class="field">
+            <label>套餐版本覆盖</label>
+            <select id="det-edit-plan">
+              <option value="">自动识别（优先读取账号凭据）</option>
+              <option value="Pro">Pro</option>
+              <option value="Max">Max</option>
+              <option value="Max 5x">Max 5x</option>
+              <option value="Max 20x">Max 20x</option>
+              <option value="Ultra">Ultra</option>
+              <option value="Team">Team</option>
+              <option value="Enterprise">Enterprise</option>
+              <option value="Free">Free</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>申请 / 注册日期覆盖 (YYYY-MM-DD)</label>
+            <input type="text" id="det-edit-reg" placeholder="例如 2026-06-15" />
+          </div>
+          <div class="field">
+            <label>独立时区覆盖（留空跟随全局）</label>
+            <input type="text" id="det-edit-tz" placeholder="如 America/Denver" />
+          </div>
+          <div class="field">
+            <label>独立语言覆盖（留空跟随全局）</label>
+            <input type="text" id="det-edit-lang" placeholder="如 en-US" />
+          </div>
+        </div>
+      </form>
+
+      <div class="subcard" style="margin-top:12px;">
+        <div class="subcard-head">
+          <h3>指纹维护与账号清理</h3>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="det-btn-clean-dry">盘点清理 (Dry-Run)</button>
+            <button type="button" class="btn btn-danger btn-sm" id="det-btn-clean-real">清理指纹并备份</button>
+            <button type="button" class="btn btn-danger btn-sm" id="det-btn-delete">删除账号</button>
+          </div>
+        </div>
+        <pre class="code-box" id="det-clean-output">清理与删除需二次确认；清理自动归档至 ~/.peaceclaude/backups/，保留 CLAUDE.md 与 skills</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Account Modal -->
+  <div class="modal-backdrop hidden" id="account-create-modal" role="dialog" aria-modal="true">
+    <div class="modal-panel modal-panel-sm card">
+      <div class="modal-head">
+        <div>
+          <h2>新增隔离账号档案</h2>
+          <p class="muted">预填今日日期与 Pro 预设，登录后自动同步真实套餐资料</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="create-btn-close">关闭</button>
+      </div>
+      <form id="form-create-account" class="stack" style="gap:12px;">
+        <div class="settings-grid">
+          <div class="field">
+            <label>档案标识 ID *</label>
+            <input type="text" id="create-name" placeholder="account-2" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}" />
+          </div>
+          <div class="field">
+            <label>显示名称（可选）</label>
+            <input type="text" id="create-display" placeholder="如 工作号 / 备用号" />
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="field">
+            <label>默认套餐</label>
+            <select id="create-plan">
+              <option value="Pro" selected>Pro（默认）</option>
+              <option value="Max 5x">Max 5x</option>
+              <option value="Max 20x">Max 20x</option>
+              <option value="Ultra">Ultra</option>
+              <option value="Team">Team</option>
+              <option value="Free">Free</option>
+              <option value="">暂不预设（登录后识别）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>注册日期（默认今天）</label>
+            <input type="date" id="create-reg" />
+          </div>
+        </div>
+        <div class="field">
+          <label>备注说明（可选）</label>
+          <input type="text" id="create-note" placeholder="如 绑定静态出口 IP" />
+        </div>
+        <label class="switch-label" style="color:var(--text);">
+          <input type="checkbox" id="create-use-now" checked />
+          <span>创建后设为当前使用</span>
+        </label>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-ghost btn-sm" id="create-btn-cancel">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm">创建隔离账号</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 身份昵称与 3D 动物头像设置弹窗（左下角用户弹窗触发） -->
+  <div id="identity-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="id-modal-title">
+    <div class="modal-panel modal-panel-sm card">
+      <div class="modal-head">
+        <div>
+          <h2 id="id-modal-title">设置显示昵称与 3D 动物头像</h2>
+          <p class="muted" id="id-modal-sub">应用于当前活跃隔离档案与左下角身份标识</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="id-modal-close">关闭</button>
+      </div>
+      <form id="identity-form" class="stack" style="gap:12px;">
+        <div class="field">
+          <label>屏幕显示昵称</label>
+          <input type="text" id="id-edit-display" placeholder="如 工作主力 / 研发专用" />
+        </div>
+        <div class="field">
+          <label>选择 3D 动物头像（9 款预设）</label>
+          <input type="hidden" id="id-edit-avatar" value="" />
+          <div class="avatar-picker-grid" id="id-avatar-picker"></div>
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-ghost btn-sm" id="id-btn-cancel">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm">保存身份设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 重启后台安全网关二次确认弹窗 -->
+  <div id="restart-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restart-modal-title">
+    <div class="modal-panel modal-panel-sm restart-modal-panel card">
+      <div class="modal-head">
+        <div>
+          <h2 id="restart-modal-title">重启后台安全网关</h2>
+          <p class="muted" id="restart-modal-meta">正在读取当前守护进程状态…</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="restart-modal-close">关闭</button>
+      </div>
+      <div class="stack" style="gap:12px;">
+        <p class="restart-modal-desc">
+          将优雅重启 PeaceGate 后台静态 IP 代理与控制服务（约 1–3 秒自动重连），<strong>不会关闭</strong>已打开的 Claude Desktop 或隔离浏览器；重启窗口期间代理监听会短暂中断并随新进程自动恢复。
+        </p>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-ghost btn-sm" id="restart-btn-cancel">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" id="restart-btn-confirm">确认重启网关</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Slide-over Inspect Drawer (Leaks Audit & Sanitized Capture Details) -->
+  <div class="inspect-drawer-backdrop hidden" id="inspect-drawer-backdrop"></div>
+  <aside class="inspect-drawer hidden" id="inspect-drawer" role="dialog" aria-modal="true" aria-labelledby="inspect-drawer-title">
+    <div class="inspect-drawer-head">
+      <div class="inspect-drawer-title-group">
+        <h2 id="inspect-drawer-title">详情</h2>
+        <div class="inspect-drawer-badges" id="inspect-drawer-badges"></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-inspect-copy-json">复制脱敏 JSON</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-inspect-close" aria-label="关闭抽屉">关闭</button>
+      </div>
+    </div>
+    <div class="inspect-drawer-body" id="inspect-drawer-body"></div>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>

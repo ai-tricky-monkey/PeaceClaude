@@ -1,0 +1,20 @@
+# Build outputs
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.out
+
+# Local state, logs, backups, OS junk
+.DS_Store
+*.log
+*.bak
+*.tmp
+.env
+.env.*
+config.local.json
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
