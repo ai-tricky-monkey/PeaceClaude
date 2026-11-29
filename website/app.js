@@ -13,9 +13,9 @@
       nav_faq: 'FAQ',
       nav_download: 'Install',
       cta_download_short: 'Quickstart',
-      hero_eyebrow: 'Claude · GPT·Codex · Antigravity · Cursor · Orca · T3 Code · ~18 MB Zero-VM',
-      hero_title: 'One static-IP gate<br/>for every AI.',
-      hero_lead: 'PeaceGate (formerly PeaceClaude) keeps Claude, GPT·Codex, Antigravity and Cursor behind one Fail-Closed static-IP gate on your native OS — no 6 GB Linux VM — and plugs into Orca and T3 Code in one command. Paired with PeaceSwitch, the native iOS companion: Gate guards the egress door, Switch handles toggles and account switching.',
+      hero_eyebrow: 'Claude · GPT·Codex · Antigravity · Cursor · Gemini · Orca & T3 Code · ~18 MB Zero-VM',
+      hero_title: 'Started for Claude.<br/>One gate for every AI.',
+      hero_lead: 'PeaceClaude started to protect Claude and now keeps Claude, GPT·Codex, Antigravity, Cursor and Gemini behind one Fail-Closed static-IP gate on your native OS — no 6 GB Linux VM — and wires up Orca and T3 Code in one command. Paired with PeaceSwitch on iOS: desktop guards the egress door, iOS handles toggles and account switching.',
       hero_cta_primary: 'Read 4-Platform Guide',
       copy_label: 'Copy',
       metric_ram: 'Daemon RAM',
@@ -23,7 +23,7 @@
       metric_risk: 'Scanner Risk Score',
       metric_deps: 'Pure Go Stdlib',
       deck_title: 'Peace Switch Telemetry',
-      deck_sub: 'Toggle to compare naked host vs PeaceGate posture',
+      deck_sub: 'Toggle to compare naked host vs PeaceClaude posture',
       deck_score_label: 'Risk Score',
       dk_egress: 'Egress Route',
       dk_tz: 'Runtime Timezone',
@@ -36,7 +36,7 @@
       eco_title: 'One static-IP brain. Every screen in sync.',
       eco_desc: 'Manage accounts and fail-closed locks wherever you are — native SwiftUI on iOS, local browser console on desktop, and cross-platform Go CLI/daemon across macOS, Windows, and Ubuntu.',
       eco_pc_t: 'macOS · Windows · Ubuntu Linux',
-      eco_pc_d: 'Unified single-binary Go daemon (<code>peacegate</code>, aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>), OS-native autostart (LaunchAgent / Registry Run / systemd --user), smart desktop/browser PAC, and macOS physical interface VPN bypass (<code>IP_BOUND_IF</code>).',
+      eco_pc_d: 'Unified single-binary Go daemon (<code>peaceclaude</code>, aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>), OS-native autostart (LaunchAgent / Registry Run / systemd --user), smart desktop/browser PAC, and macOS physical interface VPN bypass (<code>IP_BOUND_IF</code>).',
       eco_ios_t: 'PeaceSwitch for iPhone (Pure SwiftUI)',
       eco_ios_d: '100% native SwiftUI with AVFoundation QR pairing, iOS Keychain tokens, haptic Fail-Closed Kill Switch, live Pro/Max vs Free quota readout, and zero-server Interactive Demo Mode.',
       eco_web_t: 'Embedded Local Workbench (<code>:18899</code>)',
@@ -63,7 +63,7 @@
       ios_tab_security: 'Security',
       cmp_kicker: 'ZERO-VM ENGINEERING',
       cmp_title: '18 MB native daemon. No 6 GB VM required.',
-      cmp_desc: 'PeaceGate enforces deterministic Fail-Closed routing and domain-scoped fingerprint alignment directly on your host OS + kernel firewall — keeping your workstation instant, silent, and battery-friendly.',
+      cmp_desc: 'PeaceClaude enforces deterministic Fail-Closed routing and domain-scoped fingerprint alignment directly on your host OS + kernel firewall — keeping your workstation instant, silent, and battery-friendly.',
       b_ram_title: 'Resident Memory',
       b_ram_delta: '340× lighter',
       b_boot_title: 'Ready-to-Code Startup',
@@ -93,30 +93,30 @@
       f6_d: 'Local packet capture and Split-IP leak logs strip Authorization headers, Cookies, and OAuth tokens before hitting 0600 disk files, auto-pruned on a rolling 30-day schedule.',
       show_kicker: 'LIVE WORKBENCH TOUR',
       show_title: 'Crafted as a quiet precision instrument.',
-      show_desc: 'Built with zero external frontend frameworks. Click any tab below to inspect real sanitized captures taken on PeaceGate v0.3.0.',
+      show_desc: 'Built with zero external frontend frameworks. Click any tab below to inspect real sanitized captures taken on PeaceClaude v0.3.0.',
       faq_kicker: 'FREQUENTLY ASKED QUESTIONS',
       faq_title: 'Everything engineers ask before switching.',
-      faq_q1: 'Will PeaceGate slow down Slack, Lark, or normal browsing?',
+      faq_q1: 'Will PeaceClaude slow down Slack, Lark, or normal browsing?',
       faq_a1: 'No. Our PAC file and domain-scoped MV3 Shield match only the hostnames of the AI packs you enable — by default just Claude/Anthropic (<code>claude.ai</code>, <code>claude.com</code>, <code>anthropic.com</code>, <code>claudeusercontent.com</code>, and <code>fuck-claude.app</code>; login pages like <code>accounts.google.com</code> stay direct). Corporate intranets, video calls, and general tabs bypass the proxy directly and retain your native timezone.',
-      faq_q2: 'Can I run PeaceGate alongside a corporate VPN?',
-      faq_a2: 'Yes. Unlike TUN-based proxy apps that hijack the global routing table, PeaceGate uses targeted loopback ports plus macOS <code>IP_BOUND_IF</code> physical interface binding so static upstream probes and protected AI sessions bypass corporate VPN interference cleanly.',
+      faq_q2: 'Can I run PeaceClaude alongside a corporate VPN?',
+      faq_a2: 'Yes. Unlike TUN-based proxy apps that hijack the global routing table, PeaceClaude uses targeted loopback ports plus macOS <code>IP_BOUND_IF</code> physical interface binding so static upstream probes and protected AI sessions bypass corporate VPN interference cleanly.',
       faq_q3: 'What operating systems and browsers are supported?',
       faq_a3: 'Desktop/CLI runs natively on macOS Universal (<code>arm64</code> + <code>x86_64</code>), Windows 10/11 (<code>amd64</code> + <code>arm64</code>), and Ubuntu/Debian Linux (<code>.deb</code> &amp; <code>tar.gz</code>). Native browser shielding works with Arc, Google Chrome, Brave, and Microsoft Edge.',
       faq_q4: 'How can I test the PeaceSwitch iOS app before setting up a server?',
       faq_a4: 'Launch PeaceSwitch on iPhone and tap "Launch Interactive Demo Mode" on the pairing screen. You can test profile switching, Pro/Max vs Free quota display, emergency fail-closed gate locks, and PAC toggles completely offline with zero server setup.',
       faq_q5: 'Can Claude Desktop open internal corporate SSO and intranet pages cleanly?',
-      faq_a5: 'Yes. PeaceGate defaults to smart desktop PAC mode (<code>desktop_proxy_mode: "pac"</code>), routing Claude, enabled AI packs, and telemetry through your static US node while keeping arbitrary intranet SSO pages, private CDNs, and private IPs <code>DIRECT</code>. You can customize routing rules anytime in the Network &amp; Policy console tab.',
+      faq_a5: 'Yes. PeaceClaude defaults to smart desktop PAC mode (<code>desktop_proxy_mode: "pac"</code>), routing Claude, enabled AI packs, and telemetry through your static US node while keeping arbitrary intranet SSO pages, private CDNs, and private IPs <code>DIRECT</code>. You can customize routing rules anytime in the Network &amp; Policy console tab.',
       bnd_kicker: 'HONEST ENGINEERING',
       bnd_title: "Transparent about what Zero-VM covers — and doesn't.",
       bnd_1: '<strong>Network &amp; Fingerprint Guarantee:</strong> Fail-Closed static-IP routing, kernel <code>pf</code> IPv4/IPv6/UDP killswitch, isolated profile paths, host env scrubbing, and domain-scoped timezone/locale/CJK-font alignment.',
       bnd_2: '<strong>Same OS UID Boundary:</strong> Unlike a hardware hypervisor VM, processes run under your user account and share normal workspace file permissions — pair with OS permissions or containers if executing untrusted code.',
-      bnd_3: '<strong>Native Browser Opt-In:</strong> Modern Chromium/Arc blocks silent unsigned extension injection; PeaceGate generates the auditable MV3 folder locally and guides a 10-second developer-mode load.',
+      bnd_3: '<strong>Native Browser Opt-In:</strong> Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 folder locally and guides a 10-second developer-mode load.',
       ins_kicker: '4-PLATFORM RELEASES · v0.3.0',
       ins_title: 'Deploy everywhere your AI workflow runs.',
       ins_dl_btn: 'Download',
       ins_copy: 'Copy Steps',
       ins_docs: 'All Releases',
-      foot_note: 'One Static-IP Gate for Every AI · formerly PeaceClaude',
+      foot_note: 'Started for Claude · One Static-IP Gate for Every AI',
       tab_acc: 'Multi-Account',
       tab_int: 'Workbench Integration',
       tab_sec: 'Security Doctor',
@@ -133,20 +133,20 @@
       mai_c_openai: 'Pack: openai',
       mai_c_antigravity: 'Pack: antigravity',
       mai_c_cursor: 'Pack: cursor',
-      mai_p1: '<strong>Provider Packs.</strong> <code>peacegate providers enable &lt;id&gt;</code> hot-applies to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> stay on your local direct path; only pure API hosts (for example Antigravity OAuth token refresh) use the static IP.',
+      mai_p1: '<strong>Provider Packs.</strong> <code>peaceclaude providers enable &lt;id&gt;</code> hot-applies to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> stay on your local direct path; only pure API hosts (for example Antigravity OAuth token refresh) use the static IP.',
       mai_p2: '<strong>Backed up, verified, reversible.</strong> Every rewrite is saved to <code>~/.peaceclaude/backups/integrations/</code> first and read back after writing. Running apps are only quit gracefully and relaunched — never force-killed. <code>integrate rollback</code> restores the previous state.',
-      mai_p3: '<strong>Whole-machine <code>claude</code>.</strong> The <code>claude</code> command is routed through the PeaceGate gate (cac hijack disabled), and switching profiles can auto-sync integrated Orca / T3 Code.',
+      mai_p3: '<strong>Whole-machine <code>claude</code>.</strong> The <code>claude</code> command is routed through the PeaceClaude gate (cac hijack disabled), and switching profiles can auto-sync integrated Orca / T3 Code.',
       mai_cmd_label: 'Enable packs & integrate (Copy & Run)',
-      ins_compat: 'Upgrading from PeaceClaude? Zero migration: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay as-is. Primary command <code>peacegate</code>; aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> keep working.',
-      faq_q6: 'Upgrading from PeaceClaude — do I need to migrate anything?',
-      faq_a6: 'No. Upgrades are zero-migration and zero-downtime. The primary command is now <code>peacegate</code>, with compatibility aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>. The data directory <code>~/.peaceclaude/</code>, ports <code>18897</code> / <code>18898</code> / <code>18899</code>, LaunchAgent <code>com.peaceclaude.daemon</code> and PAC URL <code>/peaceclaude.pac</code> are unchanged (<code>/peacegate.pac</code> is added as an alias). The macOS app is now <code>PeaceGate.app</code>; the installer cleans up the old PeaceClaude.app.',
+      ins_compat: 'Zero-migration design: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay unified. Recommended command <code>peaceclaude</code>; aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> are identical.',
+      faq_q6: 'CLI command aliases & v0.3.0 compatibility — how do peaceclaude and peacegate relate?',
+      faq_a6: 'The unified brand is <strong>PeaceClaude</strong> (primary CLI command <code>peaceclaude</code>, with full drop-in compatibility aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>). Data directory <code>~/.peaceclaude/</code>, ports <code>18897</code> / <code>18898</code> / <code>18899</code>, LaunchAgent <code>com.peaceclaude.daemon</code> and PAC URLs <code>/peaceclaude.pac</code> + <code>/peacegate.pac</code> all work identically with zero migration.',
       faq_q7: 'If I enable OpenAI, Antigravity or Cursor packs, do login pages go through the static IP?',
-      faq_a7: 'No. Packs are opt-in (<code>peacegate providers enable &lt;id&gt;</code>) and hot-apply to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> keep using your local direct path; only pure API hostnames — for example Antigravity OAuth token refresh — go through the static IP. The Claude pack is always on.',
+      faq_a7: 'No. Packs are opt-in (<code>peaceclaude providers enable &lt;id&gt;</code>) and hot-apply to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> keep using your local direct path; only pure API hostnames — for example Antigravity OAuth token refresh — go through the static IP. The Claude pack is always on.',
       faq_q8: 'Is one-click Orca / T3 Code integration safe? Will it kill my running app?',
-      faq_a8: 'PeaceGate only rewrites application settings it has backed up first (<code>~/.peaceclaude/backups/integrations/</code>) and reads them back after writing. A running app is quit gracefully and relaunched — never force-killed (use <code>--no-restart</code> to skip the relaunch). <code>peacegate integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> restores the backup at any time.',
+      faq_a8: 'PeaceClaude only rewrites application settings it has backed up first (<code>~/.peaceclaude/backups/integrations/</code>) and reads them back after writing. A running app is quit gracefully and relaunched — never force-killed (use <code>--no-restart</code> to skip the relaunch). <code>peaceclaude integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> restores the backup at any time.',
       faq_q9: 'Is wiring T3 Code / Orca safe? Could Claude or Antigravity ban my account?',
-      faq_a9: 'PeaceGate performs zero TLS MITM, never patches official binaries, never copies OAuth tokens across profiles, and keeps <code>accounts.google.com</code> direct — Orca and T3 Code simply invoke your authentic local CLI through the static-IP gate. Still, follow three rules: use a clean dedicated static IP, avoid unofficial clients that spoof IDs to scrape free quotas, and sync profiles instead of splitting one account across two IPs.',
-      bnd_4: '<strong>No Compliance Bypass:</strong> PeaceGate provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service\'s terms and cannot guarantee an account will never be restricted — follow each provider\'s usage policy.',
+      faq_a9: 'PeaceClaude performs zero TLS MITM, never patches official binaries, never copies OAuth tokens across profiles, and keeps <code>accounts.google.com</code> direct — Orca and T3 Code simply invoke your authentic local CLI through the static-IP gate. Still, follow three rules: use a clean dedicated static IP, avoid unofficial clients that spoof IDs to scrape free quotas, and sync profiles instead of splitting one account across two IPs.',
+      bnd_4: '<strong>No Compliance Bypass:</strong> PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service\'s terms and cannot guarantee an account will never be restricted — follow each provider\'s usage policy.',
     },
     zh: {
       skip_link: '跳到正文内容',
@@ -159,9 +159,9 @@
       nav_faq: '常见问答',
       nav_download: '多端下载',
       cta_download_short: '快速上手',
-      hero_eyebrow: 'Claude · GPT·Codex · Antigravity · Cursor · Orca · T3 Code · ~18 MB 零虚拟机',
-      hero_title: '一道静态 IP 门禁，<br/>守护所有 AI。',
-      hero_lead: 'PeaceGate（安门，原 PeaceClaude）为 Claude、GPT·Codex、Antigravity 与 Cursor 提供同一道 Fail-Closed 静态 IP 出口门禁，在宿主机原生运行、无需 6 GB 桌面虚拟机，并可一条命令接入 Orca 与 T3 Code。配套 Pure SwiftUI 原生 iOS 应用 PeaceSwitch：Gate 管出口门禁，Switch 管开关与切号。',
+      hero_eyebrow: 'Claude · GPT·Codex · Antigravity · Cursor · Gemini · Orca & T3 Code · ~18 MB 零虚拟机',
+      hero_title: '始于守护 Claude，<br/>一站守护所有 AI。',
+      hero_lead: 'PeaceClaude 起步于守护 Claude，现通过同一道 Fail-Closed 静态 IP 出口门禁同时守护 Claude、GPT·Codex、Antigravity、Cursor 与 Gemini，原生宿主机运行、无需 6 GB 桌面虚拟机，并支持一键幂等接入 Orca 与 T3 Code。配套原生 iOS 应用 PeaceSwitch：桌面端管门禁与隔离，手机端管开关与切号。',
       hero_cta_primary: '查看四端上手指南',
       copy_label: '复制',
       metric_ram: '网关内存占用',
@@ -169,7 +169,7 @@
       metric_risk: '指纹检测得分',
       metric_deps: 'Go 纯标准库依赖',
       deck_title: 'Peace Switch 链路透视舱',
-      deck_sub: '点击开关实时对比「裸奔状态」与「PeaceGate 守护态」',
+      deck_sub: '点击开关实时对比「裸奔状态」与「PeaceClaude 守护态」',
       deck_score_label: '风险评估',
       dk_egress: '出口路由',
       dk_tz: '运行时区',
@@ -182,7 +182,7 @@
       eco_title: '同一套本地安全核心，三端状态实时同步。',
       eco_desc: '电脑前用命令行或 Web 工作台高效编码；起身离开电脑后，打开 iPhone 上的 PeaceSwitch 即可查看配额、切换账号或瞬间掐断出口门禁。',
       eco_pc_t: 'PC 桌面与命令行（macOS / Windows / Ubuntu）',
-      eco_pc_d: '单文件零依赖 Go 网关守护（<code>peacegate</code>，兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>），支持 LaunchAgent / Windows 注册表 / Linux systemd --user 自启动、桌面端智能 PAC 与 macOS 物理网卡 VPN 旁路直连（<code>IP_BOUND_IF</code>）。',
+      eco_pc_d: '单文件零依赖 Go 网关守护（主命令 <code>peaceclaude</code>，兼容别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>），支持 LaunchAgent / Windows 注册表 / Linux systemd --user 自启动、桌面端智能 PAC 与 macOS 物理网卡 VPN 旁路直连（<code>IP_BOUND_IF</code>）。',
       eco_ios_t: 'PeaceSwitch 原生 iOS 应用（Pure SwiftUI）',
       eco_ios_d: '零 WebView 封装、零第三方追踪 SDK：支持 AVFoundation 扫码 120s 配对、系统 Keychain 存储令牌、震动反馈紧急熔断、多账号实时余量及无服务端互动演示模式。',
       eco_web_t: '零依赖本机 Web 控制台 (<code>:18899</code>)',
@@ -239,30 +239,30 @@
       f6_d: '请求抓包与 Split-IP 审计自动遮蔽 Authorization、Cookie 与 OAuth Code，以 0600 权限落盘滚动清理。',
       show_kicker: '实景界面画廊',
       show_title: '零外部依赖的内嵌控制台，如精密仪表盘般克制直观。',
-      show_desc: '全部界面直接编译内嵌于本地网关，点击下方标签切换查看 PeaceGate v0.3.0 真实脱敏实景截图。',
+      show_desc: '全部界面直接编译内嵌于本地网关，点击下方标签切换查看 PeaceClaude v0.3.0 真实脱敏实景截图。',
       faq_kicker: '常见问题与架构答疑',
-      faq_title: '切换到 PeaceGate 前，工程师最关心的几个问题。',
+      faq_title: '切换到 PeaceClaude 前，工程师最关心的几个问题。',
       faq_q1: '开启后会不会导致飞书、Slack 或公司内网变慢？',
       faq_a1: '完全不会。系统 PAC 与 MV3 护航扩展通过精确域名白名单，仅匹配你已启用的 AI 域包——默认只有 Claude/Anthropic：<code>claude.ai</code>、<code>claude.com</code>、<code>anthropic.com</code>、<code>claudeusercontent.com</code> 与 <code>fuck-claude.app</code>（<code>accounts.google.com</code> 等登录页保持直连）。日常办公工具、内网系统与常规网页一律直连，且保留您本机原生时区与语言。',
       faq_q2: '公司强制开启企业办公 VPN 时，还能稳用静态美国 IP 吗？',
-      faq_a2: '可以。PeaceGate 绝不创建全局 TUN 虚拟网卡；在 macOS 上支持物理网卡直连绑定（<code>IP_BOUND_IF</code>，如直出 <code>en0</code>），静态节点与健康探测自动绕开企业 VPN 路由干扰，办公内网与 AI 护航互不抢路。',
+      faq_a2: '可以。PeaceClaude 绝不创建全局 TUN 虚拟网卡；在 macOS 上支持物理网卡直连绑定（<code>IP_BOUND_IF</code>，如直出 <code>en0</code>），静态节点与健康探测自动绕开企业 VPN 路由干扰，办公内网与 AI 护航互不抢路。',
       faq_q3: '目前支持哪些桌面操作系统和浏览器？',
       faq_a3: '桌面服务端支持 macOS Universal（Apple Silicon + Intel）、Windows 10/11（amd64 + arm64）以及 Ubuntu / Debian Linux（提供 <code>.deb</code> 安装包与 systemd --user 自启服务）。原生浏览器护航兼容 Arc、Chrome、Brave 与 Microsoft Edge。',
       faq_q4: '没有配置桌面网关之前，iOS 端 PeaceSwitch 能否直接试用？',
       faq_a4: '可以。首次打开 PeaceSwitch 点击底部的「进入互动演示模式 / Launch Interactive Demo Mode」，即可在离线拟真沙盒中完整操作多账号切换、Free/Pro 配额查看、Fail-Closed 紧急锁网与 PAC 开关。',
       faq_q5: 'Claude Desktop 内置浏览器能顺畅打开公司内网和 SSO 登录页吗？',
-      faq_a5: '可以。PeaceGate 默认启用桌面端智能分流 PAC 模式（<code>desktop_proxy_mode: "pac"</code>），仅将 Claude、已启用的 AI 域包与遥测流量经静态节点转发，任意内网 SSO、私有 CDN 与私网 IP 均保持 <code>DIRECT</code> 直连，避免触发 Electron 内置浏览器的私网防探测拦截。所有域名路由策略均可在控制台「网络与策略」中实时定制。',
+      faq_a5: '可以。PeaceClaude 默认启用桌面端智能分流 PAC 模式（<code>desktop_proxy_mode: "pac"</code>），仅将 Claude、已启用的 AI 域包与遥测流量经静态节点转发，任意内网 SSO、私有 CDN 与私网 IP 均保持 <code>DIRECT</code> 直连，避免触发 Electron 内置浏览器的私网防探测拦截。所有域名路由策略均可在控制台「网络与策略」中实时定制。',
       bnd_kicker: '诚实工程边界',
       bnd_title: '明确零虚拟机能保什么，以及边界在哪里。',
       bnd_1: '<strong>网络与指纹层保障：</strong>Fail-Closed 静态 IP 路由、防火墙防直连、独立档案目录、宿主中转变量剥离，以及域名定向时区/语言/中文字体对齐。',
       bnd_2: '<strong>同操作系统用户权限边界：</strong>进程与您处于同一操作系统 UID 空间下；若运行不可信第三方脚本需文件系统强隔离，建议额外叠加系统权限或容器边界。',
-      bnd_3: '<strong>原生浏览器扩展机制：</strong>现代 Chromium/Arc 禁止静默植入未上架商店扩展；PeaceGate 在本地生成可审计扩展源码并引导您 10 秒开启加载。',
+      bnd_3: '<strong>原生浏览器扩展机制：</strong>现代 Chromium/Arc 禁止静默植入未上架商店扩展；PeaceClaude 在本地生成可审计扩展源码并引导您 10 秒开启加载。',
       ins_kicker: '四端同步发布 · v0.3.0',
       ins_title: '覆盖您的每一台主力电脑与随身 iPhone。',
       ins_dl_btn: '下载',
       ins_copy: '复制步骤',
       ins_docs: '全部 Releases',
-      foot_note: '一道静态 IP 门禁，守护所有 AI · 原 PeaceClaude',
+      foot_note: '始于守护 Claude · 一道静态 IP 门禁守护所有 AI',
       tab_acc: '多账号工作台',
       tab_int: '工作台接入中心',
       tab_sec: '11 项安全体检',
@@ -271,7 +271,7 @@
       tab_rem: '手机扫码配对',
       tab_cli: 'CLI 速查',
       mai_kicker: '多 AI 安全域包 · 工作台一键接入',
-      mai_title: '一道门禁，接入所有 AI 工作台。',
+      mai_title: '不止 Claude，一道门禁接入所有 AI 工作台。',
       mai_desc: '只开启你真正在用的 AI 服务，再用一条命令把工作台接到同一道 Fail-Closed 静态 IP 门禁上——每次改写都有备份、可随时回滚。',
       mai_c_orca: '一键接入',
       mai_c_t3: '一键接入',
@@ -279,20 +279,20 @@
       mai_c_openai: '域包：openai',
       mai_c_antigravity: '域包：antigravity',
       mai_c_cursor: '域包：cursor',
-      mai_p1: '<strong>多 AI 安全域包：</strong><code>peacegate providers enable &lt;id&gt;</code> 开启后，PAC、网关策略与原生浏览器护航同时热生效。<code>accounts.google.com</code> 等登录页仍走本机直连；只有纯 API 域名（例如 Antigravity 的 OAuth 令牌刷新）才走静态 IP。',
+      mai_p1: '<strong>多 AI 安全域包：</strong><code>peaceclaude providers enable &lt;id&gt;</code> 开启后，PAC、网关策略与原生浏览器护航同时热生效。<code>accounts.google.com</code> 等登录页仍走本机直连；只有纯 API 域名（例如 Antigravity 的 OAuth 令牌刷新）才走静态 IP。',
       mai_p2: '<strong>先备份、读回校验、可回滚：</strong>每次改写前先备份到 <code>~/.peaceclaude/backups/integrations/</code>，写后读回校验；运行中的应用只会被优雅退出再重启，绝不强杀。<code>integrate rollback</code> 一键恢复原状态。',
-      mai_p3: '<strong>全机 <code>claude</code> 命令：</strong>经 PeaceGate 门禁并停用 cac 劫持；切换账号档案时可自动同步已接入的 Orca / T3 Code。',
+      mai_p3: '<strong>全机 <code>claude</code> 命令：</strong>经 PeaceClaude 门禁并停用 cac 劫持；切换账号档案时可自动同步已接入的 Orca / T3 Code。',
       mai_cmd_label: '开启域包并一键接入（复制即用）',
-      ins_compat: '从 PeaceClaude 升级？零迁移、零中断：<code>~/.peaceclaude/</code>、端口 18897/18898/18899 与 LaunchAgent <code>com.peaceclaude.daemon</code> 保持不变；主命令为 <code>peacegate</code>，别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 继续可用。',
-      faq_q6: '从 PeaceClaude 升级需要迁移什么吗？',
-      faq_a6: '不需要，升级零迁移、零中断。命令主名现为 <code>peacegate</code>，兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 继续可用；数据目录 <code>~/.peaceclaude/</code>、端口 <code>18897</code> / <code>18898</code> / <code>18899</code>、LaunchAgent <code>com.peaceclaude.daemon</code> 与 PAC 地址 <code>/peaceclaude.pac</code> 全部保持不变（新增别名 <code>/peacegate.pac</code>）。macOS 应用更名为 <code>PeaceGate.app</code>，安装时自动清理旧的 PeaceClaude.app。',
+      ins_compat: '零迁移成本：<code>~/.peaceclaude/</code>、端口 18897/18898/18899 与 LaunchAgent <code>com.peaceclaude.daemon</code> 保持统一；推荐使用主命令 <code>peaceclaude</code>，别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效。',
+      faq_q6: 'peaceclaude 与 peacegate 命令及 v0.3.0 安装包如何兼容？',
+      faq_a6: '统一产品品牌为 <strong>PeaceClaude</strong>，推荐命令 <code>peaceclaude</code>，并与 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 保持 100% 命令与数据兼容。数据目录 <code>~/.peaceclaude/</code>、端口 <code>18897</code> / <code>18898</code> / <code>18899</code>、LaunchAgent <code>com.peaceclaude.daemon</code> 与 PAC 地址 <code>/peaceclaude.pac</code>（含 <code>/peacegate.pac</code>）全部保持一致，升级零迁移。',
       faq_q7: '开启 OpenAI / Antigravity / Cursor 域包后，登录页也会走静态 IP 吗？',
-      faq_a7: '不会。域包需要手动开启（<code>peacegate providers enable &lt;id&gt;</code>），开启后 PAC、网关策略与原生浏览器护航同时热生效。<code>accounts.google.com</code> 等登录页仍走本机直连；只有纯 API 域名（例如 Antigravity 的 OAuth 令牌刷新）才走静态 IP。Claude 域包始终开启。',
+      faq_a7: '不会。域包需要手动开启（<code>peaceclaude providers enable &lt;id&gt;</code>），开启后 PAC、网关策略与原生浏览器护航同时热生效。<code>accounts.google.com</code> 等登录页仍走本机直连；只有纯 API 域名（例如 Antigravity 的 OAuth 令牌刷新）才走静态 IP。Claude 域包始终开启。',
       faq_q8: 'Orca / T3 Code 一键接入安全吗？会强杀我正在运行的应用吗？',
-      faq_a8: 'PeaceGate 只改写已先备份的应用配置（<code>~/.peaceclaude/backups/integrations/</code>），写后读回校验。运行中的应用只会被优雅退出再重启，绝不强杀（加 <code>--no-restart</code> 可跳过重启）。随时可用 <code>peacegate integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> 恢复备份。',
+      faq_a8: 'PeaceClaude 只改写已先备份的应用配置（<code>~/.peaceclaude/backups/integrations/</code>），写后读回校验。运行中的应用只会被优雅退出再重启，绝不强杀（加 <code>--no-restart</code> 可跳过重启）。随时可用 <code>peaceclaude integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> 恢复备份。',
       faq_q9: '接入 T3 Code / Orca 安全吗？会不会被 Claude 或 Antigravity 官方判定违规封号？',
-      faq_a9: 'PeaceGate 开源可审计：不做 HTTPS 抓包解密（零 MITM）、不篡改官方二进制、不跨档案复制 OAuth Token，且保持 <code>accounts.google.com</code> 登录页直连——工作台本质上仍是调用你本机原版官方 CLI 经静态出口访问。但请遵守三条底线：选用干净独享静态 IP、勿用伪造 Client ID 刷额度的非官方工具，并在切号后同步工作台，避免同号 Split-IP。',
-      bnd_4: '<strong>不绕过任何服务条款：</strong>PeaceGate 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，并不绕过任何服务的使用条款，也无法保证账号永不受限——请遵守各 AI 服务商的使用政策。',
+      faq_a9: 'PeaceClaude 开源可审计：不做 HTTPS 抓包解密（零 MITM）、不篡改官方二进制、不跨档案复制 OAuth Token，且保持 <code>accounts.google.com</code> 登录页直连——工作台本质上仍是调用你本机原版官方 CLI 经静态出口访问。但请遵守三条底线：选用干净独享静态 IP、勿用伪造 Client ID 刷额度的非官方工具，并在切号后同步工作台，避免同号 Split-IP。',
+      bnd_4: '<strong>不绕过任何服务条款：</strong>PeaceClaude 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，并不绕过任何服务的使用条款，也无法保证账号永不受限——请遵守各 AI 服务商的使用政策。',
     },
   };
 
@@ -301,16 +301,16 @@
       macos: {
         cmdLabel: 'macOS Direct One-Line Setup (Copy & Run)',
         cmd: `curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peacegate config set-upstream --mode direct-socks5 \\
+peaceclaude config set-upstream --mode direct-socks5 \\
   --addr <HOST>:<PORT> --user <USER> --pass <PASS> --expected-ip <STATIC_IP>
-peacegate browser-pac on && peacegate doctor --fix
-peacegate cli
-peacegate providers list   # optional: enable openai / antigravity / cursor packs
-peacegate integrate status  # optional: then peacegate integrate all for Orca / T3 Code`,
+peaceclaude browser-pac on && peaceclaude doctor --fix
+peaceclaude cli
+peaceclaude providers list   # optional: enable openai / antigravity / cursor packs
+peaceclaude integrate status  # optional: then peaceclaude integrate all for Orca / T3 Code`,
         steps: [
-          { num: 'STEP 01', title: 'Run Direct Installer', desc: 'Paste the <code>curl ... | bash</code> command below (or mount the DMG). Installs <code>~/.local/bin/peacegate</code> (aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>), LaunchAgent autostart, and PeaceGate.app (any old PeaceClaude.app is cleaned up).' },
+          { num: 'STEP 01', title: 'Run Direct Installer', desc: 'Paste the <code>curl ... | bash</code> command below (or mount the DMG). Installs <code>~/.local/bin/peaceclaude</code> (aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>) and LaunchAgent autostart.' },
           { num: 'STEP 02', title: 'Bind Static IP & Bypass VPN', desc: 'Set your SOCKS5/HTTP static residential IP. macOS automatically binds physical interface <code>en0</code> to bypass corporate VPN clashes.' },
-          { num: 'STEP 03', title: 'Launch Guarded Surfaces', desc: 'Run <code>peacegate cli</code>, launch isolated Desktop (smart PAC mode), toggle MV3 Shield for Arc/Chrome (2/100 LOW RISK), or run <code>peacegate integrate all</code> to wire up Orca / T3 Code.' },
+          { num: 'STEP 03', title: 'Launch Guarded Surfaces', desc: 'Run <code>peaceclaude cli</code>, launch isolated Desktop (smart PAC mode), toggle MV3 Shield for Arc/Chrome (2/100 LOW RISK), or run <code>peaceclaude integrate all</code> to wire up Orca / T3 Code.' },
           { num: 'STEP 04', title: 'Pair PeaceSwitch on iPhone', desc: 'Open Console -> Remote Pairing for a 120s QR ticket. Scan via PeaceSwitch on iPhone over LAN or Tailscale.' },
         ],
       },
@@ -333,13 +333,13 @@ peacegate.exe status --check`,
         cmdLabel: 'Ubuntu / Debian Direct Setup (Copy & Run)',
         cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peacegate.deb
 sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
-peacegate service install
-peacegate config set-upstream --mode direct-socks5 \\
+peaceclaude service install
+peaceclaude config set-upstream --mode direct-socks5 \\
   --addr <HOST>:<PORT> --user <USER> --pass <PASS> --expected-ip <STATIC_IP>
-peacegate cli --profile work`,
+peaceclaude cli --profile work`,
         steps: [
-          { num: 'STEP 01', title: 'Download & Install .deb', desc: 'Auto-detects <code>amd64</code> / <code>arm64</code> via <code>dpkg --print-architecture</code> and installs <code>/usr/bin/peacegate</code>.' },
-          { num: 'STEP 02', title: 'Enable systemd --user Unit', desc: 'Run <code>peacegate service install</code> to enable and start <code>~/.config/systemd/user/peaceclaude.service</code>.' },
+          { num: 'STEP 01', title: 'Download & Install .deb', desc: 'Auto-detects <code>amd64</code> / <code>arm64</code> via <code>dpkg --print-architecture</code> and installs <code>/usr/bin/peaceclaude</code> (alias <code>peacegate</code>).' },
+          { num: 'STEP 02', title: 'Enable systemd --user Unit', desc: 'Run <code>peaceclaude service install</code> to enable and start <code>~/.config/systemd/user/peaceclaude.service</code>.' },
           { num: 'STEP 03', title: 'GNOME PAC & MV3 Shield', desc: 'Desktop environments apply <code>gsettings org.gnome.system.proxy autoconfig-url</code> automatically alongside Chromium MV3.' },
           { num: 'STEP 04', title: 'Open Web Workbench', desc: 'Visit <code>http://127.0.0.1:18899</code> in your Linux browser to inspect 11-point Doctor scores and pair your phone.' },
         ],
@@ -347,7 +347,7 @@ peacegate cli --profile work`,
       ios: {
         cmdLabel: 'Desktop Side Pairing Prep for PeaceSwitch iOS',
         cmd: `# Enable mobile companion listener (LAN / Tailscale)
-peacegate remote enable --mode lan
+peaceclaude remote enable --mode lan
 # Or open desktop Web Console -> Remote Pairing -> Generate 120s QR`,
         steps: [
           { num: 'STEP 01', title: 'Try Interactive Demo First', desc: 'Download <strong>PeaceSwitch</strong> (or build via Xcode in <code>ios/PeaceSwitch</code>) and tap <em>Launch Interactive Demo Mode</em> to test zero-server.' },
@@ -361,16 +361,16 @@ peacegate remote enable --mode lan
       macos: {
         cmdLabel: 'macOS 一键复制直装与启动命令（无需提前下载）',
         cmd: `curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peacegate config set-upstream --mode direct-socks5 \\
+peaceclaude config set-upstream --mode direct-socks5 \\
   --addr <HOST>:<PORT> --user <USER> --pass <PASS> --expected-ip <STATIC_IP>
-peacegate browser-pac on && peacegate doctor --fix
-peacegate cli
-peacegate providers list   # 可选：开启 openai / antigravity / cursor 安全域包
-peacegate integrate status  # 可选：随后执行 peacegate integrate all 接入 Orca / T3 Code`,
+peaceclaude browser-pac on && peaceclaude doctor --fix
+peaceclaude cli
+peaceclaude providers list   # 可选：开启 openai / antigravity / cursor 安全域包
+peaceclaude integrate status  # 可选：随后执行 peaceclaude integrate all 接入 Orca / T3 Code`,
         steps: [
-          { num: 'STEP 01', title: '一条命令直装 Universal 套件', desc: '直接复制下方 <code>curl ... | bash</code> 运行（或挂载 DMG），自动部署 <code>peacegate</code> CLI（兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>）、LaunchAgent 自启守护与 PeaceGate.app（自动清理旧 PeaceClaude.app）。' },
+          { num: 'STEP 01', title: '一条命令直装 Universal 套件', desc: '直接复制下方 <code>curl ... | bash</code> 运行（或挂载 DMG），自动部署 <code>peaceclaude</code> CLI（兼容别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>）与 LaunchAgent 自启守护。' },
           { num: 'STEP 02', title: '绑定静态 IP 并绕过企业 VPN', desc: '填入你的静态住宅 SOCKS5/HTTP 出口。macOS 自动绑定物理网卡 <code>en0</code>（<code>IP_BOUND_IF</code>）避开企业办公 VPN 抢路。' },
-          { num: 'STEP 03', title: '启动全入口护航', desc: '直接运行 <code>peacegate cli</code>、隔离 Desktop（内置智能 PAC），在工作台多选 Arc/Chrome 加载定向 MV3 扩展，或运行 <code>peacegate integrate all</code> 一键接入 Orca / T3 Code。' },
+          { num: 'STEP 03', title: '启动全入口护航', desc: '直接运行 <code>peaceclaude cli</code>、隔离 Desktop（内置智能 PAC），在工作台多选 Arc/Chrome 加载定向 MV3 扩展，或运行 <code>peaceclaude integrate all</code> 一键接入 Orca / T3 Code。' },
           { num: 'STEP 04', title: '连接 PeaceSwitch 手机端', desc: '打开工作台「远程配对」签发 120 秒一次性二维码，用 iPhone PeaceSwitch 扫码接入。' },
         ],
       },
@@ -393,13 +393,13 @@ peacegate.exe status --check`,
         cmdLabel: 'Ubuntu / Debian 一键复制安装命令',
         cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peacegate.deb
 sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
-peacegate service install
-peacegate config set-upstream --mode direct-socks5 \\
+peaceclaude service install
+peaceclaude config set-upstream --mode direct-socks5 \\
   --addr <HOST>:<PORT> --user <USER> --pass <PASS> --expected-ip <STATIC_IP>
-peacegate cli --profile work`,
+peaceclaude cli --profile work`,
         steps: [
-          { num: 'STEP 01', title: '自动识别架构并安装 .deb', desc: '通过 <code>dpkg --print-architecture</code> 自动拉取 <code>amd64</code> / <code>arm64</code> 安装包并部署至 <code>/usr/bin/peacegate</code>。' },
-          { num: 'STEP 02', title: '注册 systemd --user 常驻服务', desc: '执行 <code>peacegate service install</code> 自动配置并启动 <code>~/.config/systemd/user/peaceclaude.service</code>。' },
+          { num: 'STEP 01', title: '自动识别架构并安装 .deb', desc: '通过 <code>dpkg --print-architecture</code> 自动拉取 <code>amd64</code> / <code>arm64</code> 安装包并部署至 <code>/usr/bin/peaceclaude</code>（别名 <code>peacegate</code>）。' },
+          { num: 'STEP 02', title: '注册 systemd --user 常驻服务', desc: '执行 <code>peaceclaude service install</code> 自动配置并启动 <code>~/.config/systemd/user/peaceclaude.service</code>。' },
           { num: 'STEP 03', title: 'GNOME PAC 与 Chrome 扩展协同', desc: '通过 <code>gsettings</code> 自动下发系统 PAC 地址，并结合 Chrome/Brave 开发者扩展完成域内指纹护盾。' },
           { num: 'STEP 04', title: '浏览器打开本地控制台', desc: '访问 <code>http://127.0.0.1:18899</code> 查看 11 项体检分数并向 PeaceSwitch iPhone 端配对。' },
         ],
@@ -407,7 +407,7 @@ peacegate cli --profile work`,
       ios: {
         cmdLabel: '电脑端配对准备（供 iPhone PeaceSwitch 扫码）',
         cmd: `# 开启局域网 / Tailscale 手机伴侣监听
-peacegate remote enable --mode lan
+peaceclaude remote enable --mode lan
 # 随后在电脑浏览器控制台进入「远程配对」生成 120 秒二维码`,
         steps: [
           { num: 'STEP 01', title: '支持零服务端互动演示', desc: '安装并打开 <strong>PeaceSwitch</strong>（可在 <code>ios/PeaceSwitch</code> 用 Xcode 直接真机构建），点「进入互动演示模式」即刻体验全部控制逻辑。' },
@@ -421,31 +421,31 @@ peacegate remote enable --mode lan
 
   const MAI_CMD = {
     en: `# Enable provider packs (claude is always on)
-peacegate providers list
-peacegate providers enable openai
-peacegate providers enable antigravity
-peacegate providers enable cursor
+peaceclaude providers list
+peaceclaude providers enable openai
+peaceclaude providers enable antigravity
+peaceclaude providers enable cursor
 
 # Wire Orca, T3 Code and the claude CLI in one go
-peacegate integrate status
-peacegate integrate all --providers claude,antigravity,cursor,codex
+peaceclaude integrate status
+peaceclaude integrate all --providers claude,antigravity,cursor,codex
 
 # After switching profiles / to undo
-peacegate integrate sync
-peacegate integrate rollback all`,
+peaceclaude integrate sync
+peaceclaude integrate rollback all`,
     zh: `# 开启 AI 安全域包（claude 必选）
-peacegate providers list
-peacegate providers enable openai
-peacegate providers enable antigravity
-peacegate providers enable cursor
+peaceclaude providers list
+peaceclaude providers enable openai
+peaceclaude providers enable antigravity
+peaceclaude providers enable cursor
 
 # 一键接入 Orca、T3 Code 与全机 claude 命令
-peacegate integrate status
-peacegate integrate all --providers claude,antigravity,cursor,codex
+peaceclaude integrate status
+peaceclaude integrate all --providers claude,antigravity,cursor,codex
 
 # 切号后同步 / 随时回滚
-peacegate integrate sync
-peacegate integrate rollback all`,
+peaceclaude integrate sync
+peaceclaude integrate rollback all`,
   };
 
   let curLang = 'en';
@@ -461,7 +461,7 @@ peacegate integrate rollback all`,
     en: {
       macos: `# macOS Universal (Apple Silicon + Intel) — Run directly
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peacegate status --check`,
+peaceclaude status --check`,
       windows: `# Windows 10 / 11 (amd64) PowerShell — Run directly
 Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-windows-amd64.zip" -OutFile "$env:TEMP\\peacegate.zip"
 Expand-Archive "$env:TEMP\\peacegate.zip" -DestinationPath "$HOME\\peacegate" -Force
@@ -470,7 +470,7 @@ peacegate.exe service install && peacegate.exe status --check`,
       ubuntu: `# Ubuntu / Debian (auto amd64 / arm64) — Run directly
 curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peacegate.deb
 sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
-peacegate service install && peacegate status --check`,
+peaceclaude service install && peaceclaude status --check`,
       ios: `# iOS Companion App (PeaceSwitch · Pure SwiftUI)
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
 cd PeaceClaude/ios/PeaceSwitch
@@ -479,7 +479,7 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
     zh: {
       macos: `# macOS 通用版（Apple Silicon + Intel）— 复制即装
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peacegate status --check`,
+peaceclaude status --check`,
       windows: `# Windows 10 / 11 (amd64) PowerShell — 复制即装
 Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-windows-amd64.zip" -OutFile "$env:TEMP\\peacegate.zip"
 Expand-Archive "$env:TEMP\\peacegate.zip" -DestinationPath "$HOME\\peacegate" -Force
@@ -488,7 +488,7 @@ peacegate.exe service install && peacegate.exe status --check`,
       ubuntu: `# Ubuntu / Debian（自动识别 amd64 / arm64）— 复制即装
 curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peacegate.deb
 sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
-peacegate service install && peacegate status --check`,
+peaceclaude service install && peaceclaude status --check`,
       ios: `# iOS 伴侣应用（PeaceSwitch · Pure SwiftUI 原生）
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
 cd PeaceClaude/ios/PeaceSwitch
@@ -694,7 +694,7 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
       img.onload = () => img.classList.remove('is-loading');
       img.onerror = () => img.classList.remove('is-loading');
       img.src = nextSrc;
-      img.alt = btn.textContent?.trim() || 'PeaceGate Workbench Screenshot';
+      img.alt = btn.textContent?.trim() || 'PeaceClaude Workbench Screenshot';
       if (img.complete) img.classList.remove('is-loading');
     }
     announce(btn.textContent?.trim() || '');

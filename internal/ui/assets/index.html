@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PeaceGate · 静态出口与多 AI 工作台</title>
+  <title>PeaceClaude · 静态出口与多 AI 工作台</title>
   <script>
     (function () {
       try {
@@ -27,9 +27,9 @@
     <!-- Unified Single-Level Navigation Sidebar -->
     <aside class="sidebar">
       <div class="brand-head">
-        <img class="brand-logo-img" src="/peace-logo.png" alt="PeaceGate" width="34" height="34" />
+        <img class="brand-logo-img" src="/peace-logo.png" alt="PeaceClaude" width="34" height="34" />
         <div class="brand-meta">
-          <div class="brand-name">PeaceGate</div>
+          <div class="brand-name">PeaceClaude</div>
           <div class="brand-ver mono" id="version-badge">0.1.0</div>
         </div>
       </div>
@@ -183,7 +183,7 @@
           <button class="btn btn-primary btn-sm" id="btn-launch-desktop" type="button" title="在隔离目录与静态出口下启动或切回当前账号的官方 Claude Desktop">启动 Desktop</button>
           <button class="btn btn-secondary btn-sm" id="btn-launch-browser" type="button" title="为当前账号开启独立 Cookie/时区/语言/静态 IP 隔离浏览器登录 claude.ai（不影响日常浏览器）">隔离浏览器</button>
           <button class="btn btn-ghost btn-sm" id="btn-recheck" type="button" title="立刻经上游静态代理并行测速，校验出口 IP 与延迟并刷新上方状态栏">重检出口</button>
-          <button class="btn btn-ghost btn-sm" id="btn-restart-gateway" type="button" title="重启 PeaceGate 后台安全网关（不影响已打开的 Claude Desktop 与隔离浏览器）">重启网关</button>
+          <button class="btn btn-ghost btn-sm" id="btn-restart-gateway" type="button" title="重启 PeaceClaude 后台安全网关（不影响已打开的 Claude Desktop 与隔离浏览器）">重启网关</button>
           <button class="btn btn-ghost btn-sm" id="btn-lock-toggle" type="button" title="Fail-Closed 紧急总闸：立即锁定出站并切断当前所有 Claude 连接，防止本机 IP 泄漏">紧急熔断</button>
         </div>
       </header>
@@ -207,7 +207,7 @@
         <div class="inline-notice hidden" id="account-pac-warn">
           <div class="inline-notice-text">
             <span class="nav-ico" data-icon="alert-triangle"></span>
-            <span>系统浏览器尚未开启 PeaceGate PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走正常直连）；若用 Desktop/普通浏览器登录报地区或网络错误，点右侧一键开启即可</span>
+            <span>系统浏览器尚未开启 PeaceClaude PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走正常直连）；若用 Desktop/普通浏览器登录报地区或网络错误，点右侧一键开启即可</span>
           </div>
           <button class="btn btn-secondary btn-sm" id="btn-enable-pac-inline" type="button">开启浏览器 PAC</button>
         </div>
@@ -257,9 +257,9 @@
         <div class="cli-strip">
           <div class="cli-strip-cmds">
             <span class="muted">终端直连</span>
-            <code>peacegate cli</code>
-            <code>peacegate cli --profile &lt;ID&gt;</code>
-            <code>peacegate login-browser --profile &lt;ID&gt;</code>
+            <code>peaceclaude cli</code>
+            <code>peaceclaude cli --profile &lt;ID&gt;</code>
+            <code>peaceclaude login-browser --profile &lt;ID&gt;</code>
           </div>
           <span class="muted">各档案物理隔离目录、Cookie 与设备 UUID，个人版 1p 桌面主端不支持混挂三方模型</span>
         </div>
@@ -468,12 +468,12 @@
                 </div>
               </div>
 
-              <!-- Faithful Live Miniature of PeaceGate UI -->
+              <!-- Faithful Live Miniature of PeaceClaude UI -->
               <div class="live-theme-stage" id="live-theme-stage">
                 <div class="stage-mini-sidebar" id="stage-mini-sidebar">
                   <div class="stage-brand">
                     <span class="stage-dot" id="stage-brand-dot"></span>
-                    <span>PeaceGate</span>
+                    <span>PeaceClaude</span>
                   </div>
                   <div class="stage-nav active" id="stage-nav-active">多账号中心</div>
                   <div class="stage-nav">安全检测</div>
@@ -499,7 +499,7 @@
                     <span><span class="nav-ico" data-icon="alert-triangle"></span>重检提醒</span>
                     <span><span class="nav-ico" data-icon="x-circle"></span>熔断拦截</span>
                   </div>
-                  <div class="stage-code-sample" id="stage-code-sample">$ peacegate doctor --strict  # egress=203.0.113.42 PASS</div>
+                  <div class="stage-code-sample" id="stage-code-sample">$ peaceclaude doctor --strict  # egress=203.0.113.42 PASS</div>
                 </div>
               </div>
             </div>
@@ -758,7 +758,7 @@
               <div id="remote-official-panel" class="section-sep hidden">
                 <div class="rea-note-box">
                   <strong>零公网托管架构说明</strong>
-                  <p>PeaceGate 定位为开源零虚拟机本机安全工作台，不附带第三方公网商业中继服务器，也不将你的本机信息上传云端。跨外网远程建议直接使用 Tailscale 组网，或填写你自己部署的 HTTPS 中继服务。</p>
+                  <p>PeaceClaude 定位为开源零虚拟机本机安全工作台，不附带第三方公网商业中继服务器，也不将你的本机信息上传云端。跨外网远程建议直接使用 Tailscale 组网，或填写你自己部署的 HTTPS 中继服务。</p>
                 </div>
               </div>
             </div>
@@ -997,7 +997,7 @@
             <div class="pac-row" style="margin-bottom:16px;">
               <div>
                 <div class="check-title">开机自启后台守护（LaunchAgent 幂等注册）</div>
-                <p class="muted" id="autostart-status-desc">打开 PeaceGate.app 时自动检查并幂等注册 com.peaceclaude.daemon（已有则跳过）；防止重启后 Claude.app 漏代理直连。</p>
+                <p class="muted" id="autostart-status-desc">打开桌面启动器时自动检查并幂等注册 com.peaceclaude.daemon（已有则跳过）；防止重启后 Claude.app 漏代理直连。</p>
               </div>
               <div class="btn-row">
                 <span class="status-tag" id="autostart-status-tag">--</span>
@@ -1075,7 +1075,7 @@
           <div class="card-head">
             <div>
               <h2>各 AI 产品隔离 Profile 目录总览</h2>
-              <p class="muted">按产品查看本机原生目录、PeaceGate 隔离根目录、当前生效路径及隔离模式，支持一键复制与 Finder 打开</p>
+              <p class="muted">按产品查看本机原生目录、PeaceClaude 隔离根目录、当前生效路径及隔离模式，支持一键复制与 Finder 打开</p>
             </div>
           </div>
           <div class="storage-prod-grid" id="storage-product-profiles-box"><p class="muted">正在加载各 AI 产品目录…</p></div>
@@ -1086,7 +1086,7 @@
         <div class="page-head">
           <div>
             <h1>CLI 使用指南</h1>
-            <p class="muted">全入口终端命令与参数说明，点击右侧即可一键复制。主命令为 <code>peacegate</code>，兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 完全等效；系统浏览器 PAC 地址 <code>/peaceclaude.pac</code> 与 <code>/peacegate.pac</code> 同时可用</p>
+            <p class="muted">全入口终端命令与参数说明，点击右侧即可一键复制。主命令为 <code>peaceclaude</code>，兼容别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效；系统浏览器 PAC 地址 <code>/peaceclaude.pac</code> 与 <code>/peacegate.pac</code> 同时可用</p>
           </div>
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="btn-cli-copy-active" type="button">复制当前账号 CLI 命令</button>
@@ -1095,14 +1095,14 @@
 
         <div class="int-alias-note">
           <span class="nav-ico" data-icon="terminal"></span>
-          <span>主命令为 <code>peacegate</code>；兼容别名 <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> 完全等效，下方示例统一使用 <code>peacegate</code></span>
+          <span>主命令为 <code>peaceclaude</code>；兼容别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效，下方示例统一使用 <code>peaceclaude</code></span>
         </div>
 
         <div class="cli-warn-banner">
           <span class="nav-ico" data-icon="alert-triangle" style="color:var(--amber); margin-top:2px;"></span>
           <div>
             <strong>登录安全提醒：使用 CLI 唤起 Arc 等系统浏览器时的网络条件</strong>
-            <p>运行 <code>peacegate cli</code> 时，CLI 进程内的接口请求 100% 强制经本地代理 (<code id="cli-http-proxy-addr">127.0.0.1:18897</code>) 走静态美国出口；但首次登录由终端自动唤起 <strong>Arc / 系统默认浏览器</strong>时，GUI 浏览器进程不会继承终端环境变量，而是读取 macOS 系统 PAC。<strong>因此必须保持「系统浏览器 PAC」开启（当前守护进程启动已默认自动开启）</strong>；若您手动关闭了 PAC，请勿直接使用系统浏览器完成登录，应点击控制台<strong>「隔离浏览器登录」</strong>或运行 <code>peacegate login-browser --profile &lt;ID&gt;</code>。</p>
+            <p>运行 <code>peaceclaude cli</code> 时，CLI 进程内的接口请求 100% 强制经本地代理 (<code id="cli-http-proxy-addr">127.0.0.1:18897</code>) 走静态美国出口；但首次登录由终端自动唤起 <strong>Arc / 系统默认浏览器</strong>时，GUI 浏览器进程不会继承终端环境变量，而是读取 macOS 系统 PAC。<strong>因此必须保持「系统浏览器 PAC」开启（当前守护进程启动已默认自动开启）</strong>；若您手动关闭了 PAC，请勿直接使用系统浏览器完成登录，应点击控制台<strong>「隔离浏览器登录」</strong>或运行 <code>peaceclaude login-browser --profile &lt;ID&gt;</code>。</p>
           </div>
         </div>
 
@@ -1111,42 +1111,42 @@
             <div class="cli-cmd-head">
               <div><h3>1. 日常启动隔离 CLI / Desktop</h3><p class="muted">自动校验静态 IP、注入时区语言并剥离污染环境变量</p></div>
             </div>
-            <div class="cli-cmd-line"><code>peacegate cli</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate cli" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate cli --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate cli --profile " type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate app --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate app --profile " type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate login-browser --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate login-browser --profile " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude cli</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude cli" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude cli --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude cli --profile " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude app --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude app --profile " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude login-browser --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude login-browser --profile " type="button">复制</button></div>
           </div>
 
           <div class="card cli-cmd-card">
             <div class="cli-cmd-head">
               <div><h3>2. 多账号与共享规则管理</h3><p class="muted">创建、切换当前使用档案，或同步/备份指纹与全局 CLAUDE.md</p></div>
             </div>
-            <div class="cli-cmd-line"><code>peacegate profile list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile list" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate profile create &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile create " type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate profile use &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate profile use " type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate clean --profile &lt;ID&gt; --dry-run</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate clean --profile default --dry-run" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude profile list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude profile list" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude profile create &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude profile create " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude profile use &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude profile use " type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude clean --profile &lt;ID&gt; --dry-run</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude clean --profile default --dry-run" type="button">复制</button></div>
           </div>
 
           <div class="card cli-cmd-card">
             <div class="cli-cmd-head">
               <div><h3>3. 安全门禁与 PAC 接管</h3><p class="muted">控制守护进程、浏览器 PAC 分流、紧急熔断与内核 pf 防护</p></div>
             </div>
-            <div class="cli-cmd-line"><code>peacegate service restart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate service restart" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate service ensure-autostart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate service ensure-autostart" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate browser-pac status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate browser-pac status" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate browser-shield status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate browser-shield status" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate lock "manual check"</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate lock" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate vm-proxy install</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate vm-proxy install" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude service restart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude service restart" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude service ensure-autostart</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude service ensure-autostart" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude browser-pac status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude browser-pac status" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude browser-shield status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude browser-shield status" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude lock "manual check"</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude lock" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude vm-proxy install</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude vm-proxy install" type="button">复制</button></div>
           </div>
 
           <div class="card cli-cmd-card">
             <div class="cli-cmd-head">
               <div><h3>4. 状态检查、11 项体检与三分诊</h3><p class="muted">核验静态 IP、OAuth 连通性、直连 Socket 泄漏与抓包日志</p></div>
             </div>
-            <div class="cli-cmd-line"><code>peacegate status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate status --check" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate doctor --fix</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate doctor --fix" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate diagnose</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate diagnose" type="button">复制</button></div>
-            <div class="cli-cmd-line"><code>peacegate logs -n 80</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate logs -n 80" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude status --check" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude doctor --fix</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude doctor --fix" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude diagnose</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude diagnose" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude logs -n 80</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude logs -n 80" type="button">复制</button></div>
           </div>
 
           <div class="card cli-cmd-card cli-cmd-card-wide">
@@ -1154,18 +1154,18 @@
               <div><h3>5. 多 AI 安全域包、隔离 Profile 与工作台一键接入</h3><p class="muted">按需开启 OpenAI / Antigravity / Gemini / Cursor 域包，按产品独立启动隔离 CLI，一键接入 Orca、T3 Code 与全机 Claude CLI（支持随时回滚）</p></div>
             </div>
             <div class="cli-cmd-cols">
-              <div class="cli-cmd-line"><code>peacegate run codex</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run codex" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate run gemini</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run gemini" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate run antigravity</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate run antigravity" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate product-profile codex list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate product-profile codex list" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate providers list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate providers list" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate providers enable &lt;id&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate providers enable " type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate integrate status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate status" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate integrate apply &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate apply " type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate integrate all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate all" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate integrate rollback &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate integrate rollback " type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate tools status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate tools status --check" type="button">复制</button></div>
-              <div class="cli-cmd-line"><code>peacegate tools upgrade all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peacegate tools upgrade all" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude run codex</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run codex" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude run gemini</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run gemini" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude run antigravity</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run antigravity" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude product-profile codex list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude product-profile codex list" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude providers list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude providers list" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude providers enable &lt;id&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude providers enable " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude integrate status</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude integrate status" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude integrate apply &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude integrate apply " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude integrate all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude integrate all" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude integrate rollback &lt;target&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude integrate rollback " type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude tools status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude tools status --check" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude tools upgrade all</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude tools upgrade all" type="button">复制</button></div>
             </div>
           </div>
         </div>
@@ -1177,7 +1177,7 @@
   <div class="lock-overlay hidden" id="workbench-lock-overlay" role="dialog" aria-modal="true">
     <div class="lock-card card">
       <div class="lock-icon"><span class="nav-ico" data-icon="lock"></span></div>
-      <h2>PeaceGate 界面已锁定</h2>
+      <h2>PeaceClaude 界面已锁定</h2>
       <p class="muted">本地 HTTP / SOCKS5 代理通道、静态 IP 门禁与后台隔离任务仍在继续运行</p>
       <div class="lock-meta mono" id="lock-overlay-status">—</div>
       <button class="btn btn-primary" id="btn-unlock-ui" type="button">解锁工作台</button>
@@ -1391,7 +1391,7 @@
       </div>
       <div class="stack" style="gap:12px;">
         <p class="restart-modal-desc">
-          将优雅重启 PeaceGate 后台静态 IP 代理与控制服务（约 1–3 秒自动重连），<strong>不会关闭</strong>已打开的 Claude Desktop 或隔离浏览器；重启窗口期间代理监听会短暂中断并随新进程自动恢复。
+          将优雅重启 PeaceClaude 后台静态 IP 代理与控制服务（约 1–3 秒自动重连），<strong>不会关闭</strong>已打开的 Claude Desktop 或隔离浏览器；重启窗口期间代理监听会短暂中断并随新进程自动恢复。
         </p>
         <div class="btn-row" style="justify-content:flex-end;">
           <button type="button" class="btn btn-ghost btn-sm" id="restart-btn-cancel">取消</button>

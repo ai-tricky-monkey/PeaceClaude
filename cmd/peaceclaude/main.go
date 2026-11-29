@@ -32,7 +32,7 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "peacegate: %v\n", err)
+		fmt.Fprintf(os.Stderr, "peaceclaude: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -40,7 +40,7 @@ func main() {
 func selfBinary() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "peacegate"
+		return "peaceclaude"
 	}
 	if realPath, err := filepath.EvalSymlinks(exe); err == nil {
 		return realPath
@@ -120,15 +120,15 @@ func run(args []string) error {
 	case "uninstall":
 		return cmdUninstall(rest)
 	default:
-		return fmt.Errorf("未知命令 %q（运行 `peacegate --help` 查看全部命令；如需透传参数给 Claude Code CLI 请用 `peacegate cli %s`）", cmd, strings.Join(args, " "))
+		return fmt.Errorf("未知命令 %q（运行 `peaceclaude --help` 查看全部命令；如需透传参数给 Claude Code CLI 请用 `peaceclaude cli %s`）", cmd, strings.Join(args, " "))
 	}
 }
 
 func usageText() string {
-	return `PeaceGate（安门，原 PeaceClaude）— 省心、放心的零虚拟机静态 IP AI 全入口安全套件
-覆盖 Claude / GPT·Codex / Antigravity / Cursor，并可一键接入 Orca 与 T3 Code。
+	return `PeaceClaude — 不止 Claude，一道零虚拟机静态 IP 门禁守护全 AI 入口
+覆盖 Claude / GPT·Codex / Antigravity / Cursor / Gemini，并可一键安全接入 Orca 与 T3 Code。
 
-用法: peacegate <命令> [参数]    (兼容别名: pgate / peaceclaude / pclaude)
+用法: peaceclaude <命令> [参数]    (兼容别名: pclaude / peacegate / pgate)
 
 日常启动:
   cli [--profile P] [--dry-run] [-- <args...>]   启动隔离版 Claude Code CLI
@@ -381,9 +381,9 @@ func cmdBrowserPAC(args []string) error {
 			}
 			return nil
 		}
-		fmt.Printf("✔ 已为活跃网络 (%s) 开启 PeaceGate PAC: %s\n", strings.Join(st.ActiveServices, ", "), st.PACURL)
+		fmt.Printf("✔ 已为活跃网络 (%s) 开启 PeaceClaude PAC: %s\n", strings.Join(st.ActiveServices, ", "), st.PACURL)
 		fmt.Println("  Chrome / Safari / Arc / Edge 访问 claude.ai 将自动走静态 IP Fail-Closed 门禁，公司内网与普通网页保持直连。")
-		fmt.Println("  提示：如需同时隔离时区/语言/Cookie 指纹，推荐用 `peacegate login-browser`。")
+		fmt.Println("  提示：如需同时隔离时区/语言/Cookie 指纹，推荐用 `peaceclaude login-browser`。")
 		return nil
 	case "off", "disable":
 		st, cmds, err := host.SetSystemBrowserPAC(cfg, false, *dryRun)
@@ -497,7 +497,7 @@ func cmdUI(args []string) error {
 		}
 	}
 	u := cfg.ControlURL() + "/#accounts"
-	fmt.Printf("PeaceGate 多账号安心工作台: %s\n", u)
+	fmt.Printf("PeaceClaude 多账号安心工作台: %s\n", u)
 	if !*noOpen {
 		_ = exec.Command("open", u).Start()
 	}
@@ -549,7 +549,7 @@ func cmdService(args []string) error {
 			printJSON(st)
 			return nil
 		}
-		fmt.Printf("✔ PeaceGate 安全网关已运行 (PID=%d)\n  HTTP 代理:   %s\n  SOCKS5 代理: %s\n  Web 控制台:  %s\n",
+		fmt.Printf("✔ PeaceClaude 安全网关已运行 (PID=%d)\n  HTTP 代理:   %s\n  SOCKS5 代理: %s\n  Web 控制台:  %s\n",
 			st.PID, st.HTTPProxyURL, st.SOCKS5ProxyURL, st.ControlURL)
 		return nil
 	case "install", "ensure-autostart":
@@ -589,7 +589,7 @@ func cmdService(args []string) error {
 		if err := launcher.StopService(cfg); err != nil {
 			return err
 		}
-		fmt.Println("✔ PeaceGate 安全网关已停止")
+		fmt.Println("✔ PeaceClaude 安全网关已停止")
 		return nil
 	case "restart":
 		useLaunchd := !*noLaunchd
@@ -608,10 +608,10 @@ func cmdService(args []string) error {
 			return nil
 		}
 		if res.OldPID > 0 {
-			fmt.Printf("✔ PeaceGate 安全网关已重启 (PID %d → %d, 托管=%s, LaunchAgent已加载=%t, UI=%s)\n",
+			fmt.Printf("✔ PeaceClaude 安全网关已重启 (PID %d → %d, 托管=%s, LaunchAgent已加载=%t, UI=%s)\n",
 				res.OldPID, res.NewPID, res.ManagedBy, res.Status.LaunchAgentLoaded, res.Status.ControlURL)
 		} else {
-			fmt.Printf("✔ PeaceGate 安全网关已重启 (PID=%d, 托管=%s, LaunchAgent已加载=%t, UI=%s)\n",
+			fmt.Printf("✔ PeaceClaude 安全网关已重启 (PID=%d, 托管=%s, LaunchAgent已加载=%t, UI=%s)\n",
 				res.NewPID, res.ManagedBy, res.Status.LaunchAgentLoaded, res.Status.ControlURL)
 		}
 		return nil
@@ -722,7 +722,7 @@ func cmdRemote(args []string) error {
 			fmt.Printf("✔ 已开启远程伴侣接入并热生效 (mode=%s, port=%d)\n", m, *port)
 			return nil
 		}
-		fmt.Printf("✔ 已保存远程伴侣配置 (mode=%s, port=%d)；请执行 `peacegate service start` 启动网关。\n", m, *port)
+		fmt.Printf("✔ 已保存远程伴侣配置 (mode=%s, port=%d)；请执行 `peaceclaude service start` 启动网关。\n", m, *port)
 		return nil
 	case "disable":
 		cfg.Remote.Enabled = false
@@ -846,7 +846,7 @@ func printHumanStatus(cfg *config.Config, running bool, st map[string]any) {
 		fmt.Printf("  安全网关:   ✔ 运行中 (HTTP %s | SOCKS5 %s | UI %s)\n",
 			cfg.HTTPProxyURL(), cfg.SOCKS5ProxyURL(), cfg.ControlURL())
 	} else {
-		fmt.Printf("  安全网关:   ✖ 未运行（运行 `peacegate service start` 启动）\n")
+		fmt.Printf("  安全网关:   ✖ 未运行（运行 `peaceclaude service start` 启动）\n")
 	}
 	fmt.Printf("  激活档案:   %s\n", cfg.ActiveProfile)
 
@@ -895,7 +895,7 @@ func printHumanStatus(cfg *config.Config, running bool, st map[string]any) {
 	cliBin, cliSrc := host.FindRealClaudeCLI(cfg)
 	fmt.Printf("  Claude CLI: %s (%s)\n", nonEmpty(cliBin, "未找到"), cliSrc)
 	fmt.Printf("  DesktopApp: %s\n", cfg.Binaries.ClaudeDesktopApp)
-	fmt.Printf("  隔离启动器: %s\n", nonEmpty(host.FindLauncherAppPath(), "未安装（运行 `peacegate setup`）"))
+	fmt.Printf("  隔离启动器: %s\n", nonEmpty(host.FindLauncherAppPath(), "未安装（运行 `peaceclaude setup`）"))
 	if vp, ok := st["vm_proxy"].(map[string]any); ok {
 		fmt.Printf("  pf 护盾:    %v\n", vp["active_pf_note"])
 	}
@@ -944,7 +944,7 @@ func cmdDoctor(args []string) error {
 		printJSON(rep)
 		return nil
 	}
-	fmt.Printf("PeaceGate 网络与隔离体检报告 — 关键检查: %d/%d 通过 · 评分: %d/100 [%s]\n",
+	fmt.Printf("PeaceClaude 网络与隔离体检报告 — 关键检查: %d/%d 通过 · 评分: %d/100 [%s]\n",
 		rep.CriticalPassed, rep.CriticalTotal, rep.Score, strings.ToUpper(rep.Grade))
 	fmt.Printf("宿主机时区: %s  →  隔离环境: TZ=%s, LANG=%s\n", rep.HostTimezone, rep.PeaceTimezone, rep.PeaceLanguage)
 	fmt.Printf("Desktop 审计: %s\n\n", rep.DesktopAudit.Summary)
@@ -987,7 +987,7 @@ func cmdDiagnose(args []string) error {
 		printJSON(rep)
 		return nil
 	}
-	fmt.Printf("PeaceGate 403/网络故障三分诊\n")
+	fmt.Printf("PeaceClaude 403/网络故障三分诊\n")
 	fmt.Printf("  根因分类: %s\n", strings.ToUpper(rep.Classification))
 	fmt.Printf("  结论摘要: %s\n", rep.Summary)
 	fmt.Printf("  推荐动作: %s\n\n", rep.Recommendation)
@@ -1138,7 +1138,7 @@ func cmdCapture(args []string) error {
 		return nil
 	case "show":
 		if len(rest) == 0 {
-			return errors.New("用法: peacegate capture show <record-id>")
+			return errors.New("用法: peaceclaude capture show <record-id>")
 		}
 		rec, ok := audit.NewStore(cfg.Capture.Enabled, cfg.Capture.MaxEntries).GetCapture(rest[0])
 		if !ok {
@@ -1216,7 +1216,7 @@ func cmdProfile(args []string) error {
 			rest = fs.Args()[1:]
 		}
 		if len(positional) == 0 {
-			return errors.New("用法: peacegate profile create [--note '...'] [--use] <name>")
+			return errors.New("用法: peaceclaude profile create [--note '...'] [--use] <name>")
 		}
 		name := positional[0]
 		p, err := profile.Ensure(cfg, name, *note)
@@ -1232,7 +1232,7 @@ func cmdProfile(args []string) error {
 		return nil
 	case "use":
 		if len(rest) == 0 {
-			return errors.New("用法: peacegate profile use <name>")
+			return errors.New("用法: peaceclaude profile use <name>")
 		}
 		name := rest[0]
 		var syncSummary string
@@ -1263,7 +1263,7 @@ func cmdProfile(args []string) error {
 		return nil
 	case "delete", "rm":
 		if len(rest) == 0 {
-			return errors.New("用法: peacegate profile delete <name>")
+			return errors.New("用法: peaceclaude profile delete <name>")
 		}
 		if err := profile.Delete(cfg, rest[0]); err != nil {
 			return err
@@ -1351,7 +1351,7 @@ func cmdClean(args []string) error {
 	if rep.DryRun {
 		mode = "DRY-RUN 盘点"
 	}
-	fmt.Printf("PeaceGate 指纹清理 [%s] — 档案: %s\n", mode, rep.Profile)
+	fmt.Printf("PeaceClaude 指纹清理 [%s] — 档案: %s\n", mode, rep.Profile)
 	fmt.Printf("  备份路径:   %s\n", rep.BackupDir)
 	fmt.Printf("  新设备UUID: %s\n", rep.NewDevice)
 	fmt.Printf("  受保护保留: %s\n", strings.Join(rep.Preserved, ", "))
@@ -1405,7 +1405,7 @@ func cmdVMProxy(args []string) error {
 			return err
 		}
 		st := host.InspectVMProxy(cfg)
-		fmt.Printf("✔ Cowork vm-proxy 已%s，pf 规则已重新生成 (%s)\n  若守护进程正在运行，请执行 `peacegate service restart` 应用绑定更新。\n",
+		fmt.Printf("✔ Cowork vm-proxy 已%s，pf 规则已重新生成 (%s)\n  若守护进程正在运行，请执行 `peaceclaude service restart` 应用绑定更新。\n",
 			map[bool]string{true: "开启", false: "关闭"}[cfg.Listen.VMProxyEnabled], st.RenderedAnchorPath)
 		return nil
 	case "install":
@@ -1429,7 +1429,7 @@ func cmdVMProxy(args []string) error {
 			cmd.Stderr = os.Stderr
 			return cmd.Run()
 		}
-		fmt.Printf("卸载 PeaceGate pf anchor 需要 root 权限：\n\n  sudo bash %s\n", st.UninstallScriptPath)
+		fmt.Printf("卸载 PeaceClaude pf anchor 需要 root 权限：\n\n  sudo bash %s\n", st.UninstallScriptPath)
 		return nil
 	default:
 		return fmt.Errorf("未知 vm-proxy 子命令 %q (可用: status|render|on|off|install|uninstall)", sub)
@@ -1463,7 +1463,7 @@ func cmdConfig(args []string) error {
 			return err
 		}
 		if *addr == "" {
-			return errors.New("用法: peacegate config set-upstream --mode direct-socks5 --addr HOST:PORT [--user U --pass P] [--expected-ip IP]")
+			return errors.New("用法: peaceclaude config set-upstream --mode direct-socks5 --addr HOST:PORT [--user U --pass P] [--expected-ip IP]")
 		}
 		cfg.Upstream.Mode = *mode
 		cfg.Upstream.Address = *addr
@@ -1479,7 +1479,7 @@ func cmdConfig(args []string) error {
 		if err := config.Save(cfg); err != nil {
 			return err
 		}
-		fmt.Printf("✔ 已更新上游链路: %s://%s (expected_ip=%s)\n  若守护进程运行中，请执行 `peacegate service restart` 生效。\n",
+		fmt.Printf("✔ 已更新上游链路: %s://%s (expected_ip=%s)\n  若守护进程运行中，请执行 `peaceclaude service restart` 生效。\n",
 			cfg.Upstream.Mode, cfg.Upstream.Address, nonEmpty(cfg.Egress.ExpectedIP, "未锁定"))
 		return nil
 	case "import-clash":
@@ -1568,7 +1568,7 @@ func cmdConfig(args []string) error {
 		return nil
 	case "set":
 		if len(rest) < 2 {
-			return errors.New("用法: peacegate config set <expected_ip|strict_split|telemetry_shield|auto_peace_desktop|auto_start_launch_agent|bypass_vpn|outbound_interface|cli_path|timezone|language> <value>")
+			return errors.New("用法: peaceclaude config set <expected_ip|strict_split|telemetry_shield|auto_peace_desktop|auto_start_launch_agent|bypass_vpn|outbound_interface|cli_path|timezone|language> <value>")
 		}
 		k, v := rest[0], rest[1]
 		switch k {
@@ -1702,19 +1702,19 @@ func runSetup(
 	vp := host.InspectVMProxy(cfg)
 	fmt.Printf("✔ pf 规则已生成 (%s) | 语法校验: %t\n", vp.RenderedAnchorPath, vp.SyntaxValid)
 
-	fmt.Println("→ 启动 PeaceGate 本地 Fail-Closed 安全网关…")
+	fmt.Println("→ 启动 PeaceClaude 本地 Fail-Closed 安全网关…")
 	if startService != nil {
 		if err := startService(cfg, self, !*noLaunchd); err != nil {
 			return err
 		}
 	}
 	st := launcher.GetServiceStatus(cfg)
-	fmt.Printf("\n✔ PeaceGate 安装与初始化完成！\n")
+	fmt.Printf("\n✔ PeaceClaude 安装与初始化完成！\n")
 	fmt.Printf("  - 本地 Web 控制台:  %s\n", st.ControlURL)
 	fmt.Printf("  - 安全代理端口:     HTTP %s | SOCKS5 %s\n", st.HTTPProxyURL, st.SOCKS5ProxyURL)
-	fmt.Printf("  - 启动隔离 CLI:     peacegate cli\n")
-	fmt.Printf("  - 启动隔离 Desktop: 双击 PeaceGate.app 或运行 `peacegate app`\n")
-	fmt.Printf("  - 运行安全体检:     peacegate doctor\n")
+	fmt.Printf("  - 启动隔离 CLI:     peaceclaude cli\n")
+	fmt.Printf("  - 启动隔离 Desktop: 双击 PeaceGate.app 或运行 `peaceclaude app`\n")
+	fmt.Printf("  - 运行安全体检:     peaceclaude doctor\n")
 	return nil
 }
 
@@ -1774,7 +1774,7 @@ func runUninstall(args []string, appDirs []string, uninstallService func(*config
 	if err := errors.Join(svcErr, rmErr); err != nil {
 		return err
 	}
-	fmt.Println("✔ PeaceGate 服务与桌面入口已卸载。")
+	fmt.Println("✔ PeaceClaude 服务与桌面入口已卸载。")
 	return nil
 }
 
@@ -1813,7 +1813,7 @@ func daemonPost(cfg *config.Config, path string, payload any) ([]byte, error) {
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("无法连接守护进程 (%s): %w（请先运行 `peacegate service start`）", cfg.ControlURL(), err)
+		return nil, fmt.Errorf("无法连接守护进程 (%s): %w（请先运行 `peaceclaude service start`）", cfg.ControlURL(), err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)

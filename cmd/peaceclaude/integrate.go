@@ -103,7 +103,7 @@ func cmdProviders(args []string) error {
 	case "list", "status":
 	case "enable", "disable":
 		if len(positional) == 0 {
-			return fmt.Errorf("用法: peacegate providers %s <claude|openai|antigravity|gemini|cursor>", sub)
+			return fmt.Errorf("用法: peaceclaude providers %s <claude|openai|antigravity|gemini|cursor>", sub)
 		}
 		id := strings.ToLower(strings.TrimSpace(positional[0]))
 		if !policy.IsValidProviderPack(id) {
@@ -221,7 +221,7 @@ func cmdIntegrate(args []string) error {
 			printJSON(map[string]any{"active_profile": activeProfile, "clients": clients})
 			return nil
 		}
-		fmt.Printf("PeaceGate 工作台接入状态（当前档案: %s）\n", activeProfile)
+		fmt.Printf("PeaceClaude 工作台接入状态（当前档案: %s）\n", activeProfile)
 		for _, c := range clients {
 			fmt.Printf("  %-14s %-15s %s\n", c.Name, c.Status, c.Summary)
 			if len(c.Providers) > 0 {
@@ -236,7 +236,7 @@ func cmdIntegrate(args []string) error {
 		target := sub
 		if sub == "apply" {
 			if len(positional) == 0 {
-				return errors.New("用法: peacegate integrate <orca|t3code|claude-cli|all> [--providers ...] [--no-restart]")
+				return errors.New("用法: peaceclaude integrate <orca|t3code|claude-cli|all> [--providers ...] [--no-restart]")
 			}
 			target = positional[0]
 		}
@@ -283,7 +283,7 @@ func cmdIntegrate(args []string) error {
 				}
 			}
 		}
-		fmt.Fprintln(os.Stderr, "提示: 守护进程未运行，已直接写入配置；请运行 `peacegate service start` 让域包生效。")
+		fmt.Fprintln(os.Stderr, "提示: 守护进程未运行，已直接写入配置；请运行 `peaceclaude service start` 让域包生效。")
 	case "sync":
 		target := ""
 		if len(positional) > 0 {
@@ -318,7 +318,7 @@ func cmdIntegrate(args []string) error {
 		}
 	case "rollback":
 		if len(positional) == 0 {
-			return errors.New("用法: peacegate integrate rollback <orca|t3code|claude-cli|all> [--no-restart]")
+			return errors.New("用法: peaceclaude integrate rollback <orca|t3code|claude-cli|all> [--no-restart]")
 		}
 		target := strings.TrimSpace(positional[0])
 		isAll := strings.EqualFold(target, "all")

@@ -60,19 +60,16 @@ func TestRunHelpVersionAndUnknownCommand(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for unknown command")
 	}
-	if !strings.Contains(err.Error(), "peacegate --help") {
-		t.Fatalf("expected peacegate --help hint, got: %v", err)
-	}
-	if strings.Contains(err.Error(), "peaceclaude --help") {
-		t.Fatalf("legacy peaceclaude --help hint must not appear, got: %v", err)
+	if !strings.Contains(err.Error(), "peaceclaude --help") {
+		t.Fatalf("expected peaceclaude --help hint, got: %v", err)
 	}
 }
 
 func TestUsageTextContainsDualTrackAliasesAndKeyCommands(t *testing.T) {
 	u := usageText()
 	for _, want := range []string{
-		"PeaceGate",
-		"pgate / peaceclaude / pclaude",
+		"PeaceClaude",
+		"pclaude / peacegate / pgate",
 		"app [run|takeover|reset|install]",
 		"providers [list|enable <id>|disable <id>]",
 		"integrate [status|orca|t3code|claude-cli|all]",
@@ -375,7 +372,7 @@ func TestProfileCreateTrailingFlagsAndUsageOrder(t *testing.T) {
 	setupIsolatedCLIEnv(t)
 
 	err := run([]string{"profile", "create"})
-	if err == nil || !strings.Contains(err.Error(), "用法: peacegate profile create [--note '...'] [--use] <name>") {
+	if err == nil || !strings.Contains(err.Error(), "用法: peaceclaude profile create [--note '...'] [--use] <name>") {
 		t.Fatalf("expected updated usage order in profile create error, got: %v", err)
 	}
 

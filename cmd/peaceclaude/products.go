@@ -19,7 +19,7 @@ import (
 
 func cmdRun(args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		return errors.New("用法: peacegate run <claude|codex|gemini|antigravity> [--profile P] [--dry-run] [-- <args...>]")
+		return errors.New("用法: peaceclaude run <claude|codex|gemini|antigravity> [--profile P] [--dry-run] [-- <args...>]")
 	}
 	product := args[0]
 	rest := args[1:]
@@ -58,7 +58,7 @@ func cmdRun(args []string) error {
 
 func cmdProductProfile(args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		return errors.New("用法: peacegate product-profile <claude|codex|gemini|antigravity|cursor> [list|create <name>|use <name>|delete <name>] [--display-name N] [--note M] [--json]")
+		return errors.New("用法: peaceclaude product-profile <claude|codex|gemini|antigravity|cursor> [list|create <name>|use <name>|delete <name>] [--display-name N] [--note M] [--json]")
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -127,7 +127,7 @@ func cmdProductProfile(args []string) error {
 
 	case "create", "add":
 		if len(positional) == 0 {
-			return fmt.Errorf("用法: peacegate product-profile %s create <name> [--display-name N] [--note M] [--use]", prod)
+			return fmt.Errorf("用法: peaceclaude product-profile %s create <name> [--display-name N] [--note M] [--use]", prod)
 		}
 		name := positional[0]
 		var created *multiprofile.ProductProfile
@@ -174,7 +174,7 @@ func cmdProductProfile(args []string) error {
 
 	case "use", "switch":
 		if len(positional) == 0 {
-			return fmt.Errorf("用法: peacegate product-profile %s use <name>", prod)
+			return fmt.Errorf("用法: peaceclaude product-profile %s use <name>", prod)
 		}
 		name := positional[0]
 		var used *multiprofile.ProductProfile
@@ -220,7 +220,7 @@ func cmdProductProfile(args []string) error {
 
 	case "delete", "rm":
 		if len(positional) == 0 {
-			return fmt.Errorf("用法: peacegate product-profile %s delete <name>", prod)
+			return fmt.Errorf("用法: peaceclaude product-profile %s delete <name>", prod)
 		}
 		name := positional[0]
 		if daemonAlive {

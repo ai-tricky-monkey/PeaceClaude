@@ -1,7 +1,7 @@
-# PeaceGate（安门，原 PeaceClaude）— Project Context & Domain Glossary
+# PeaceClaude（兼容命令行别名 peacegate / pgate）— Project Context & Domain Glossary
 
 ## Purpose
-`peacegate`（PeaceGate / 安门，原 PeaceClaude，命令兼容别名 `pgate` / `peaceclaude` / `pclaude`）是一套面向 macOS 的**零虚拟机、轻量级、Fail-Closed 静态 IP 隔离与全链路安全工具套件**，定位为 **One static-IP gate for every AI**：用同一道静态 IP 出口门禁安全、稳定、无感地使用 **Claude Desktop / Claude Code CLI**，并通过 **Provider Pack（AI 安全域包）** 与 **Multi-Product Profile（多产品独立隔离档案）** 覆盖 **Claude / Antigravity / GPT·Codex / Gemini CLI / Cursor**，通过 **Workbench Integration（工作台接入）** 幂等一键接入 **Orca 与 T3 Code**。数据目录 `~/.peaceclaude/`、端口 18897/18898/18899、LaunchAgent `com.peaceclaude.daemon` 与 PAC `/peaceclaude.pac` 双轨兼容保持不变（新增 `/peacegate.pac` 别名）。当前版本 **v0.3.0**，`go.mod` 声明 `go 1.25.0` 且保持 **0 外部第三方依赖**（纯 Go 标准库，Orca SQLite 通过系统 `/usr/bin/sqlite3` CLI 操作）；`go test -race ./...` 覆盖全仓 17 个 Go 包中 15 个有测试包并通过测试（另 2 个纯资源/常量包无测试文件）。
+`peaceclaude`（**PeaceClaude**，主命令推荐 `peaceclaude`，兼容别名 `pclaude` / `peacegate` / `pgate`）是一套面向 macOS 等全平台的**零虚拟机、轻量级、Fail-Closed 静态 IP 隔离与全链路安全工具套件**，定位为 **Started for Claude, built for every AI**：最初起步于安全守护 **Claude Desktop / Claude Code CLI**，现通过 **Provider Pack（AI 安全域包）** 与 **Multi-Product Profile（多产品独立隔离档案）** 同时覆盖 **Claude / GPT·Codex / Antigravity / Cursor / Gemini CLI**，并通过 **Workbench Integration（工作台接入）** 幂等一键接入 **Orca 与 T3 Code**。数据目录 `~/.peaceclaude/`、端口 18897/18898/18899、LaunchAgent `com.peaceclaude.daemon` 与 PAC `/peaceclaude.pac`（含 `/peacegate.pac` 别名）保持兼容。当前版本 **v0.3.0**，`go.mod` 声明 `go 1.25.0` 且保持 **0 外部第三方依赖**（纯 Go 标准库，Orca SQLite 通过系统 `/usr/bin/sqlite3` CLI 操作）；`go test -race ./...` 覆盖全仓 17 个 Go 包中 15 个有测试包并通过测试（另 2 个纯资源/常量包无测试文件）。
 
 它融合了：
 - **ReClaude (`recode.cat`)** 的轻量单二进制体验：统一托管 CLI 与 Desktop、共用本地代理守护进程、原生 macOS `.app` 启动器、直通域名泄漏审计（`leaks`）、脱敏本地抓包（`capture`）、多账号 Profile 隔离、全局规则共享（`rules`）、macOS Cowork `vm-proxy` 与医生自检（`doctor`）。

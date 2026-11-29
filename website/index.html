@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PeaceGate — One Static-IP Gate for Every AI · Zero-VM Fail-Closed Cockpit</title>
-  <meta name="description" content="PeaceGate (formerly PeaceClaude): one Fail-Closed static-IP gate for Claude, GPT·Codex, Antigravity and Cursor, with one-click Orca and T3 Code integration. macOS, Windows, Ubuntu, Local Web and iOS PeaceSwitch." />
+  <title>PeaceClaude — Started for Claude, Built for Every AI · Zero-VM Static-IP Gate</title>
+  <meta name="description" content="PeaceClaude: started for Claude, built for every AI — one Zero-VM Fail-Closed static-IP gate for Claude, GPT·Codex, Antigravity, Cursor and Gemini, with one-click Orca and T3 Code integration. macOS, Windows, Ubuntu, Local Web and iOS PeaceSwitch." />
   <meta name="theme-color" content="#FAF7F2" />
   <link rel="canonical" href="https://ai-tricky-monkey.github.io/PeaceClaude/" />
-  <meta property="og:title" content="PeaceGate — One Static-IP Gate for Every AI · Zero-VM Fail-Closed Cockpit" />
-  <meta property="og:description" content="Route Claude, GPT·Codex, Antigravity and Cursor through one verified, Fail-Closed static egress IP, and wire up Orca and T3 Code in one command. Paired with PeaceSwitch on iOS." />
+  <meta property="og:title" content="PeaceClaude — Started for Claude, Built for Every AI · Zero-VM Static-IP Gate" />
+  <meta property="og:description" content="Started for Claude, protecting Claude, GPT·Codex, Antigravity, Cursor and Gemini behind one verified Fail-Closed static egress IP, with one-click Orca and T3 Code integration." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ai-tricky-monkey.github.io/PeaceClaude/" />
   <meta property="og:image" content="https://ai-tricky-monkey.github.io/PeaceClaude/assets/accounts-overview.png" />
@@ -21,8 +21,8 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="#top">
-        <img src="assets/peace-logo.png" alt="PeaceGate" class="brand-logo" width="32" height="32" />
-        <span class="brand-name">PeaceGate</span>
+        <img src="assets/peace-logo.png" alt="PeaceClaude" class="brand-logo" width="32" height="32" />
+        <span class="brand-name">PeaceClaude</span>
         <span class="brand-ver">v0.3.0</span>
       </a>
 
@@ -56,13 +56,13 @@
         <div class="hero-copy">
           <div class="eyebrow-chip">
             <span class="pulse-dot"></span>
-            <span data-i18n="hero_eyebrow">Claude · GPT·Codex · Antigravity · Cursor · Orca · T3 Code · ~18 MB Zero-VM</span>
+            <span data-i18n="hero_eyebrow">Claude · GPT·Codex · Antigravity · Cursor · Gemini · Orca &amp; T3 Code · ~18 MB Zero-VM</span>
           </div>
 
-          <h1 data-i18n="hero_title">One static-IP gate<br/>for every AI.</h1>
+          <h1 data-i18n="hero_title">Started for Claude.<br/>One gate for every AI.</h1>
 
           <p class="hero-lead" data-i18n="hero_lead">
-            PeaceGate (formerly PeaceClaude) keeps Claude, GPT·Codex, Antigravity and Cursor behind one Fail-Closed static-IP gate on your native OS — no 6 GB Linux VM — and plugs into Orca and T3 Code in one command. Paired with PeaceSwitch, the native iOS companion: Gate guards the egress door, Switch handles toggles and account switching.
+            PeaceClaude started to protect Claude and now keeps Claude, GPT·Codex, Antigravity, Cursor and Gemini behind one Fail-Closed static-IP gate on your native OS — no 6 GB Linux VM — and wires up Orca and T3 Code in one command. Paired with PeaceSwitch on iOS: desktop guards the egress door, iOS handles toggles and account switching.
           </p>
 
           <div class="hero-cta-row">
@@ -98,7 +98,7 @@
           <div class="deck-top">
             <div>
               <div class="deck-title" data-i18n="deck_title">Peace Switch Telemetry</div>
-              <div class="deck-sub" data-i18n="deck_sub">Toggle to compare naked host vs PeaceGate posture</div>
+              <div class="deck-sub" data-i18n="deck_sub">Toggle to compare naked host vs PeaceClaude posture</div>
             </div>
             <button type="button" class="peace-switch" id="peace-switch-btn" role="switch" aria-checked="true">
               <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -200,7 +200,7 @@
               <div class="eco-badge">01 · PC</div>
               <div>
                 <h3 data-i18n="eco_pc_t">macOS · Windows · Ubuntu Linux</h3>
-                <p data-i18n="eco_pc_d">Unified single-binary Go daemon (<code>peacegate</code>, aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>), OS-native autostart (LaunchAgent / Registry Run / systemd --user), smart desktop/browser PAC, and macOS physical interface VPN bypass (<code>IP_BOUND_IF</code>).</p>
+                <p data-i18n="eco_pc_d">Unified single-binary Go daemon (<code>peaceclaude</code>, aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>), OS-native autostart (LaunchAgent / Registry Run / systemd --user), smart desktop/browser PAC, and macOS physical interface VPN bypass (<code>IP_BOUND_IF</code>).</p>
               </div>
             </article>
             <article class="eco-card">
@@ -351,9 +351,9 @@
               <div class="mai-chip" role="listitem"><strong>Cursor</strong><small data-i18n="mai_c_cursor">Pack: cursor</small></div>
             </div>
             <ul class="mai-points">
-              <li data-i18n="mai_p1"><strong>Provider Packs.</strong> <code>peacegate providers enable &lt;id&gt;</code> hot-applies to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> stay on your local direct path; only pure API hosts (for example Antigravity OAuth token refresh) use the static IP.</li>
+              <li data-i18n="mai_p1"><strong>Provider Packs.</strong> <code>peaceclaude providers enable &lt;id&gt;</code> hot-applies to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> stay on your local direct path; only pure API hosts (for example Antigravity OAuth token refresh) use the static IP.</li>
               <li data-i18n="mai_p2"><strong>Backed up, verified, reversible.</strong> Every rewrite is saved to <code>~/.peaceclaude/backups/integrations/</code> first and read back after writing. Running apps are only quit gracefully and relaunched — never force-killed. <code>integrate rollback</code> restores the previous state.</li>
-              <li data-i18n="mai_p3"><strong>Whole-machine <code>claude</code>.</strong> The <code>claude</code> command is routed through the PeaceGate gate (cac hijack disabled), and switching profiles can auto-sync integrated Orca / T3 Code.</li>
+              <li data-i18n="mai_p3"><strong>Whole-machine <code>claude</code>.</strong> The <code>claude</code> command is routed through the PeaceClaude gate (cac hijack disabled), and switching profiles can auto-sync integrated Orca / T3 Code.</li>
             </ul>
           </div>
 
@@ -374,7 +374,7 @@
         <div class="section-head">
           <div class="section-kicker" data-i18n="cmp_kicker">ZERO-VM ENGINEERING</div>
           <h2 data-i18n="cmp_title">18 MB native daemon. No 6 GB VM required.</h2>
-          <p data-i18n="cmp_desc">PeaceGate enforces deterministic Fail-Closed routing and domain-scoped fingerprint alignment directly on your host OS + kernel firewall — keeping your workstation instant, silent, and battery-friendly.</p>
+          <p data-i18n="cmp_desc">PeaceClaude enforces deterministic Fail-Closed routing and domain-scoped fingerprint alignment directly on your host OS + kernel firewall — keeping your workstation instant, silent, and battery-friendly.</p>
         </div>
 
         <div class="bench-grid">
@@ -385,7 +385,7 @@
             </div>
             <div class="bar-pair">
               <div class="bar-row">
-                <span class="bar-lbl peace">PeaceGate</span>
+                <span class="bar-lbl peace">PeaceClaude</span>
                 <div class="bar-track"><div class="bar-fill peace" style="width: 3%"></div></div>
                 <code class="bar-val">18 MB</code>
               </div>
@@ -404,7 +404,7 @@
             </div>
             <div class="bar-pair">
               <div class="bar-row">
-                <span class="bar-lbl peace">PeaceGate</span>
+                <span class="bar-lbl peace">PeaceClaude</span>
                 <div class="bar-track"><div class="bar-fill peace" style="width: 2%"></div></div>
                 <code class="bar-val">0.18 s</code>
               </div>
@@ -423,7 +423,7 @@
             </div>
             <div class="bar-pair">
               <div class="bar-row">
-                <span class="bar-lbl peace">PeaceGate</span>
+                <span class="bar-lbl peace">PeaceClaude</span>
                 <div class="bar-track"><div class="bar-fill peace" style="width: 1.5%"></div></div>
                 <code class="bar-val">16 MB</code>
               </div>
@@ -442,7 +442,7 @@
             </div>
             <div class="bar-pair">
               <div class="bar-row">
-                <span class="bar-lbl peace">PeaceGate</span>
+                <span class="bar-lbl peace">PeaceClaude</span>
                 <div class="bar-track"><div class="bar-fill peace" style="width: 100%"></div></div>
                 <code class="bar-val" data-i18n="val_no_tun">No TUN · Coexists</code>
               </div>
@@ -512,26 +512,26 @@
         <div class="section-head">
           <div class="section-kicker" data-i18n="show_kicker">LIVE WORKBENCH TOUR</div>
           <h2 data-i18n="show_title">Crafted as a quiet precision instrument.</h2>
-          <p data-i18n="show_desc">Built with zero external frontend frameworks. Click any tab below to inspect real sanitized captures taken on PeaceGate v0.3.0.</p>
+          <p data-i18n="show_desc">Built with zero external frontend frameworks. Click any tab below to inspect real sanitized captures taken on PeaceClaude v0.3.0.</p>
         </div>
 
         <div class="showcase-shell">
           <div class="showcase-tabs" id="showcase-tabs" role="tablist" aria-label="Workbench Screenshots">
-            <button type="button" class="sc-tab active" role="tab" aria-selected="true" data-shot="accounts-overview.png" data-i18n="tab_acc" data-title-en="PeaceGate — Multi-Account Cockpit · v0.3.0 capture" data-title-zh="PeaceGate — 多账号焦点工作台 · v0.3.0 截图" data-caption-en="Multi-account Hero cockpit with Pro 5h/Weekly telemetry bars, Free tier status, per-account security scores, and standby roster." data-caption-zh="三段式多账号焦点工作台：Pro 5h/Weekly 双列配额、Free 清晰提示、单账号安全得分与一键切号。">Multi-Account</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="integrations-workbench.png" data-i18n="tab_int" data-title-en="PeaceGate — Workbench Integration · v0.3.0 capture" data-title-zh="PeaceGate — 工作台接入中心 · v0.3.0 截图" data-caption-en="4 Multi-AI Provider Packs plus one-click backed-up integration for Claude Code CLI, Orca, and T3 Code." data-caption-zh="四大 AI 安全域包开关加上 Claude Code CLI、Orca 与 T3 Code 一键安全接入、同步与随时回滚。">Workbench Integration</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="security-doctor.png" data-i18n="tab_sec" data-title-en="PeaceGate — 11-Point Security Doctor · v0.3.0 capture" data-title-zh="PeaceGate — 11 项安全体检 · v0.3.0 截图" data-caption-en="11-point Security Doctor with live ring score, zero-clutter passed checks, browser fingerprint audit, and 1-click remediation." data-caption-zh="11 项全链路安全体检：实时评分环、精简无冗余的通过项、浏览器指纹自检与 403 三分诊。">Security Doctor</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="native-browser-shield.png" data-i18n="tab_nb" data-title-en="PeaceGate — Native Browser Shield · v0.3.0 capture" data-title-zh="PeaceGate — 原生浏览器护航 · v0.3.0 截图" data-caption-en="Multi-select native browser protection combining domain-scoped PAC with MV3 Identity Shield detection across enabled AI packs." data-caption-zh="原生浏览器多选护航：结合域名定向系统 PAC 与 MV3 护航扩展，跟随已启用的 AI 安全域包热生效。">Native Browser Shield</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="appearance-studio.png" data-i18n="tab_app" data-title-en="PeaceGate — Appearance Studio · v0.3.0 capture" data-title-zh="PeaceGate — 外观工坊 · v0.3.0 截图" data-caption-en="Appearance Studio with 6 light + 6 dark curated palettes, live miniature console stage, and custom accent pickers." data-caption-zh="外观工坊：浅深共 12 套原创调色板、实时微缩画布与字体尺度微调。">Appearance Studio</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="remote-pair.png" data-i18n="tab_rem" data-title-en="PeaceGate — Mobile Remote Pairing · v0.3.0 capture" data-title-zh="PeaceGate — 手机远程扫码配对 · v0.3.0 截图" data-caption-en="LAN / Tailscale mobile pairing pass with 120s countdown and instant device revocation." data-caption-zh="零云端中继的局域网 / Tailscale 手机扫码配对通行证，带 120 秒倒计时与随手踢除。">Mobile Pairing</button>
-            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="cli-guide.png" data-i18n="tab_cli" data-title-en="PeaceGate — Categorized CLI Cheatsheet · v0.3.0 capture" data-title-zh="PeaceGate — 终端 CLI 速查手册 · v0.3.0 截图" data-caption-en="Built-in 5-card CLI launcher &amp; safety command cheatsheet including providers and integrate commands." data-caption-zh="内置五大分类 CLI 终端命令速查（含 providers 与 integrate 工作台接入指令），任意指令一键复制。">CLI Guide</button>
+            <button type="button" class="sc-tab active" role="tab" aria-selected="true" data-shot="accounts-overview.png" data-i18n="tab_acc" data-title-en="PeaceClaude — Multi-Account Cockpit · v0.3.0 capture" data-title-zh="PeaceClaude — 多账号焦点工作台 · v0.3.0 截图" data-caption-en="Multi-account Hero cockpit with Pro 5h/Weekly telemetry bars, Free tier status, per-account security scores, and standby roster." data-caption-zh="三段式多账号焦点工作台：Pro 5h/Weekly 双列配额、Free 清晰提示、单账号安全得分与一键切号。">Multi-Account</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="integrations-workbench.png" data-i18n="tab_int" data-title-en="PeaceClaude — Workbench Integration · v0.3.0 capture" data-title-zh="PeaceClaude — 工作台接入中心 · v0.3.0 截图" data-caption-en="5 Multi-AI Provider Packs plus one-click backed-up integration for Claude Code CLI, Orca, and T3 Code." data-caption-zh="五大 AI 安全域包开关、独立隔离 Profile 加上 Claude Code CLI、Orca 与 T3 Code 一键安全接入。">Workbench Integration</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="security-doctor.png" data-i18n="tab_sec" data-title-en="PeaceClaude — 11-Point Security Doctor · v0.3.0 capture" data-title-zh="PeaceClaude — 11 项安全体检 · v0.3.0 截图" data-caption-en="11-point Security Doctor with live ring score, zero-clutter passed checks, browser fingerprint audit, and 1-click remediation." data-caption-zh="11 项全链路安全体检：实时评分环、精简无冗余的通过项、浏览器指纹自检与 403 三分诊。">Security Doctor</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="native-browser-shield.png" data-i18n="tab_nb" data-title-en="PeaceClaude — Native Browser Shield · v0.3.0 capture" data-title-zh="PeaceClaude — 原生浏览器护航 · v0.3.0 截图" data-caption-en="Multi-select native browser protection combining domain-scoped PAC with MV3 Identity Shield detection across enabled AI packs." data-caption-zh="原生浏览器多选护航：结合域名定向系统 PAC 与 MV3 护航扩展，跟随已启用的 AI 安全域包热生效。">Native Browser Shield</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="appearance-studio.png" data-i18n="tab_app" data-title-en="PeaceClaude — Appearance Studio · v0.3.0 capture" data-title-zh="PeaceClaude — 外观工坊 · v0.3.0 截图" data-caption-en="Appearance Studio with 6 light + 6 dark curated palettes, 6 surface textures, live miniature console stage, and custom accent pickers." data-caption-zh="外观工坊：浅深共 12 套原创调色板、6 款背景纹理、实时微缩画布与字体尺度微调。">Appearance Studio</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="remote-pair.png" data-i18n="tab_rem" data-title-en="PeaceClaude — Mobile Remote Pairing · v0.3.0 capture" data-title-zh="PeaceClaude — 手机远程扫码配对 · v0.3.0 截图" data-caption-en="LAN / Tailscale mobile pairing pass with 120s countdown and instant device revocation." data-caption-zh="零云端中继的局域网 / Tailscale 手机扫码配对通行证，带 120 秒倒计时与随手踢除。">Mobile Pairing</button>
+            <button type="button" class="sc-tab" role="tab" aria-selected="false" data-shot="cli-guide.png" data-i18n="tab_cli" data-title-en="PeaceClaude — Categorized CLI Cheatsheet · v0.3.0 capture" data-title-zh="PeaceClaude — 终端 CLI 速查手册 · v0.3.0 截图" data-caption-en="Built-in 5-card CLI launcher &amp; safety command cheatsheet including providers and integrate commands." data-caption-zh="内置五大分类 CLI 终端命令速查（含 providers 与 integrate 工作台接入指令），任意指令一键复制。">CLI Guide</button>
           </div>
 
           <div class="window-frame">
             <div class="window-chrome">
               <span class="win-dots"><i></i><i></i><i></i></span>
-              <span class="win-title mono" id="showcase-win-title">PeaceGate — Multi-Account Cockpit · v0.3.0 capture</span>
+              <span class="win-title mono" id="showcase-win-title">PeaceClaude — Multi-Account Cockpit · v0.3.0 capture</span>
             </div>
-            <img id="showcase-img" src="assets/accounts-overview.png" alt="PeaceGate Workbench Screenshot" class="showcase-img" />
+            <img id="showcase-img" src="assets/accounts-overview.png" alt="PeaceClaude Workbench Screenshot" class="showcase-img" />
           </div>
           <p class="showcase-caption" id="showcase-caption">Multi-account Hero cockpit with Pro 5h/Weekly telemetry bars, Free tier status, per-account security scores, and standby roster.</p>
         </div>
@@ -548,12 +548,12 @@
 
         <div class="faq-list">
           <details class="faq-item" open>
-            <summary data-i18n="faq_q1">Will PeaceGate slow down Slack, Lark, or normal browsing?</summary>
+            <summary data-i18n="faq_q1">Will PeaceClaude slow down Slack, Lark, or normal browsing?</summary>
             <p data-i18n="faq_a1">No. Our PAC file and domain-scoped MV3 Shield match only the hostnames of the AI packs you enable — by default just Claude/Anthropic (<code>claude.ai</code>, <code>claude.com</code>, <code>anthropic.com</code>, <code>claudeusercontent.com</code>, and <code>fuck-claude.app</code>; login pages like <code>accounts.google.com</code> stay direct). Corporate intranets, video calls, and general tabs bypass the proxy directly and retain your native timezone.</p>
           </details>
           <details class="faq-item">
-            <summary data-i18n="faq_q2">Can I run PeaceGate alongside a corporate VPN?</summary>
-            <p data-i18n="faq_a2">Yes. Unlike TUN-based proxy apps that hijack the global routing table, PeaceGate uses targeted loopback ports plus macOS <code>IP_BOUND_IF</code> physical interface binding so static upstream probes and protected AI sessions bypass corporate VPN interference cleanly.</p>
+            <summary data-i18n="faq_q2">Can I run PeaceClaude alongside a corporate VPN?</summary>
+            <p data-i18n="faq_a2">Yes. Unlike TUN-based proxy apps that hijack the global routing table, PeaceClaude uses targeted loopback ports plus macOS <code>IP_BOUND_IF</code> physical interface binding so static upstream probes and protected AI sessions bypass corporate VPN interference cleanly.</p>
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q3">What operating systems and browsers are supported?</summary>
@@ -565,23 +565,23 @@
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q5">Can Claude Desktop open internal corporate SSO and intranet pages cleanly?</summary>
-            <p data-i18n="faq_a5">Yes. PeaceGate defaults to smart desktop PAC mode (<code>desktop_proxy_mode: "pac"</code>), routing Claude, enabled AI packs, and telemetry through your static US node while keeping arbitrary intranet SSO pages, private CDNs, and private IPs <code>DIRECT</code>. You can customize routing rules anytime in the Network &amp; Policy console tab.</p>
+            <p data-i18n="faq_a5">Yes. PeaceClaude defaults to smart desktop PAC mode (<code>desktop_proxy_mode: "pac"</code>), routing Claude, enabled AI packs, and telemetry through your static US node while keeping arbitrary intranet SSO pages, private CDNs, and private IPs <code>DIRECT</code>. You can customize routing rules anytime in the Network &amp; Policy console tab.</p>
           </details>
           <details class="faq-item">
-            <summary data-i18n="faq_q6">Upgrading from PeaceClaude — do I need to migrate anything?</summary>
-            <p data-i18n="faq_a6">No. Upgrades are zero-migration and zero-downtime. The primary command is now <code>peacegate</code>, with compatibility aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code>. The data directory <code>~/.peaceclaude/</code>, ports <code>18897</code> / <code>18898</code> / <code>18899</code>, LaunchAgent <code>com.peaceclaude.daemon</code> and PAC URL <code>/peaceclaude.pac</code> are unchanged (<code>/peacegate.pac</code> is added as an alias). The macOS app is now <code>PeaceGate.app</code>; the installer cleans up the old PeaceClaude.app.</p>
+            <summary data-i18n="faq_q6">CLI command aliases &amp; v0.3.0 compatibility — how do peaceclaude and peacegate relate?</summary>
+            <p data-i18n="faq_a6">The unified brand is <strong>PeaceClaude</strong> (primary CLI command <code>peaceclaude</code>, with full drop-in compatibility aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code>). Data directory <code>~/.peaceclaude/</code>, ports <code>18897</code> / <code>18898</code> / <code>18899</code>, LaunchAgent <code>com.peaceclaude.daemon</code> and PAC URLs <code>/peaceclaude.pac</code> + <code>/peacegate.pac</code> all work identically with zero migration.</p>
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q7">If I enable OpenAI, Antigravity or Cursor packs, do login pages go through the static IP?</summary>
-            <p data-i18n="faq_a7">No. Packs are opt-in (<code>peacegate providers enable &lt;id&gt;</code>) and hot-apply to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> keep using your local direct path; only pure API hostnames — for example Antigravity OAuth token refresh — go through the static IP. The Claude pack is always on.</p>
+            <p data-i18n="faq_a7">No. Packs are opt-in (<code>peaceclaude providers enable &lt;id&gt;</code>) and hot-apply to the PAC, gateway policy and native-browser shield together. Login pages such as <code>accounts.google.com</code> keep using your local direct path; only pure API hostnames — for example Antigravity OAuth token refresh — go through the static IP. The Claude pack is always on.</p>
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q8">Is one-click Orca / T3 Code integration safe? Will it kill my running app?</summary>
-            <p data-i18n="faq_a8">PeaceGate only rewrites application settings it has backed up first (<code>~/.peaceclaude/backups/integrations/</code>) and reads them back after writing. A running app is quit gracefully and relaunched — never force-killed (use <code>--no-restart</code> to skip the relaunch). <code>peacegate integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> restores the backup at any time.</p>
+            <p data-i18n="faq_a8">PeaceClaude only rewrites application settings it has backed up first (<code>~/.peaceclaude/backups/integrations/</code>) and reads them back after writing. A running app is quit gracefully and relaunched — never force-killed (use <code>--no-restart</code> to skip the relaunch). <code>peaceclaude integrate rollback &lt;orca|t3code|claude-cli|all&gt;</code> restores the backup at any time.</p>
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q9">Is wiring T3 Code / Orca safe? Could Claude or Antigravity ban my account?</summary>
-            <p data-i18n="faq_a9">PeaceGate performs zero TLS MITM, never patches official binaries, never copies OAuth tokens across profiles, and keeps <code>accounts.google.com</code> direct — Orca and T3 Code simply invoke your authentic local CLI through the static-IP gate. Still, follow three rules: use a clean dedicated static IP, avoid unofficial clients that spoof IDs to scrape free quotas, and sync profiles instead of splitting one account across two IPs.</p>
+            <p data-i18n="faq_a9">PeaceClaude performs zero TLS MITM, never patches official binaries, never copies OAuth tokens across profiles, and keeps <code>accounts.google.com</code> direct — Orca and T3 Code simply invoke your authentic local CLI through the static-IP gate. Still, follow three rules: use a clean dedicated static IP, avoid unofficial clients that spoof IDs to scrape free quotas, and sync profiles instead of splitting one account across two IPs.</p>
           </details>
         </div>
       </div>
@@ -596,8 +596,8 @@
           <ul class="boundary-list">
             <li data-i18n="bnd_1"><strong>Network &amp; Fingerprint Guarantee:</strong> Fail-Closed static-IP routing, kernel <code>pf</code> IPv4/IPv6/UDP killswitch, isolated profile paths, host env scrubbing, and domain-scoped timezone/locale/CJK-font alignment.</li>
             <li data-i18n="bnd_2"><strong>Same OS UID Boundary:</strong> Unlike a hardware hypervisor VM, processes run under your user account and share normal workspace file permissions — pair with OS permissions or containers if executing untrusted code.</li>
-            <li data-i18n="bnd_3"><strong>Native Browser Opt-In:</strong> Modern Chromium/Arc blocks silent unsigned extension injection; PeaceGate generates the auditable MV3 folder locally and guides a 10-second developer-mode load.</li>
-            <li data-i18n="bnd_4"><strong>No Compliance Bypass:</strong> PeaceGate provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service's terms and cannot guarantee an account will never be restricted — follow each provider's usage policy.</li>
+            <li data-i18n="bnd_3"><strong>Native Browser Opt-In:</strong> Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 folder locally and guides a 10-second developer-mode load.</li>
+            <li data-i18n="bnd_4"><strong>No Compliance Bypass:</strong> PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service's terms and cannot guarantee an account will never be restricted — follow each provider's usage policy.</li>
           </ul>
         </div>
 
@@ -614,9 +614,9 @@
 
           <pre class="install-code" id="install-code"><code># macOS Universal (Apple Silicon + Intel) — Run directly
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peacegate status --check</code></pre>
+peaceclaude status --check</code></pre>
 
-          <p class="install-note" data-i18n="ins_compat">Upgrading from PeaceClaude? Zero migration: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay as-is. Primary command <code>peacegate</code>; aliases <code>pgate</code> / <code>peaceclaude</code> / <code>pclaude</code> keep working.</p>
+          <p class="install-note" data-i18n="ins_compat">Zero-migration design: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay unified. Recommended command <code>peaceclaude</code>; aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> are identical.</p>
 
           <div class="install-foot">
             <a class="btn btn-primary" id="btn-download-mac" href="https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-macos-universal.dmg" title="PeaceGate-v0.3.0-macos-universal.dmg" download="PeaceGate-v0.3.0-macos-universal.dmg" data-i18n="ins_dl_btn">Download .dmg</a>
@@ -632,8 +632,8 @@ peacegate status --check</code></pre>
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="assets/peace-logo.png" alt="" width="22" height="22" />
-        <span>PeaceGate v0.3.0</span>
-        <span class="muted" data-i18n="foot_note">One Static-IP Gate for Every AI · formerly PeaceClaude</span>
+        <span>PeaceClaude v0.3.0</span>
+        <span class="muted" data-i18n="foot_note">Started for Claude · One Static-IP Gate for Every AI</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/ai-tricky-monkey/PeaceClaude/blob/main/README.md" target="_blank" rel="noopener">README (EN)</a>

@@ -196,10 +196,10 @@ func (s *Server) handleCLIToolsUpgrade(w http.ResponseWriter, r *http.Request) {
 					applyRes := integrations.ApplyClaudeCLI(&c, intEnv)
 					if applyRes.OK {
 						res.WrapperRestored = true
-						res.Message += "（已自动恢复 PeaceGate 静态 IP 包装器）"
+						res.Message += "（已自动恢复 PeaceClaude 静态 IP 包装器）"
 					} else {
 						res.OK = false
-						res.Message += "（警告：恢复 PeaceGate 包装器失败：" + applyRes.Message + "）"
+						res.Message += "（警告：恢复 PeaceClaude 包装器失败：" + applyRes.Message + "）"
 					}
 				}
 			}

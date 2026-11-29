@@ -137,7 +137,7 @@ func cmdTools(args []string) error {
 
 	case "upgrade", "update":
 		if len(positional) == 0 {
-			return errors.New("用法: peacegate tools upgrade <claude|codex|gemini|all> [--local] [--json]")
+			return errors.New("用法: peaceclaude tools upgrade <claude|codex|gemini|all> [--local] [--json]")
 		}
 		target := strings.TrimSpace(positional[0])
 		isAll := strings.EqualFold(target, "all")
@@ -221,10 +221,10 @@ func upgradeToolsLocally(cfg *config.Config, env clitools.EnvOptions, intEnv int
 					applyRes := integrations.ApplyClaudeCLI(cfg, intEnv)
 					if applyRes.OK {
 						res.WrapperRestored = true
-						res.Message += "（已自动恢复 PeaceGate 静态 IP 包装器）"
+						res.Message += "（已自动恢复 PeaceClaude 静态 IP 包装器）"
 					} else {
 						res.OK = false
-						res.Message += "（警告：恢复 PeaceGate 包装器失败：" + applyRes.Message + "）"
+						res.Message += "（警告：恢复 PeaceClaude 包装器失败：" + applyRes.Message + "）"
 					}
 				}
 			}
@@ -272,7 +272,7 @@ func printToolsStatus(tools []clitools.ToolStatus, summary clitools.UpdateSummar
 		}
 	}
 	if !checkedRemote && summary.CheckedAt == "" {
-		fmt.Fprintln(os.Stderr, "提示: 可运行 `peacegate tools status --check` 实时查询远端最新版本。")
+		fmt.Fprintln(os.Stderr, "提示: 可运行 `peaceclaude tools status --check` 实时查询远端最新版本。")
 	}
 }
 

@@ -599,7 +599,7 @@
       btn.textContent = '关闭浏览器 PAC';
     } else {
       tag.className = 'status-tag warn';
-      tag.textContent = pac.system_pac_enabled ? '非 PeaceGate PAC' : '未开启';
+      tag.textContent = pac.system_pac_enabled ? '非 PeaceClaude PAC' : '未开启';
       btn.textContent = '开启浏览器 PAC';
     }
     $('pac-status-desc').textContent = pac.note || '';
@@ -628,11 +628,11 @@
     } else if (svc.launch_agent_installed && svc.launch_agent_valid) {
       tag.className = 'status-tag warn';
       tag.textContent = '待激活托管';
-      desc.textContent = `已写入开机项 plist（${svc.launch_agent_path || ''}），将在下次启动 PeaceGate.app 或运行 peacegate service ensure-autostart 时接入 launchd。`;
+      desc.textContent = `已写入开机项 plist（${svc.launch_agent_path || ''}），将在下次启动桌面启动器或运行 peaceclaude service ensure-autostart 时接入 launchd。`;
     } else {
       tag.className = 'status-tag warn';
       tag.textContent = '未注册开机项';
-      desc.textContent = `检测到尚未注册或失效的 LaunchAgent（${svc.launch_agent_path || ''}）；点击右侧或打开 PeaceGate.app 将自动补齐注册。`;
+      desc.textContent = `检测到尚未注册或失效的 LaunchAgent（${svc.launch_agent_path || ''}）；点击右侧或打开桌面启动器将自动补齐注册。`;
     }
     btn.textContent = '关闭开机自启';
   }
@@ -1012,7 +1012,7 @@
       bars.push(`<div class="kv-row"><span>Extra Usage</span><code>${eu.enabled ? `已开启 · ${eu.used_credits ?? 0} / ${eu.monthly_limit ?? '—'} ${eu.currency || ''}` : '未开启'}</code></div>`);
     }
     $('det-usage-bars').innerHTML = bars.join('');
-    $('det-usage-note').textContent = usage.hint || usage.note || usage.error || (isFree ? '当前账号为免费版（Free），无固定 5h / Weekly 付费配额' : '如开启 OAuth API 实时额度同步，可在终端完成 peacegate cli 登录');
+    $('det-usage-note').textContent = usage.hint || usage.note || usage.error || (isFree ? '当前账号为免费版（Free），无固定 5h / Weekly 付费配额' : '如开启 OAuth API 实时额度同步，可在终端完成 peaceclaude cli 登录');
 
     const kvRows = [
       ['档案标识与目录', a.dir || a.name],
@@ -1489,7 +1489,7 @@
         <span class="status-tag muted-tag">${esc(actLabel)}</span>`;
       const advice = item.action === 'warn'
         ? '检测到宿主机进程尝试不走代理直接连接目标地址，请检查该应用或浏览器是否已开启 PAC / 一键接入。'
-        : 'PeaceGate 已在网关层自动拦下此风险连接，未让真实本机 IP 暴露给目标服务端，无需手工处理。';
+        : 'PeaceClaude 已在网关层自动拦下此风险连接，未让真实本机 IP 暴露给目标服务端，无需手工处理。';
       $('inspect-drawer-body').innerHTML = `
         <div class="drawer-summary-box">
           <strong>发生了什么？</strong>
@@ -1515,10 +1515,10 @@
         <span class="status-tag ${actCls}">${esc(actLabel)}</span>
         <span class="status-tag muted-tag">${esc(humanCaptureCategory(item.category))}</span>`;
       const summaryText = item.action === 'proxy'
-        ? `该请求已由 PeaceGate 通过静态出口 ${item.egress_ip || ''} 安全转发，Token / Cookie 等敏感头信息已自动打码脱敏。`
+        ? `该请求已由 PeaceClaude 通过静态出口 ${item.egress_ip || ''} 安全转发，Token / Cookie 等敏感头信息已自动打码脱敏。`
         : (item.action === 'direct'
           ? '该请求命中登录白名单或企业内网直连规则，由本机网络直接发出，未经过外部静态代理。'
-          : `该请求已被 PeaceGate 网关拦截${item.error ? '（原因：' + item.error + '）' : ''}，不会泄露本机网络环境。`);
+          : `该请求已被 PeaceClaude 网关拦截${item.error ? '（原因：' + item.error + '）' : ''}，不会泄露本机网络环境。`);
       const headers = item.request_headers || {};
       const headerEntries = Object.entries(headers);
       const headersHTML = headerEntries.length
@@ -1560,7 +1560,7 @@
       banner.classList.remove('hidden');
       if (hits.length === 0) {
         banner.className = 'host-sockets-banner';
-        banner.innerHTML = '<span>本机进程扫描正常：未发现绕过 PeaceGate 直连 AI 服务的异常连接</span>';
+        banner.innerHTML = '<span>本机进程扫描正常：未发现绕过 PeaceClaude 直连 AI 服务的异常连接</span>';
       } else {
         banner.className = 'host-sockets-banner danger';
         const hitList = hits.map((h) => `${h.process || h.command || '未知进程'}(PID ${h.pid}) -> ${h.dest_ip || ''}`).join(', ');
@@ -1825,7 +1825,7 @@
         if (lastSeenPid && lastSeenPid === oldPid) {
           toast(`安全网关重启超时：进程仍停留在原 PID ${oldPid}，请检查日志`, 'err');
         } else {
-          toast('安全网关重启后暂未响应，请执行 peacegate service status 检查', 'err');
+          toast('安全网关重启后暂未响应，请执行 peaceclaude service status 检查', 'err');
         }
         return;
       }
@@ -1935,7 +1935,7 @@
     renderPACStatus(pac);
     await refreshAll();
     if (pac.matches_peaceclaude) {
-      toast('已为系统浏览器开启 PeaceGate PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走直连）', 'ok');
+      toast('已为系统浏览器开启 PeaceClaude PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走直连）', 'ok');
     } else {
       toast('PAC 未能绑定到系统网络：' + (pac.note || '请检查系统网络设置权限'), 'err');
     }
@@ -2034,7 +2034,7 @@
       } else if (detBtn) {
         await openAccountDetail(detBtn.dataset.accDetail, false);
       } else if (cliBtn) {
-        const cmd = `peacegate cli --profile ${cliBtn.dataset.accCli}`;
+        const cmd = `peaceclaude cli --profile ${cliBtn.dataset.accCli}`;
         try { await navigator.clipboard.writeText(cmd); toast('已复制: ' + cmd); } catch { toast(cmd); }
       } else if (useBtn) {
         const name = useBtn.dataset.accUse;
@@ -2132,7 +2132,7 @@
   });
   $('det-btn-copy-cli').addEventListener('click', async () => {
     if (!currentDetailName) return;
-    const cmd = `peacegate cli --profile ${currentDetailName}`;
+    const cmd = `peaceclaude cli --profile ${currentDetailName}`;
     try { await navigator.clipboard.writeText(cmd); toast('已复制: ' + cmd); } catch { toast(cmd); }
   });
   $('det-sec-badge')?.addEventListener('click', () => {
@@ -2461,7 +2461,7 @@
     await refreshAll();
     if (want) {
       if (pac.matches_peaceclaude) {
-        toast('已为系统浏览器开启 PeaceGate PAC（仅 Claude 及已启用的 AI 安全域包走静态 IP）', 'ok');
+        toast('已为系统浏览器开启 PeaceClaude PAC（仅 Claude 及已启用的 AI 安全域包走静态 IP）', 'ok');
       } else {
         toast('开启 PAC 后检测未匹配：' + (pac.note || '请检查系统网络代理设置'), 'err');
       }
@@ -2975,8 +2975,8 @@
       : (c.cli_auth_checked ? '<span class="status-tag warn" style="font-size:11px;">CLI 未登录</span>' : '');
     let authAlert = '';
     if (c.cli_auth_checked && !c.cli_auth_logged_in && installed) {
-      const cmd = c.cli_auth_command || 'peacegate cli auth login';
-      const hint = c.cli_auth_hint || '当前绑定的隔离档案尚未在终端登录 Claude Code CLI；PeaceGate 不会跨目录复制本机 ~/.claude 凭据以免串号，请执行下方命令登录：';
+      const cmd = c.cli_auth_command || 'peaceclaude cli auth login';
+      const hint = c.cli_auth_hint || '当前绑定的隔离档案尚未在终端登录 Claude Code CLI；PeaceClaude 不会跨目录复制本机 ~/.claude 凭据以免串号，请执行下方命令登录：';
       authAlert = `
         <div class="int-auth-alert">
           <div class="int-auth-alert-head">
@@ -3691,7 +3691,7 @@
   });
   $('btn-cli-copy-active')?.addEventListener('click', async () => {
     const active = (statusData && statusData.active_profile) || 'default';
-    const cmd = `peacegate cli --profile ${active}`;
+    const cmd = `peaceclaude cli --profile ${active}`;
     try { await navigator.clipboard.writeText(cmd); toast('已复制当前使用账号命令: ' + cmd, 'ok'); } catch { toast(cmd); }
   });
 
