@@ -469,7 +469,7 @@ sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
 peacegate service install && peacegate status --check`,
       ios: `# iOS Companion App (PeaceSwitch · Pure SwiftUI)
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
-cd peaceclaude/ios/PeaceSwitch
+cd PeaceClaude/ios/PeaceSwitch
 xcodegen generate && open PeaceSwitch.xcodeproj`,
     },
     zh: {
@@ -487,7 +487,7 @@ sudo apt-get install -y /tmp/peacegate.deb && rm -f /tmp/peacegate.deb
 peacegate service install && peacegate status --check`,
       ios: `# iOS 伴侣应用（PeaceSwitch · Pure SwiftUI 原生）
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
-cd peaceclaude/ios/PeaceSwitch
+cd PeaceClaude/ios/PeaceSwitch
 xcodegen generate && open PeaceSwitch.xcodeproj`,
     },
   };
@@ -501,20 +501,20 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
     macos: {
       url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-macos-universal.dmg',
       title: 'PeaceGate-v0.3.0-macos-universal.dmg',
-      en: 'Download',
-      zh: '下载',
+      en: 'Download .dmg',
+      zh: '下载 macOS (.dmg)',
     },
     windows: {
       url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-windows-amd64.zip',
       title: 'PeaceGate-v0.3.0-windows-amd64.zip',
-      en: 'Download',
-      zh: '下载',
+      en: 'Download .zip',
+      zh: '下载 Windows (.zip)',
     },
     ubuntu: {
       url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.0/PeaceGate-v0.3.0-ubuntu-amd64.deb',
       title: 'PeaceGate-v0.3.0-ubuntu-amd64.deb',
-      en: 'Download',
-      zh: '下载',
+      en: 'Download .deb',
+      zh: '下载 Ubuntu (.deb)',
     },
     ios: {
       url: 'https://github.com/ai-tricky-monkey/PeaceClaude/blob/main/ios/APP_STORE_GUIDE.md',
@@ -533,6 +533,15 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
     dl.href = item.url;
     dl.title = item.title;
     dl.textContent = curLang === 'zh' ? item.zh : item.en;
+    if (installMode === 'ios') {
+      dl.setAttribute('target', '_blank');
+      dl.setAttribute('rel', 'noopener');
+      dl.removeAttribute('download');
+    } else {
+      dl.removeAttribute('target');
+      dl.removeAttribute('rel');
+      dl.setAttribute('download', item.title);
+    }
   }
 
   function escapeHTML(str) {
