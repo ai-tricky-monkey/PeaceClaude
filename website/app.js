@@ -153,6 +153,18 @@
       ins_dl_btn: 'Download',
       ins_copy: 'Copy Steps',
       ins_docs: 'All Releases',
+      comm_kicker: 'COMMUNITY & SUPPORT',
+      comm_title: 'Join the PeaceClaude community.',
+      comm_lead: 'Follow daily ships on X or add Tricky Monkey on WeChat with note <code>PeaceClaude</code> for static-IP tips, ban-risk troubleshooting, and iOS TestFlight updates.',
+      comm_item_x: '<strong>Twitter / X:</strong> Follow <a href="https://x.com/dreamflyer2026" target="_blank" rel="noopener">@dreamflyer2026</a> for release notes, anti-ban guides, and daily ships.',
+      comm_item_wx: '<strong>WeChat Group:</strong> Scan to add <strong>Tricky Monkey</strong> (note <code>PeaceClaude</code>) to receive a community invite.',
+      comm_item_fb: '<strong>Feedback &amp; Ideas:</strong> Missing a provider pack or workflow? <a href="https://github.com/ai-tricky-monkey/PeaceClaude/issues" target="_blank" rel="noopener">Request a new feature</a>.',
+      comm_item_star: '<strong>Show Support:</strong> <a href="https://github.com/ai-tricky-monkey/PeaceClaude" target="_blank" rel="noopener">Star the repo on GitHub</a> to follow upcoming macOS &amp; iOS builds.',
+      comm_btn_x: 'Follow @dreamflyer2026',
+      comm_btn_copy: 'Copy Note: PeaceClaude',
+      comm_btn_zoom: 'Enlarge QR',
+      comm_qr_caption: 'Tricky Monkey · Note PeaceClaude',
+      foot_community: 'WeChat Community',
       foot_note: 'Started for Claude · One Static-IP Gate for Every AI',
     },
     zh: {
@@ -306,6 +318,18 @@
       ins_dl_btn: '下载',
       ins_copy: '复制步骤',
       ins_docs: '全部 Releases',
+      comm_kicker: '社群与支持',
+      comm_title: '加入 PeaceClaude 用户交流社群。',
+      comm_lead: '在 X 关注作者日常更新，或微信扫码添加 <strong>Tricky Monkey</strong>（备注 <code>PeaceClaude</code>），交流静态住宅 IP 配置、多账号防封排查并获取 iOS TestFlight 内测动态。',
+      comm_item_x: '<strong>Twitter / X：</strong>关注 <a href="https://x.com/dreamflyer2026" target="_blank" rel="noopener">@dreamflyer2026</a>，第一时间了解新版本与实战指南。',
+      comm_item_wx: '<strong>微信交流群：</strong>扫码添加作者 <strong>Tricky Monkey</strong>，发送备注 <code>PeaceClaude</code> 即可受邀进群。',
+      comm_item_fb: '<strong>需求反馈与共建：</strong>缺少某个 AI 域包或工作台集成？欢迎直达 <a href="https://github.com/ai-tricky-monkey/PeaceClaude/issues" target="_blank" rel="noopener">GitHub Issues 提交需求</a>。',
+      comm_item_star: '<strong>支持项目：</strong>点击 <a href="https://github.com/ai-tricky-monkey/PeaceClaude" target="_blank" rel="noopener">GitHub Star</a> 追踪 macOS 与 iOS 端最新进展。',
+      comm_btn_x: '关注 @dreamflyer2026',
+      comm_btn_copy: '复制备注：PeaceClaude',
+      comm_btn_zoom: '放大二维码',
+      comm_qr_caption: '微信：Tricky Monkey · 备注 PeaceClaude',
+      foot_community: '微信交流群',
       foot_note: '始于守护 Claude · 一道静态 IP 门禁守护所有 AI',
     },
   };
@@ -1194,6 +1218,40 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
       btn.textContent = curLang === 'zh' ? '已复制!' : 'Copied!';
       setTimeout(() => { btn.textContent = I18N[curLang].ins_copy; }, 1600);
     }
+  });
+
+  const WECHAT_INSPECT_ITEM = {
+    id: 'wechat-qr',
+    shot: 'wechat-community-qr.png',
+    cmd: 'PeaceClaude',
+    en: {
+      tag: 'WECHAT · COMMUNITY',
+      title: 'PeaceClaude WeChat Community',
+      desc: 'Scan with WeChat to add Tricky Monkey and send note "PeaceClaude" for a group invite, or follow @dreamflyer2026 on X.',
+    },
+    zh: {
+      tag: '微信社群 · 扫码进群',
+      title: 'PeaceClaude 微信交流群',
+      desc: '使用微信扫描下方二维码添加作者 Tricky Monkey 并备注 "PeaceClaude" 受邀进群，也可在 X 关注 @dreamflyer2026。',
+    },
+  };
+
+  $('btn-copy-wechat-note')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText('PeaceClaude'); } catch {}
+    announce(curLang === 'zh' ? '已复制进群备注 PeaceClaude' : 'Copied group note: PeaceClaude');
+    const btn = $('btn-copy-wechat-note');
+    if (btn) {
+      btn.textContent = curLang === 'zh' ? '已复制备注!' : 'Copied Note!';
+      setTimeout(() => { btn.textContent = I18N[curLang].comm_btn_copy; }, 1600);
+    }
+  });
+
+  $('btn-wechat-qr-card')?.addEventListener('click', (ev) => {
+    openInspectModal(WECHAT_INSPECT_ITEM, ev.currentTarget);
+  });
+
+  $('btn-zoom-wechat')?.addEventListener('click', (ev) => {
+    openInspectModal(WECHAT_INSPECT_ITEM, ev.currentTarget);
   });
 
   // Preload Inspect & Pocket images cleanly in background

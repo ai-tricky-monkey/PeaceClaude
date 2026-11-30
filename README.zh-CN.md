@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://ai-tricky-monkey.github.io/PeaceClaude/">介绍官网</a> · <a href="docs/CLI_GUIDE.md">CLI 完整指南</a> · <a href="ios/APP_STORE_GUIDE.md">PeaceClaude iOS 指南</a> · <a href="docs/DEPLOYMENT_GUIDE.md">官网部署指南</a></sub>
+  <sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://ai-tricky-monkey.github.io/PeaceClaude/">介绍官网</a> · <a href="docs/CLI_GUIDE.md">CLI 完整指南</a> · <a href="ios/APP_STORE_GUIDE.md">PeaceClaude iOS 指南</a> · <a href="docs/DEPLOYMENT_GUIDE.md">官网部署指南</a> · <a href="#社群与支持">社群与支持</a></sub>
 </p>
 
 <h2 align="center">始于守护 Claude，一站锁稳所有 AI 入口 —— 桌面端与 iPhone 同源护航。</h2>
@@ -267,6 +267,19 @@ peaceclaude lock "maintenance"                    # 触发 Fail-Closed 紧急断
   2. 使用干净独享的静态住宅 / ISP IP（避免万人骑或已被污染的机房 IP 段）。
   3. 在 PeaceClaude 切号后及时点击「同步当前档案」（`peaceclaude integrate sync`），多电脑切换时先启用 iOS `FENCED` 隔离锁，严防同一账号 Split-IP 双活。
   4. 始终通过已接入的工作台或 `peaceclaude cli` 启动，切勿绕过包装器裸跑泄漏真实 IP 与 `Asia/Shanghai` 时区。
+
+---
+
+## 社群与支持
+
+- **Twitter / X**：关注 [`@dreamflyer2026`](https://x.com/dreamflyer2026)，获取版本更新、多 AI 防封实战与日常迭代动态。
+- **微信交流群**：扫码添加作者 **Tricky Monkey**（备注 **`PeaceClaude`**），受邀加入 PeaceClaude 用户交流群。
+
+  <p><img src="docs/screenshots/wechat-community-qr.png" alt="PeaceClaude 微信交流群二维码" width="180" /></p>
+
+- **需求反馈与共建**：快速迭代中，遇到 Bug 或需要新能力欢迎直达 [GitHub Issues 提交反馈](https://github.com/ai-tricky-monkey/PeaceClaude/issues)。
+- **安全与隐私边界**：详见 [诚实透明的安全边界](#诚实透明的安全边界零虚拟机设计) —— 纯本地 Go 守护进程，零云端中继与遥测。
+- **支持项目**：欢迎点击右上角 [Star 收藏本仓库](https://github.com/ai-tricky-monkey/PeaceClaude)，第一时间追踪 macOS 与 iOS 后续发布。
 
 ---
 

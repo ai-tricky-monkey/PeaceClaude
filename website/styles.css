@@ -1054,11 +1054,16 @@ code, pre, .mono {
   overflow: hidden;
   border: 1px solid var(--border-strong);
   background: #0B0D10;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 .inspect-modal-img-wrap img {
   display: block;
-  width: 100%;
-  max-height: 58vh;
+  width: auto;
+  max-width: 100%;
+  max-height: 64vh;
+  margin: 0 auto;
   object-fit: contain;
 }
 .inspect-modal-foot {
@@ -1288,6 +1293,108 @@ code, pre, .mono {
 .install-note { margin: 0 0 18px; font-size: 12.5px; color: var(--text-sec); }
 .install-foot { display: flex; flex-wrap: wrap; gap: 10px; }
 
+/* Community & Support (#community) */
+.community-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  gap: 32px;
+  align-items: center;
+}
+.community-copy h2 {
+  margin: 0 0 10px;
+  font-size: clamp(23px, 2.8vw, 32px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.024em;
+}
+.community-lead {
+  margin: 0 0 18px;
+  font-size: 15px;
+  color: var(--text-sec);
+  line-height: 1.62;
+  max-width: 640px;
+}
+.community-lead code,
+.community-links-list code {
+  background: var(--surface-sub);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+.community-links-list {
+  margin: 0 0 22px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--text-sec);
+  line-height: 1.58;
+}
+.community-links-list strong { color: var(--text); }
+.community-links-list a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.community-links-list a:hover { color: var(--text); }
+.community-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.community-qr-side {
+  display: flex;
+  justify-content: center;
+}
+.community-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface-sub);
+  border: 1px solid var(--border-strong);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+.community-qr-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+.qr-frame {
+  width: 204px;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qr-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.qr-caption {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-sec);
+}
+
 /* Footer */
 .site-footer { border-top: 1px solid var(--border); padding: 26px 0; font-size: 13px; }
 .footer-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
@@ -1298,7 +1405,7 @@ code, pre, .mono {
 .footer-links a:hover { color: var(--accent); }
 
 @media (max-width: 980px) {
-  .eco-grid, .switch-lab-grid, .bench-grid, .download-grid, .mai-grid { grid-template-columns: minmax(0, 1fr); }
+  .eco-grid, .switch-lab-grid, .bench-grid, .download-grid, .mai-grid, .community-card { grid-template-columns: minmax(0, 1fr); }
   .inspect-grid, .guide-steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nav-links { display: none; }
   .hero-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1323,6 +1430,9 @@ code, pre, .mono {
   .deck-row { flex-wrap: wrap; gap: 4px 10px; }
   .dv { text-align: left; overflow-wrap: anywhere; }
   .bar-row { grid-template-columns: 88px minmax(0, 1fr) 72px; }
+  .community-card { padding: 22px 18px; gap: 22px; }
+  .community-actions { flex-direction: column; align-items: stretch; }
+  .community-actions .btn { width: 100%; }
   .inspect-modal-foot { flex-direction: column; align-items: stretch; }
   .footer-inner { justify-content: center; text-align: center; }
   .footer-links { justify-content: center; gap: 12px 16px; }

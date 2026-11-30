@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://ai-tricky-monkey.github.io/PeaceClaude/">Website</a> · <a href="docs/CLI_GUIDE.md">CLI Guide</a> · <a href="ios/APP_STORE_GUIDE.md">PeaceClaude iOS</a> · <a href="docs/DEPLOYMENT_GUIDE.md">Site Hosting</a></sub>
+  <sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://ai-tricky-monkey.github.io/PeaceClaude/">Website</a> · <a href="docs/CLI_GUIDE.md">CLI Guide</a> · <a href="ios/APP_STORE_GUIDE.md">PeaceClaude iOS</a> · <a href="docs/DEPLOYMENT_GUIDE.md">Site Hosting</a> · <a href="#community--support">Community &amp; Support</a></sub>
 </p>
 
 <h2 align="center">Started for Claude. One Fail-Closed static-IP gate for every AI — desktop to iPhone.</h2>
@@ -271,6 +271,19 @@ PeaceClaude optimizes for **zero-friction native speed and deterministic network
   2. Back the gate with a clean dedicated residential/ISP static IP rather than flagged shared datacenter ranges.
   3. Run `peaceclaude integrate sync` (or Sync Current Profile) after switching accounts, and fence concurrent machines (`FENCED`) before moving hosts to prevent Split-IP logins.
   4. Always invoke `claude` / `agy` via integrated workbenches or `peaceclaude cli` so unproxied binaries never leak `Asia/Shanghai` or your local IP.
+
+---
+
+## Community & Support
+
+- **Twitter / X**: Follow [`@dreamflyer2026`](https://x.com/dreamflyer2026) for release announcements, multi-AI tips, and daily ships.
+- **WeChat**: Scan to add **Tricky Monkey** (note **`PeaceClaude`**) to join the PeaceClaude user community.
+
+  <p><img src="docs/screenshots/wechat-community-qr.png" alt="PeaceClaude WeChat Community QR Code" width="180" /></p>
+
+- **Feedback & Ideas**: We ship fast. Missing something or hit a bug? [Request a new feature or open an issue](https://github.com/ai-tricky-monkey/PeaceClaude/issues).
+- **Privacy & Security**: See [Honest Security Boundaries](#honest-security-boundaries-zero-vm-design) for what Zero-VM isolates locally — 100% local Go daemon, zero cloud telemetry or relay.
+- **Show Support**: [Star this repo](https://github.com/ai-tricky-monkey/PeaceClaude) to follow along with upcoming macOS & iOS ships.
 
 ---
 
