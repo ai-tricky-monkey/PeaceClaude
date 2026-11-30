@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PeaceGate One-Line Installer (macOS Universal & Linux amd64/arm64)
+# PeaceClaude One-Line Installer (macOS Universal & Linux amd64/arm64)
 # Usage: curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
 set -euo pipefail
 
@@ -12,16 +12,16 @@ trim_ws() {
 }
 
 RAW_VER="v0.3.0"
-if [[ -n "${PEACEGATE_VERSION+x}" ]]; then
-  RAW_VER="$(trim_ws "$PEACEGATE_VERSION")"
-  if [[ -z "$RAW_VER" ]]; then
-    echo "Error: PEACEGATE_VERSION cannot be blank or whitespace-only" >&2
-    exit 1
-  fi
-elif [[ -n "${PEACECLAUDE_VERSION+x}" ]]; then
+if [[ -n "${PEACECLAUDE_VERSION+x}" ]]; then
   RAW_VER="$(trim_ws "$PEACECLAUDE_VERSION")"
   if [[ -z "$RAW_VER" ]]; then
     echo "Error: PEACECLAUDE_VERSION cannot be blank or whitespace-only" >&2
+    exit 1
+  fi
+elif [[ -n "${PEACEGATE_VERSION+x}" ]]; then
+  RAW_VER="$(trim_ws "$PEACEGATE_VERSION")"
+  if [[ -z "$RAW_VER" ]]; then
+    echo "Error: PEACEGATE_VERSION cannot be blank or whitespace-only" >&2
     exit 1
   fi
 fi
@@ -36,7 +36,7 @@ if [[ "$RAW_VER" == -* || "$RAW_VER" == *..* || ! "$RAW_VER" =~ $ALLOW_CHARS || 
   exit 1
 fi
 TAG="v${RAW_VER#v}"
-INSTALL_DIR="${PEACEGATE_INSTALL_DIR:-${PEACECLAUDE_INSTALL_DIR:-$HOME/.local/bin}}"
+INSTALL_DIR="${PEACECLAUDE_INSTALL_DIR:-${PEACEGATE_INSTALL_DIR:-$HOME/.local/bin}}"
 NO_APP=0
 FORCE_APP=0
 NO_LAUNCHD=0
@@ -44,7 +44,7 @@ UNINSTALL=0
 
 usage() {
   cat <<'USAGE'
-PeaceGate One-Line Installer / Uninstaller
+PeaceClaude One-Line Installer / Uninstaller
 
 Usage:
   install.sh [options]
@@ -52,9 +52,9 @@ Usage:
 Options:
   -d, --dir <path>   CLI install directory (default: ~/.local/bin)
       --no-launchd   Skip registering LaunchAgent autostart (macOS)
-      --no-app       Skip installing/removing /Applications/PeaceGate.app (macOS)
-      --app          Force installing PeaceGate.app even with custom PEACEGATE_HOME
-      --uninstall    Uninstall PeaceGate and remove peacegate/pgate/peaceclaude/pclaude
+      --no-app       Skip installing/removing /Applications/PeaceClaude.app (macOS)
+      --app          Force installing PeaceClaude.app even with custom PEACECLAUDE_HOME
+      --uninstall    Uninstall PeaceClaude and remove peaceclaude/pclaude/peacegate/pgate
   -h, --help         Show this help
 USAGE
 }
@@ -123,7 +123,7 @@ done
 
 if [[ "$UNINSTALL" == "1" ]]; then
   UNINSTALL_BIN=""
-  for cand in "${INSTALL_DIR}/peacegate" "${INSTALL_DIR}/peaceclaude"; do
+  for cand in "${INSTALL_DIR}/peaceclaude" "${INSTALL_DIR}/peacegate"; do
     if [[ -x "$cand" ]]; then
       UNINSTALL_BIN="$cand"
       break
@@ -135,14 +135,14 @@ if [[ "$UNINSTALL" == "1" ]]; then
         "$UNINSTALL_BIN" uninstall --no-app || echo "Warning: ${UNINSTALL_BIN} uninstall --no-app exited non-zero; continuing binary/symlink cleanup." >&2
       else
         "$UNINSTALL_BIN" service stop >/dev/null 2>&1 || true
-        echo "==> Skipped removing PeaceGate.app (--no-app)"
+        echo "==> Skipped removing PeaceClaude.app (--no-app)"
       fi
     else
       "$UNINSTALL_BIN" uninstall || echo "Warning: ${UNINSTALL_BIN} uninstall exited non-zero; continuing binary/symlink cleanup." >&2
     fi
   fi
   REMOVED=0
-  for alias_name in peacegate pgate peaceclaude pclaude; do
+  for alias_name in peaceclaude pclaude peacegate pgate; do
     target="${INSTALL_DIR}/${alias_name}"
     if [[ -e "$target" || -L "$target" ]]; then
       rm -f "$target"
@@ -150,9 +150,9 @@ if [[ "$UNINSTALL" == "1" ]]; then
     fi
   done
   if [[ -n "$UNINSTALL_BIN" || "$REMOVED" == "1" ]]; then
-    echo "==> Removed peacegate / pgate / peaceclaude / pclaude from ${INSTALL_DIR}"
+    echo "==> Removed peaceclaude / pclaude / peacegate / pgate from ${INSTALL_DIR}"
   else
-    echo "==> No PeaceGate installation found in ${INSTALL_DIR} (checked peacegate, pgate, peaceclaude, pclaude)"
+    echo "==> No PeaceClaude installation found in ${INSTALL_DIR} (checked peaceclaude, pclaude, peacegate, pgate)"
   fi
   exit 0
 fi
@@ -160,7 +160,7 @@ fi
 OS="$(uname -s)"
 MACHINE="$(uname -m)"
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/peacegate-webinstall.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/peaceclaude-webinstall.XXXXXX")"
 cleanup() {
   rm -rf "$TMP_DIR"
 }
@@ -169,13 +169,13 @@ trap cleanup EXIT
 atomic_install_bin() {
   local src="$1"
   mkdir -p "$INSTALL_DIR"
-  local tmp_dst="${INSTALL_DIR}/peacegate.new.$$"
+  local tmp_dst="${INSTALL_DIR}/peaceclaude.new.$$"
   cp "$src" "$tmp_dst"
   chmod 755 "$tmp_dst"
-  mv -f "$tmp_dst" "${INSTALL_DIR}/peacegate"
-  for alias_name in pgate peaceclaude pclaude; do
+  mv -f "$tmp_dst" "${INSTALL_DIR}/peaceclaude"
+  for alias_name in pclaude peacegate pgate; do
     rm -f "${INSTALL_DIR}/${alias_name}"
-    ln -sf peacegate "${INSTALL_DIR}/${alias_name}"
+    ln -sf peaceclaude "${INSTALL_DIR}/${alias_name}"
   done
 }
 
@@ -210,13 +210,13 @@ verify_archive_sha256() {
   fi
 }
 
-RELEASE_BASE_URL="${PEACEGATE_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/download/${TAG}}"
+RELEASE_BASE_URL="${PEACECLAUDE_RELEASE_BASE_URL:-${PEACEGATE_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/download/${TAG}}}"
 
-echo "==> Installing PeaceGate ${TAG} (${OS}/${MACHINE})..."
+echo "==> Installing PeaceClaude ${TAG} (${OS}/${MACHINE})..."
 
 case "$OS" in
   Darwin)
-    ARCHIVE="peacegate-${TAG}-macos-universal.tar.gz"
+    ARCHIVE="peaceclaude-${TAG}-macos-universal.tar.gz"
     URL="${RELEASE_BASE_URL}/${ARCHIVE}"
     echo "==> Downloading ${URL}"
     curl -fSL --progress-bar "$URL" -o "${TMP_DIR}/${ARCHIVE}"
@@ -224,8 +224,8 @@ case "$OS" in
     tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "$TMP_DIR"
 
     INSTALLER=""
-    if [[ -f "${TMP_DIR}/peacegate-${TAG}-macos-universal/install.sh" ]]; then
-      INSTALLER="${TMP_DIR}/peacegate-${TAG}-macos-universal/install.sh"
+    if [[ -f "${TMP_DIR}/peaceclaude-${TAG}-macos-universal/install.sh" ]]; then
+      INSTALLER="${TMP_DIR}/peaceclaude-${TAG}-macos-universal/install.sh"
     else
       INSTALLER="$(find "$TMP_DIR" -maxdepth 2 -type f -name 'install.sh' | head -n 1 || true)"
     fi
@@ -243,12 +243,12 @@ case "$OS" in
       fi
       PEACEGATE_INSTALL_DIR="$INSTALL_DIR" PEACECLAUDE_INSTALL_DIR="$INSTALL_DIR" bash "$INSTALLER" "${INSTALLER_ARGS[@]}"
     else
-      BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peacegate' | head -n 1 || true)"
+      BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peaceclaude' | head -n 1 || true)"
       if [[ -z "$BIN_SRC" ]]; then
-        BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peaceclaude' | head -n 1 || true)"
+        BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peacegate' | head -n 1 || true)"
       fi
       if [[ -z "$BIN_SRC" ]]; then
-        echo "Error: failed to locate install.sh or peacegate binary inside ${ARCHIVE}" >&2
+        echo "Error: failed to locate install.sh or peaceclaude binary inside ${ARCHIVE}" >&2
         exit 1
       fi
       atomic_install_bin "$BIN_SRC"
@@ -265,7 +265,7 @@ case "$OS" in
         ;;
     esac
 
-    ARCHIVE="PeaceGate-${TAG}-linux-${ARCH}.tar.gz"
+    ARCHIVE="PeaceClaude-${TAG}-linux-${ARCH}.tar.gz"
     URL="${RELEASE_BASE_URL}/${ARCHIVE}"
     echo "==> Downloading ${URL}"
     curl -fSL --progress-bar "$URL" -o "${TMP_DIR}/${ARCHIVE}"
@@ -273,20 +273,23 @@ case "$OS" in
     tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "$TMP_DIR"
 
     BIN_SRC=""
-    if [[ -f "${TMP_DIR}/peacegate-${TAG}-linux-${ARCH}/peacegate" ]]; then
-      BIN_SRC="${TMP_DIR}/peacegate-${TAG}-linux-${ARCH}/peacegate"
+    if [[ -f "${TMP_DIR}/peaceclaude-${TAG}-linux-${ARCH}/peaceclaude" ]]; then
+      BIN_SRC="${TMP_DIR}/peaceclaude-${TAG}-linux-${ARCH}/peaceclaude"
     else
-      BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peacegate' | head -n 1 || true)"
+      BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peaceclaude' | head -n 1 || true)"
+      if [[ -z "$BIN_SRC" ]]; then
+        BIN_SRC="$(find "$TMP_DIR" -maxdepth 3 -type f -name 'peacegate' | head -n 1 || true)"
+      fi
     fi
 
     if [[ -z "$BIN_SRC" ]]; then
-      echo "Error: failed to locate peacegate binary inside ${ARCHIVE}" >&2
+      echo "Error: failed to locate peaceclaude binary inside ${ARCHIVE}" >&2
       exit 1
     fi
 
     atomic_install_bin "$BIN_SRC"
-    echo "==> Installed to ${INSTALL_DIR}/peacegate (aliases: pgate / peaceclaude / pclaude)"
-    echo "    Next: ${INSTALL_DIR}/peacegate service install"
+    echo "==> Installed to ${INSTALL_DIR}/peaceclaude (aliases: pclaude / peacegate / pgate)"
+    echo "    Next: ${INSTALL_DIR}/peaceclaude service install"
     ;;
 
   *)
@@ -295,17 +298,17 @@ case "$OS" in
     ;;
 esac
 
-if [[ -x "${INSTALL_DIR}/peacegate" ]]; then
-  if [[ "${PEACEGATE_SKIP_EXEC_CHECK:-0}" == "1" ]]; then
-    echo "==> Skipped CLI execution check (PEACEGATE_SKIP_EXEC_CHECK=1)"
+if [[ -x "${INSTALL_DIR}/peaceclaude" ]]; then
+  if [[ "${PEACECLAUDE_SKIP_EXEC_CHECK:-${PEACEGATE_SKIP_EXEC_CHECK:-0}}" == "1" ]]; then
+    echo "==> Skipped CLI execution check (PEACECLAUDE_SKIP_EXEC_CHECK=1)"
   else
     echo -n "==> Verified CLI: "
-    "${INSTALL_DIR}/peacegate" --version
+    "${INSTALL_DIR}/peaceclaude" --version
   fi
 fi
 
 if [[ ":${PATH}:" != *":${INSTALL_DIR}:"* ]]; then
   echo ""
-  echo "Note: Add ${INSTALL_DIR} to your PATH if 'peacegate' is not found:"
+  echo "Note: Add ${INSTALL_DIR} to your PATH if 'peaceclaude' is not found:"
   echo "  export PATH=\"${INSTALL_DIR}:\$PATH\""
 fi
