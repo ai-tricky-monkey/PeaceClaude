@@ -1,6 +1,6 @@
-BINARY := peacegate
+BINARY := peaceclaude
 INSTALL_BIN := $(HOME)/.local/bin/$(BINARY)
-ALIASES := pgate peaceclaude pclaude
+ALIASES := pclaude peacegate pgate
 VERSION := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo 0.3.0)
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X peaceclaude/internal/version.Version=$(VERSION) -X peaceclaude/internal/version.Commit=$(COMMIT)

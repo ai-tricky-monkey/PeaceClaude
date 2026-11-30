@@ -35,8 +35,8 @@ jobs:
         with:
           name: macos-artifacts
           path: |
-            dist/PeaceGate-*.dmg
-            dist/peacegate-*.tar.gz
+            dist/PeaceClaude-*.dmg
+            dist/peaceclaude-*.tar.gz
             dist/SHA256SUMS.txt
 
   build-linux-windows:
@@ -70,7 +70,7 @@ jobs:
         run: |
           cd release-files
           rm -f SHA256SUMS.txt
-          sha256sum PeaceGate-* peacegate-* > SHA256SUMS.txt
+          sha256sum PeaceClaude-* peaceclaude-* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:

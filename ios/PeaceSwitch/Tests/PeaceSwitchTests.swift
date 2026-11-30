@@ -174,4 +174,271 @@ final class PeaceSwitchTests: XCTestCase {
         XCTAssertFalse(PairingQRParser.isInsecurePublicHTTP("https://relay.example.com"))
         XCTAssertTrue(PairingQRParser.isInsecurePublicHTTP("http://relay.example.com:18900"))
     }
+
+    func testSocks5WireCodecGreetingAuthAndRemoteDNSConnect() throws {
+        XCTAssertEqual(Socks5WireCodec.greeting(supportsUserPass: true), Data([0x05, 0x02, 0x00, 0x02]))
+        XCTAssertEqual(Socks5WireCodec.greeting(supportsUserPass: false), Data([0x05, 0x01, 0x00]))
+        XCTAssertEqual(Socks5WireCodec.parseGreetingReply(Data([0x05, 0x02])), 0x02)
+
+        let auth = try XCTUnwrap(Socks5WireCodec.usernamePasswordAuth(username: "u1", password: "p2"))
+        XCTAssertEqual(auth, Data([0x01, 0x02, 0x75, 0x31, 0x02, 0x70, 0x32]))
+        XCTAssertEqual(Socks5WireCodec.parseAuthReply(Data([0x01, 0x00])), true)
+        XCTAssertEqual(Socks5WireCodec.parseAuthReply(Data([0x01, 0x01])), false)
+
+        let connect = try XCTUnwrap(Socks5WireCodec.connectDomainRequest(host: "api.anthropic.com", port: 443))
+        XCTAssertEqual(connect.prefix(5), Data([0x05, 0x01, 0x00, 0x03, 17]))
+        XCTAssertEqual(connect.suffix(2), Data([0x01, 0xBB]))
+
+        let repIPv4 = Socks5WireCodec.parseConnectReply(Data([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]))
+        XCTAssertTrue(repIPv4.complete)
+        XCTAssertTrue(repIPv4.succeeded)
+        XCTAssertEqual(repIPv4.headerBytes, 10)
+
+        let repDomain = Socks5WireCodec.parseConnectReply(Data([0x05, 0x00, 0x00, 0x03, 0x03, 0x61, 0x2e, 0x63, 0x01, 0xBB]))
+        XCTAssertTrue(repDomain.complete)
+        XCTAssertEqual(repDomain.headerBytes, 10)
+
+        let reqBytes = Data("CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\nHELLO".utf8)
+        let parsed = try XCTUnwrap(Socks5WireCodec.parseHTTPConnectHeader(reqBytes))
+        XCTAssertEqual(parsed.host, "api.anthropic.com")
+        XCTAssertEqual(parsed.port, 443)
+        XCTAssertEqual(String(data: reqBytes.subdata(in: parsed.remainderOffset..<reqBytes.count), encoding: .utf8), "HELLO")
+    }
+
+    func testFleetConflictDetectorDetectsSplitIPAndPlansHandoff() throws {
+        var hosts = DemoStateEngine.initialWorkstations()
+        let snapshots: [FleetHostSnapshot] = hosts.compactMap { ws in
+            guard let st = ws.state else { return nil }
+            return FleetHostSnapshot(
+                sessionID: ws.id,
+                hostID: st.hostID,
+                hostName: st.hostName,
+                egressIP: st.gate.lastProbe?.egressIP ?? "",
+                accounts: st.accounts
+            )
+        }
+        let conflicts = FleetConflictDetector.detectConflicts(in: snapshots)
+        XCTAssertEqual(conflicts.count, 1)
+        XCTAssertEqual(conflicts[0].hosts.count, 2)
+
+        let steps = FleetConflictDetector.planExclusiveHandoff(
+            conflict: conflicts[0],
+            targetHostID: "host-demo-mini02",
+            targetHostName: "build-macmini.local (Demo)"
+        )
+        XCTAssertEqual(steps.count, 2)
+        for step in steps {
+            if let idx = hosts.firstIndex(where: { $0.id == step.sessionID }),
+               let st = hosts[idx].state {
+                hosts[idx].state = DemoStateEngine.apply(action: step.action, to: st)
+            }
+        }
+        let afterSnapshots: [FleetHostSnapshot] = hosts.compactMap { ws in
+            guard let st = ws.state else { return nil }
+            return FleetHostSnapshot(
+                sessionID: ws.id,
+                hostID: st.hostID,
+                hostName: st.hostName,
+                egressIP: st.gate.lastProbe?.egressIP ?? "",
+                accounts: st.accounts
+            )
+        }
+        XCTAssertTrue(FleetConflictDetector.detectConflicts(in: afterSnapshots).isEmpty)
+        XCTAssertEqual(hosts[0].state?.accounts.first(where: { $0.name == "alpha-studio" })?.leaseState, "fenced")
+    }
+
+    func testDecodesExtendedP0P1PeaceStateAndEgressProfileJSON() throws {
+        let stateJSON = """
+        {
+          "version": "0.3.0",
+          "host_id": "host-abc123",
+          "host_name": "macbook.local",
+          "require_mobile_approval": true,
+          "mobile_egress_summary": {
+            "allow_sync": true,
+            "upstream_mode": "direct-socks5",
+            "upstream_host": "203.0.113.88",
+            "upstream_port": 1080,
+            "direct_reachable": true,
+            "expected_egress_ip": "198.51.100.42",
+            "enabled_provider_packs": ["claude", "openai"],
+            "protected_domain_count": 14
+          },
+          "accounts": [
+            {
+              "name": "alpha",
+              "active": true,
+              "email_hash": "0123456789ab",
+              "lease_state": "fenced",
+              "fenced_reason": "Split-IP lock"
+            }
+          ],
+          "alerts": [
+            {
+              "id": "alt-1",
+              "severity": "critical",
+              "category": "egress_drift",
+              "title": "Drift",
+              "detail": "Blocked",
+              "acknowledged": false
+            }
+          ],
+          "pending_approvals": [
+            {
+              "id": "apr-1",
+              "action": "unlock_gate",
+              "summary": "Unlock",
+              "status": "pending"
+            }
+          ]
+        }
+        """
+        let st = try JSONDecoder().decode(PeaceState.self, from: XCTUnwrap(stateJSON.data(using: .utf8)))
+        XCTAssertEqual(st.hostID, "host-abc123")
+        XCTAssertTrue(st.requireMobileApproval)
+        XCTAssertEqual(st.mobileEgressSummary?.upstreamPort, 1080)
+        XCTAssertEqual(st.accounts[0].leaseState, "fenced")
+        XCTAssertEqual(st.alerts.count, 1)
+        XCTAssertEqual(st.pendingApprovals[0].action, "unlock_gate")
+
+        let prof = DemoStateEngine.demoEgressProfile(for: DemoStateEngine.initialState())
+        let encoded = try JSONEncoder().encode(prof)
+        let decoded = try JSONDecoder().decode(MobileEgressProfile.self, from: encoded)
+        XCTAssertEqual(decoded.upstream.host, "203.0.113.88")
+        XCTAssertTrue(decoded.protectedDomains.contains("api.anthropic.com"))
+    }
+
+    func testMarkdownBlockParserHandlesHeadingsTablesCodeQuotesAndLists() {
+        let md = """
+        # PeaceClaude Report
+
+        > Isolated tunnel status
+
+        | Check | Result |
+        | --- | --- |
+        | IP | Safe |
+
+        ```swift
+        let ok = true
+        ```
+
+        - Item A
+        - Item B
+
+        1. First
+        2. Second
+
+        ---
+
+        ![demo](https://peaceclaude.dev/shot.png)
+
+        Final paragraph.
+        """
+
+        let blocks = MarkdownBlockParser.parse(md)
+        XCTAssertTrue(blocks.contains(.heading(level: 1, text: "PeaceClaude Report")))
+        XCTAssertTrue(blocks.contains(.blockquote("Isolated tunnel status")))
+        XCTAssertTrue(blocks.contains(.table(headers: ["Check", "Result"], rows: [["IP", "Safe"]])))
+        XCTAssertTrue(blocks.contains(.codeBlock(language: "swift", code: "let ok = true")))
+        XCTAssertTrue(blocks.contains(.bulletList(["Item A", "Item B"])))
+        XCTAssertTrue(blocks.contains(.orderedList(["First", "Second"])))
+        XCTAssertTrue(blocks.contains(.divider))
+        XCTAssertTrue(blocks.contains(.inlineImage(alt: "demo", url: "https://peaceclaude.dev/shot.png")))
+        XCTAssertTrue(blocks.contains(.paragraph("Final paragraph.")))
+    }
+
+    func testChatModelsDecodeGoBackendPayloadAndPermissions() throws {
+        let optsJSON = """
+        {
+          "ok": true,
+          "active_profile": "atlas-studio",
+          "claude_cli_ready": true,
+          "gate_open": true,
+          "default_cwd": "/Users/dev/.peaceclaude/mobile-chat",
+          "workspaces": [
+            { "path": "/Users/dev/repo", "name": "repo", "session_count": 3, "is_default": false }
+          ],
+          "models": [
+            { "id": "opus", "label": "Claude Opus", "desc": "Max depth" }
+          ],
+          "efforts": [
+            { "id": "xhigh", "label": "xHigh" }
+          ],
+          "permission_modes": [
+            { "id": "bypassPermissions", "label": "Bypass", "desc": "Skip prompts", "dangerous": true }
+          ]
+        }
+        """
+        let opts = try JSONDecoder().decode(ChatOptionsResponse.self, from: XCTUnwrap(optsJSON.data(using: .utf8)))
+        XCTAssertEqual(opts.activeProfile, "atlas-studio")
+        XCTAssertTrue(opts.claudeCLIReady)
+        XCTAssertEqual(opts.workspaces.first?.sessionCount, 3)
+        XCTAssertTrue(ChatPermissionMode.bypassPermissions.isDangerous)
+        XCTAssertFalse(ChatPermissionMode.plan.isDangerous)
+        XCTAssertEqual(ChatEffortLevel.allCases.count, 5)
+
+        let detailJSON = """
+        {
+          "ok": true,
+          "profile": "atlas-studio",
+          "detail": {
+            "summary": {
+              "id": "11111111-2222-3333-4444-555555555555",
+              "title": "Architecture check",
+              "preview": "All clean",
+              "cwd": "/Users/dev/repo",
+              "project_name": "repo",
+              "message_count": 2,
+              "updated_at": "2026-11-29T10:00:00Z",
+              "created_at": "2026-11-29T09:50:00Z",
+              "running": false,
+              "profile": "atlas-studio"
+            },
+            "messages": [
+              {
+                "id": "m1",
+                "role": "assistant",
+                "blocks": [
+                  { "type": "thinking", "thinking": "Inspecting graph" },
+                  { "type": "text", "text": "Looks clean." }
+                ],
+                "attachments": [
+                  { "kind": "image", "title": "shot.png", "local_path": "/Users/dev/repo/shot.png", "mime_type": "image/png" }
+                ]
+              }
+            ]
+          }
+        }
+        """
+        let det = try JSONDecoder().decode(ChatSessionDetailResponse.self, from: XCTUnwrap(detailJSON.data(using: .utf8)))
+        XCTAssertEqual(det.detail.summary.projectName, "repo")
+        XCTAssertEqual(det.detail.messages.first?.blocks.count, 2)
+        XCTAssertEqual(det.detail.messages.first?.attachments?.first?.mimeType, "image/png")
+    }
+
+    func testDemoStateEngineStreamsMarkdownAndAttachments() async throws {
+        var sawTypes: Set<String> = []
+        var collectedText = ""
+        let stream = DemoStateEngine.demoStreamReply(
+            sessionID: nil,
+            cwd: "/Users/studio/.peaceclaude/mobile-chat",
+            prompt: "Run status audit",
+            model: "opus",
+            effort: "high",
+            permissionMode: "plan"
+        )
+        for try await ev in stream {
+            sawTypes.insert(ev.event)
+            if ev.event == "text_delta", let delta = ev.delta {
+                collectedText += delta
+            }
+        }
+        XCTAssertTrue(sawTypes.contains("run_started"))
+        XCTAssertTrue(sawTypes.contains("thinking_delta"))
+        XCTAssertTrue(sawTypes.contains("tool_start"))
+        XCTAssertTrue(sawTypes.contains("tool_result"))
+        XCTAssertTrue(sawTypes.contains("text_delta"))
+        XCTAssertTrue(sawTypes.contains("done"))
+        XCTAssertFalse(collectedText.isEmpty)
+    }
 }

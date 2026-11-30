@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             backing: .buffered,
             defer: false
         )
-        window.title = "PeaceGate — 多账号安心工作台"
+        window.title = "PeaceClaude — 多账号安心工作台"
         window.minSize = NSSize(width: 960, height: 640)
         window.backgroundColor = NSColor(calibratedRed: 0.059, green: 0.078, blue: 0.098, alpha: 1.0)
         window.center()
@@ -76,14 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         // App Menu
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于 PeaceGate", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "关于 PeaceClaude", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
         let restartItem = NSMenuItem(title: "重启安全网关…", action: #selector(restartGateway), keyEquivalent: "r")
         restartItem.keyEquivalentModifierMask = [.command, .shift]
         appMenu.addItem(restartItem)
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "隐藏 PeaceGate", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "退出 PeaceGate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "隐藏 PeaceClaude", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "退出 PeaceClaude", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     @objc private func restartGateway() {
         if isRestartingGateway { return }
         let alert = NSAlert()
-        alert.messageText = "重启 PeaceGate 安全网关？"
+        alert.messageText = "重启 PeaceClaude 安全网关？"
         alert.informativeText = "将重启后台静态 IP 代理与控制服务（约 1–3 秒自动恢复），不会关闭已打开的 Claude Desktop 或隔离浏览器。"
         alert.alertStyle = .informational
         alert.addButton(withTitle: "确认重启")
@@ -146,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         }
 
         isRestartingGateway = true
-        showLoadingHTML("正在重启 PeaceGate 安全网关，等待新进程就绪…")
+        showLoadingHTML("正在重启 PeaceClaude 安全网关，等待新进程就绪…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let oldPID = self.fetchHealthPID()
@@ -171,13 +171,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
                 if ready {
                     self.webView.load(URLRequest(url: self.targetURL))
                 } else {
-                    self.showLoadingHTML("安全网关重启超时或暂未响应 (\(self.controlURL))，请按 Cmd+R 重试或运行 `peacegate service status`。")
+                    self.showLoadingHTML("安全网关重启超时或暂未响应 (\(self.controlURL))，请按 Cmd+R 重试或运行 `peaceclaude service status`。")
                 }
             }
         }
     }
 
-    private func showLoadingHTML(_ message: String = "正在连接 PeaceGate 安心工作台与本地守护网关…") {
+    private func showLoadingHTML(_ message: String = "正在连接 PeaceClaude 安心工作台与本地守护网关…") {
         let safeMsg = message
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         .box{text-align:center;max-width:460px;padding:32px;border:1px solid #25303b;border-radius:16px;background:#161d24;}
         h2{margin:0 0 10px;font-size:18px;font-weight:600;color:#e07a55;}
         p{margin:0;font-size:13.5px;color:#9fb0c0;line-height:1.6;}
-        </style></head><body><div class="box"><h2>PeaceGate</h2><p>\(safeMsg)</p></div></body></html>
+        </style></head><body><div class="box"><h2>PeaceClaude</h2><p>\(safeMsg)</p></div></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
     }
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
                 if self.isDaemonHealthy() {
                     self.webView.load(URLRequest(url: self.targetURL))
                 } else {
-                    self.showLoadingHTML("无法连接本地后台网关 (\(self.controlURL))，请按 Cmd+R 重试或运行 `peacegate service start`。")
+                    self.showLoadingHTML("无法连接本地后台网关 (\(self.controlURL))，请按 Cmd+R 重试或运行 `peaceclaude service start`。")
                 }
             }
         }
@@ -264,18 +264,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
 
     private func bundledCLIBinary() -> String? {
         guard let resURL = Bundle.main.resourceURL else { return nil }
-        let paths = ["bin/peacegate", "bin/peaceclaude"].map { resURL.appendingPathComponent($0).path }
+        let paths = ["bin/peaceclaude", "bin/peacegate"].map { resURL.appendingPathComponent($0).path }
         return paths.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
     }
 
     private func resolveCLIBinary() -> String? {
         let candidates = [
-            NSHomeDirectory() + "/.local/bin/peacegate",
-            "/opt/homebrew/bin/peacegate",
-            "/usr/local/bin/peacegate",
             NSHomeDirectory() + "/.local/bin/peaceclaude",
             "/opt/homebrew/bin/peaceclaude",
-            "/usr/local/bin/peaceclaude"
+            "/usr/local/bin/peaceclaude",
+            NSHomeDirectory() + "/.local/bin/peacegate",
+            "/opt/homebrew/bin/peacegate",
+            "/usr/local/bin/peacegate"
         ]
         return candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) ?? bundledCLIBinary()
     }
@@ -318,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     // Standard JS alert/confirm handlers
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert()
-        alert.messageText = "PeaceGate"
+        alert.messageText = "PeaceClaude"
         alert.informativeText = message
         alert.addButton(withTitle: "确定")
         alert.runModal()
@@ -327,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert()
-        alert.messageText = "PeaceGate"
+        alert.messageText = "PeaceClaude"
         alert.informativeText = message
         alert.addButton(withTitle: "确定")
         alert.addButton(withTitle: "取消")

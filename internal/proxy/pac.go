@@ -174,7 +174,7 @@ func RenderPAC(cfg *config.Config, mode string) string {
 			}
 		}
 
-		return fmt.Sprintf(`// PeaceGate PAC (mode=all) — routes all non-local traffic via PeaceGate Fail-Closed Gateway
+		return fmt.Sprintf(`// PeaceClaude PAC (mode=all) — routes all non-local traffic via PeaceClaude Fail-Closed Gateway
 %s
 function FindProxyForURL(url, host) {
   var PROXY = "%s";
@@ -265,7 +265,7 @@ function FindProxyForURL(url, host) {
 		modeLabel = "desktop"
 	}
 
-	return fmt.Sprintf(`// PeaceGate PAC (mode=%s) — fail-closed Claude/Anthropic routing, everything else DIRECT
+	return fmt.Sprintf(`// PeaceClaude PAC (mode=%s) — fail-closed Claude/Anthropic routing, everything else DIRECT
 %s
 function FindProxyForURL(url, host) {
   var PROXY = "%s";
@@ -285,4 +285,110 @@ function FindProxyForURL(url, host) {
   return "DIRECT";
 }
 `, modeLabel, pacIPHelpersJS, proxyLine, strings.Join(domainChecks, "\n"), strings.Join(cidrChecks, "\n"))
+}
+
+// RenderMobilePAC generates an iOS NEProxySettings-compatible PAC script that routes only
+// PeaceClaude's enabled AI domains and Anthropic CIDRs through the mobile static proxy
+// without EVER falling back to DIRECT on protected domains (uses loopback blackhole port 9
+// when upstream is unavailable or fail-closed locked).
+func RenderMobilePAC(cfg *config.Config, upstreamMode, proxyHost string, proxyPort int, directDomains []string, failClosedLocked bool) string {
+	if cfg == nil {
+		cfg = config.Default()
+	}
+
+	proxyAction := "PROXY 127.0.0.1:9"
+	if !failClosedLocked && strings.TrimSpace(proxyHost) != "" && proxyPort > 0 && proxyPort <= 65535 {
+		switch strings.ToLower(strings.TrimSpace(upstreamMode)) {
+		case "direct-socks5", "socks5":
+			proxyAction = fmt.Sprintf("SOCKS5 %s:%d; SOCKS %s:%d", proxyHost, proxyPort, proxyHost, proxyPort)
+		case "direct-http", "http":
+			proxyAction = fmt.Sprintf("PROXY %s:%d", proxyHost, proxyPort)
+		}
+	}
+
+	var directChecks []string
+	seenDirect := map[string]struct{}{}
+	if !cfg.Shield.ProxyAuthDomains {
+		for _, raw := range directDomains {
+			clean, ok := policy.ParseSafePACDomain(raw)
+			if !ok {
+				continue
+			}
+			if _, dup := seenDirect[clean]; dup {
+				continue
+			}
+			seenDirect[clean] = struct{}{}
+			directChecks = append(directChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return "DIRECT";`, clean, clean))
+		}
+	}
+
+	var domainChecks []string
+	seen := map[string]struct{}{}
+	for _, raw := range policy.EffectiveProtectedDomains(cfg) {
+		clean, ok := policy.ParseSafePACDomain(raw)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[clean]; dup {
+			continue
+		}
+		seen[clean] = struct{}{}
+		domainChecks = append(domainChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return PROXY;`, clean, clean))
+	}
+	if cfg.Shield.ProxyAuthDomains {
+		for _, raw := range policy.AuthDomains() {
+			clean, ok := policy.ParseSafePACDomain(raw)
+			if !ok {
+				continue
+			}
+			if _, dup := seen[clean]; dup {
+				continue
+			}
+			seen[clean] = struct{}{}
+			domainChecks = append(domainChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return PROXY;`, clean, clean))
+		}
+	}
+	for _, d := range []string{
+		"o1158394.ingest.us.sentry.io",
+		"o1158394.ingest.sentry.io",
+		"o298668.ingest.sentry.io",
+		"statsig.anthropic.com",
+	} {
+		if _, dup := seen[d]; !dup {
+			seen[d] = struct{}{}
+			domainChecks = append(domainChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return PROXY;`, d, d))
+		}
+	}
+
+	var cidrChecks []string
+	for _, c := range policy.AnthropicV4CIDRs {
+		_, ipNet, err := net.ParseCIDR(c)
+		if err != nil {
+			continue
+		}
+		mask := net.IP(ipNet.Mask).String()
+		cidrChecks = append(cidrChecks, fmt.Sprintf(`    if (isInNet(host, "%s", "%s")) return PROXY;`, ipNet.IP.String(), mask))
+	}
+
+	return fmt.Sprintf(`// PeaceClaude Mobile PAC (iOS Fail-Closed) — AI domains via static IP only, all other apps DIRECT
+%s
+function FindProxyForURL(url, host) {
+  var PROXY = "%s";
+  host = host.toLowerCase().replace(/\.+$/, "");
+  var bare = host.replace(/^\[|\]$/g, "");
+  var z = bare.indexOf("%%");
+  var bareNoZone = z >= 0 ? bare.slice(0, z) : bare;
+  var v6 = _pcExpandIPv6(bareNoZone);
+  var mapped4 = _pcMappedIPv4FromGroups(v6);
+  var normV4 = mapped4 || _pcParseIPv4(bare);
+  if (normV4) host = normV4;
+%s
+%s
+  if (normV4) {
+%s
+  }
+  if (_pcIsAnthropicV6(v6)) return PROXY;
+  return "DIRECT";
+}
+`, pacIPHelpersJS, proxyAction, strings.Join(directChecks, "\n"), strings.Join(domainChecks, "\n"), strings.Join(cidrChecks, "\n"))
 }

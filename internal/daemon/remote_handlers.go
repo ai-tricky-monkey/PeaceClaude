@@ -428,6 +428,10 @@ func (s *Server) mobileHandler() http.Handler {
 	mux.HandleFunc("/mobile/api/redeem", s.handleMobileRedeem)
 	mux.HandleFunc("/mobile/api/state", s.withMobileAuth(s.handleMobileState))
 	mux.HandleFunc("/mobile/api/action", s.withMobileAuth(s.handleMobileAction))
+	mux.HandleFunc("/mobile/api/egress-profile", s.withMobileAuth(s.handleMobileEgressProfile))
+	mux.HandleFunc("/mobile/api/pac", s.withMobileAuth(s.handleMobilePAC))
+	mux.HandleFunc("/mobile/api/events", s.withMobileAuth(s.handleMobileEvents))
+	s.registerMobileChatRoutes(mux)
 	return mux
 }
 
@@ -461,6 +465,23 @@ func (s *Server) handleMobileRedeem(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type mobileDeviceContextKey struct{}
+
+func mobileDeviceFromContext(r *http.Request) (config.PairedDevice, bool) {
+	if r == nil {
+		return config.PairedDevice{}, false
+	}
+	dev, ok := r.Context().Value(mobileDeviceContextKey{}).(config.PairedDevice)
+	return dev, ok
+}
+
+func mobileDeviceName(r *http.Request) string {
+	if dev, ok := mobileDeviceFromContext(r); ok && strings.TrimSpace(dev.Name) != "" {
+		return strings.TrimSpace(dev.Name)
+	}
+	return "PeaceClaude iOS"
+}
+
 func (s *Server) withMobileAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		auth := strings.TrimSpace(r.Header.Get("Authorization"))
@@ -469,11 +490,13 @@ func (s *Server) withMobileAuth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未配对或凭证无效，请在电脑端重新扫码"})
 			return
 		}
-		if _, ok := s.remoteMgr.AuthenticateBearer(tok); !ok {
+		dev, ok := s.remoteMgr.AuthenticateBearer(tok)
+		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "设备会话已失效或已被电脑端撤回"})
 			return
 		}
-		next(w, r)
+		ctx := context.WithValue(r.Context(), mobileDeviceContextKey{}, dev)
+		next(w, r.WithContext(ctx))
 	}
 }
 
@@ -493,6 +516,7 @@ func (s *Server) handleMobileState(w http.ResponseWriter, r *http.Request) {
 	usageCtx, usageCancel := context.WithTimeout(r.Context(), usageBudget)
 	defer usageCancel()
 
+	fences := s.remoteMgr.ProfileFences()
 	accounts := make([]map[string]any, len(list))
 	var wg sync.WaitGroup
 	for i := range list {
@@ -508,6 +532,36 @@ func (s *Server) handleMobileState(w http.ResponseWriter, r *http.Request) {
 			}
 			usage := s.getProfileUsage(usageCtx, &cfg, &p, refresh)
 			activated := p.HasCLICreds || p.HasDesktopAuth || p.Account.Source == "claude_json"
+			emailHash := remote.EmailHash(p.Account.Email)
+			leaseState := "standby"
+			fencedReason := ""
+			if f, fenced := fences[p.Name]; fenced {
+				leaseState = "fenced"
+				fencedReason = f.Reason
+			} else if p.Active || runningPID != "" {
+				leaseState = "active"
+			}
+			maxUtil := 0.0
+			if usage.FiveHour != nil && usage.FiveHour.Utilization > maxUtil {
+				maxUtil = usage.FiveHour.Utilization
+			}
+			if usage.Weekly != nil && usage.Weekly.Utilization > maxUtil {
+				maxUtil = usage.Weekly.Utilization
+			}
+			if maxUtil >= 85 && activated {
+				label := strings.TrimSpace(p.DisplayName)
+				if label == "" {
+					label = p.Name
+				}
+				s.remoteMgr.RecordSecurityAlertWithKey(
+					"warning",
+					"quota_high",
+					fmt.Sprintf("账号 %s 配额已达 %.0f%%", label, maxUtil),
+					"接近限额阈值，建议通过手机端 PeaceClaude 切换备用账号或检查高消耗任务。",
+					p.Name,
+					"quota_high|"+p.Name,
+				)
+			}
 			accounts[idx] = map[string]any{
 				"name":                p.Name,
 				"display_name":        p.DisplayName,
@@ -516,41 +570,84 @@ func (s *Server) handleMobileState(w http.ResponseWriter, r *http.Request) {
 				"running_desktop_pid": runningPID,
 				"plan_label":          p.Account.PlanLabel,
 				"email":               p.Account.Email,
+				"email_hash":          emailHash,
+				"lease_state":         leaseState,
+				"fenced_reason":       fencedReason,
 				"account_age_text":    p.Account.AccountAgeText,
 				"usage":               usage,
 			}
 		}()
 	}
 
+	gateSnap := s.gate.Snapshot()
 	var docRep host.DoctorReport
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		docCtx, docCancel := context.WithTimeout(r.Context(), 4*time.Second)
+		s.mobileDocMu.Lock()
+		cachedValid := !refresh &&
+			!s.mobileDocAt.IsZero() &&
+			time.Since(s.mobileDocAt) < 10*time.Second &&
+			s.mobileDocOpen == gateSnap.Open &&
+			s.mobileDocProf == cfg.ActiveProfile
+		cached := s.mobileDocReport
+		s.mobileDocMu.Unlock()
+		if cachedValid {
+			docRep = cached
+			return
+		}
+		docCtx, docCancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer docCancel()
-		docRep = host.RunDoctor(docCtx, &cfg, true, s.gate.Snapshot())
+		rep := host.RunDoctor(docCtx, &cfg, true, gateSnap)
+		docRep = rep
+		s.mobileDocMu.Lock()
+		s.mobileDocReport = rep
+		s.mobileDocAt = time.Now()
+		s.mobileDocOpen = gateSnap.Open
+		s.mobileDocProf = cfg.ActiveProfile
+		s.mobileDocMu.Unlock()
+	}()
+
+	var pacStatus host.BrowserPACStatus
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		pacStatus = host.InspectBrowserPAC(&cfg)
 	}()
 
 	wg.Wait()
 	hostName, _ := os.Hostname()
 
+	alerts := s.remoteMgr.SecurityAlerts(false)
+	if alerts == nil {
+		alerts = []remote.SecurityAlert{}
+	}
+	pendingApprovals := s.remoteMgr.PendingApprovals()
+	if pendingApprovals == nil {
+		pendingApprovals = []remote.ApprovalRequest{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":        version.Version,
-		"platform":       runtime.GOOS,
-		"host_name":      hostName,
-		"gate":           s.gate.Snapshot(),
-		"stats":          s.audit.Stats(),
-		"active_profile": cfg.ActiveProfile,
-		"ui_locked":      s.uiLocked.Load(),
-		"upstream_route": s.gateway.UpstreamRouteStatus(),
-		"browser_pac":    host.InspectBrowserPAC(&cfg),
+		"version":                 version.Version,
+		"platform":                runtime.GOOS,
+		"host_id":                 s.remoteMgr.HostID(),
+		"host_name":               hostName,
+		"gate":                    gateSnap,
+		"stats":                   s.audit.Stats(),
+		"active_profile":          cfg.ActiveProfile,
+		"ui_locked":               s.uiLocked.Load(),
+		"require_mobile_approval": cfg.Remote.RequireMobileApproval,
+		"upstream_route":          s.gateway.UpstreamRouteStatus(),
+		"mobile_egress_summary":   s.buildMobileEgressSummary(&cfg),
+		"browser_pac":             pacStatus,
 		"doctor_summary": map[string]any{
 			"score":           docRep.Score,
 			"grade":           docRep.Grade,
 			"critical_passed": docRep.CriticalPassed,
 			"critical_total":  docRep.CriticalTotal,
 		},
-		"accounts": accounts,
+		"accounts":          accounts,
+		"alerts":            alerts,
+		"pending_approvals": pendingApprovals,
 	})
 }
 
@@ -560,11 +657,15 @@ func (s *Server) handleMobileAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Action  string `json:"action"` // set_active | launch_desktop | stop_desktop | check_gate | lock_gate | unlock_gate | lock_ui | toggle_pac
-		Profile string `json:"profile"`
-		Locked  *bool  `json:"locked"`
-		Enabled *bool  `json:"enabled"`
-		Reason  string `json:"reason"`
+		Action            string `json:"action"` // set_active | launch_desktop | stop_desktop | check_gate | lock_gate | unlock_gate | lock_ui | toggle_pac | fence_profile | release_fence | approve_request | deny_request | ack_alert | set_mobile_approval
+		Profile           string `json:"profile"`
+		Locked            *bool  `json:"locked"`
+		Enabled           *bool  `json:"enabled"`
+		Reason            string `json:"reason"`
+		ApprovalID        string `json:"approval_id"`
+		AlertID           string `json:"alert_id"`
+		BiometricVerified bool   `json:"biometric_verified"`
+		ReleaseFence      bool   `json:"release_fence"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		status := http.StatusBadRequest
@@ -585,6 +686,18 @@ func (s *Server) handleMobileAction(w http.ResponseWriter, r *http.Request) {
 
 	switch body.Action {
 	case "set_active":
+		if fence, fenced := s.remoteMgr.IsProfileFenced(name); fenced {
+			if body.ReleaseFence {
+				s.remoteMgr.ReleaseProfileFence(name)
+			} else {
+				writeJSON(w, http.StatusLocked, map[string]any{
+					"error":  fmt.Sprintf("账号 %s 当前处于多机隔离状态：%s", name, fence.Reason),
+					"fenced": true,
+					"fence":  fence,
+				})
+				return
+			}
+		}
 		s.mu.Lock()
 		next := *s.cfg
 		if _, err := profile.Ensure(&next, name, ""); err != nil {
@@ -604,6 +717,18 @@ func (s *Server) handleMobileAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "active": name, "sync_results": s.syncWorkbenchesAfterSwitch()})
 	case "launch_desktop":
+		if fence, fenced := s.remoteMgr.IsProfileFenced(name); fenced {
+			if body.ReleaseFence {
+				s.remoteMgr.ReleaseProfileFence(name)
+			} else {
+				writeJSON(w, http.StatusPreconditionFailed, map[string]any{
+					"error":  fmt.Sprintf("账号 %s 当前处于多机隔离状态：%s", name, fence.Reason),
+					"fenced": true,
+					"fence":  fence,
+				})
+				return
+			}
+		}
 		spec, pid, stopped, err := launcher.LaunchDesktopWithOptions(r.Context(), &cfg, s.selfBin, name, launcher.DesktopLaunchOptions{
 			ExclusiveSwitch: cfg.Identity.SingleActiveDesktop,
 		})
@@ -634,7 +759,7 @@ func (s *Server) handleMobileAction(w http.ResponseWriter, r *http.Request) {
 	case "lock_gate":
 		reason := strings.TrimSpace(body.Reason)
 		if reason == "" {
-			reason = "Locked from mobile PeaceSwitch remote"
+			reason = "Locked from mobile PeaceClaude remote"
 		}
 		s.gate.SetManualLock(true, reason)
 		closed := s.gateway.CloseProtectedConns()
@@ -696,6 +821,95 @@ func (s *Server) handleMobileAction(w http.ResponseWriter, r *http.Request) {
 			"ok":          true,
 			"enabled":     want,
 			"browser_pac": pacSt,
+		})
+	case "fence_profile":
+		target := strings.TrimSpace(body.Profile)
+		if target == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "profile required"})
+			return
+		}
+		resp := s.fenceLocalProfile(&cfg, target, body.Reason, mobileDeviceName(r))
+		writeJSON(w, http.StatusOK, resp)
+	case "release_fence":
+		target := strings.TrimSpace(body.Profile)
+		if target == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "profile required"})
+			return
+		}
+		released := s.remoteMgr.ReleaseProfileFence(target)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"profile":  target,
+			"released": released,
+			"fences":   s.remoteMgr.ProfileFences(),
+		})
+	case "approve_request":
+		if strings.TrimSpace(body.ApprovalID) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval_id required"})
+			return
+		}
+		if !body.BiometricVerified {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "需要完成 iOS FaceID / 生物识别认证后方可批准敏感操作"})
+			return
+		}
+		approved, err := s.remoteMgr.ApproveRequest(body.ApprovalID, mobileDeviceName(r), true)
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
+		execRes, execErr := s.executeApprovalAction(r.Context(), approved)
+		if execErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": execErr.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"approval": approved,
+			"executed": execRes,
+		})
+	case "deny_request":
+		if strings.TrimSpace(body.ApprovalID) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval_id required"})
+			return
+		}
+		denied, err := s.remoteMgr.DenyRequest(body.ApprovalID, mobileDeviceName(r))
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"approval": denied,
+		})
+	case "ack_alert":
+		if strings.TrimSpace(body.AlertID) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "alert_id required"})
+			return
+		}
+		acked := s.remoteMgr.AckSecurityAlert(body.AlertID)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":     true,
+			"acked":  acked,
+			"alerts": s.remoteMgr.SecurityAlerts(false),
+		})
+	case "set_mobile_approval":
+		if body.Enabled == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "enabled boolean required"})
+			return
+		}
+		s.mu.Lock()
+		next := *s.cfg
+		next.Remote.RequireMobileApproval = *body.Enabled
+		if err := s.saveConfig(&next); err != nil {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		s.swapConfigLocked(next)
+		s.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                      true,
+			"require_mobile_approval": next.Remote.RequireMobileApproval,
 		})
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported mobile action"})

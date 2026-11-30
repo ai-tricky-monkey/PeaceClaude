@@ -35,7 +35,7 @@ func RenderPFAnchor(cfg *config.Config) string {
 	v6List := strings.Join(policy.AnthropicV6CIDRs, " ")
 
 	var sb strings.Builder
-	sb.WriteString("# PeaceGate macOS pf killswitch & Cowork VM anti-leak anchor\n")
+	sb.WriteString("# PeaceClaude macOS pf killswitch & Cowork VM anti-leak anchor\n")
 	sb.WriteString("# Validate syntax: /sbin/pfctl -n -a peaceclaude -f <this-file>\n")
 	sb.WriteString(fmt.Sprintf("table <peace_anthropic_v4> persist { %s }\n", v4List))
 
@@ -94,7 +94,7 @@ if ! grep -q "$MARK_BEGIN" "$PF_CONF" 2>/dev/null; then
 fi
 /sbin/pfctl -e 2>/dev/null || true
 /sbin/pfctl -a "$ANCHOR_NAME" -f "$ANCHOR_DST"
-echo "PeaceGate pf anchor installed and active:"
+echo "PeaceClaude pf anchor installed and active:"
 /sbin/pfctl -a "$ANCHOR_NAME" -s rules
 `, filepath.Join(config.PFDir(), "install-pf.sh"), anchorSrc)
 
@@ -121,7 +121,7 @@ if s != -1 and e != -1:
     p.write_text(t)
 PY
 fi
-echo "PeaceGate pf anchor removed."
+echo "PeaceClaude pf anchor removed."
 `, filepath.Join(config.PFDir(), "uninstall-pf.sh"))
 	return installSh, uninstallSh
 }
@@ -202,7 +202,7 @@ func InspectVMProxy(cfg *config.Config) VMProxyStatus {
 
 	note := "未检测到系统级 pf killswitch，建议运行 sudo bash " + installPath
 	if errCage == nil {
-		note = "已安装 PeaceGate pf killswitch (/etc/pf.anchors/peaceclaude)"
+		note = "已安装 PeaceClaude pf killswitch (/etc/pf.anchors/peaceclaude)"
 	} else if errLegacy == nil {
 		note = "已检测到本机现有 pf killswitch (/etc/pf.anchors/claude.egress)，正在保护宿主机直连"
 	}

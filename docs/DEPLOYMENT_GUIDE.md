@@ -1,4 +1,4 @@
-# PeaceGate 独立官网托管与域名绑定指南（`peace-claude.app`）
+# PeaceClaude 独立官网托管与域名绑定指南（`peace-claude.app`）
 
 `website/` 目录为纯静态零构建网站（无 Node/Webpack 构建依赖，开箱即部署），同时适配 **GitHub Pages**、**Vercel** 与 **Cloudflare Pages**，并可绑定自定义域名（如 `peace-claude.app`）。
 
@@ -33,9 +33,9 @@
 
 ```bash
 cd /tmp && netlify deploy --prod \
-  --dir=/path/to/peacegate/website \
+  --dir=/path/to/peaceclaude/website \
   --site=0444afef-3945-49ef-ba7c-dd0068ff5a36 \
-  --message="Update PeaceGate website"
+  --message="Update PeaceClaude website"
 ```
 
 绑定自定义域名 `peace-claude.app`：打开 [Netlify 项目域名设置](https://app.netlify.com/projects/peaceclaude-hub) -> `Domain management` -> `Add a domain` 填入 `peace-claude.app`，按页面提供的记录到 DNS 服务商添加即可自动签发 Let's Encrypt HTTPS 证书。

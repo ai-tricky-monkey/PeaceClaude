@@ -125,15 +125,15 @@ func claudeWrapperScript(o EnvOptions, embeddedReal string) string {
 	wrapperDir := filepath.Dir(o.ClaudeBinPath)
 	return fmt.Sprintf(`#!/usr/bin/env bash
 set -euo pipefail
-# PeaceGate Fail-Closed launcher for Claude Code CLI (managed by `+"`peacegate integrate`"+`; host shells, Orca, T3 Code).
-# Never bypasses the static-IP egress gate; the real binary is resolved by `+"`peacegate cli`"+`.
+# PeaceClaude Fail-Closed launcher for Claude Code CLI (managed by `+"`peaceclaude integrate`"+`; host shells, Orca, T3 Code).
+# Never bypasses the static-IP egress gate; the real binary is resolved by `+"`peaceclaude cli`"+`.
 unset NODE_EXTRA_CA_CERTS ANTHROPIC_PROXY_REGION
 _is_real_claude() {
   local cand="${1:-}"
   [[ -n "$cand" && -f "$cand" && -x "$cand" ]] || return 1
   local hdr
   hdr="$(head -c 4096 "$cand" 2>/dev/null | tr -d '\0' || true)"
-  [[ "$hdr" != *"PEACECLAUDE_ACTIVE"* && "$hdr" != *"PeaceGate Fail-Closed launcher"* ]]
+  [[ "$hdr" != *"PEACECLAUDE_ACTIVE"* && "$hdr" != *"PeaceClaude Fail-Closed launcher"* && "$hdr" != *"PeaceGate Fail-Closed launcher"* ]]
 }
 if [[ "${PEACECLAUDE_ACTIVE:-}" == "1" ]]; then
   _versions_dir=%s
@@ -173,7 +173,7 @@ if [[ "${PEACECLAUDE_ACTIVE:-}" == "1" ]]; then
       fi
     fi
   fi
-  [[ -n "$_real" ]] || { echo "[peacegate] real claude binary not found" >&2; exit 1; }
+  [[ -n "$_real" ]] || { echo "[peaceclaude] real claude binary not found" >&2; exit 1; }
   exec "$_real" "$@"
 fi
 exec %s cli -- "$@"
@@ -303,7 +303,7 @@ func InspectClaudeCLI(cfg *config.Config, opts EnvOptions) ClientStatus {
 	z, _ := os.ReadFile(o.ZshrcPath)
 	zs := string(z)
 	if !wrapper {
-		st.Issues = append(st.Issues, "~/.local/bin/claude 不是 PeaceGate 启动器，终端 claude 可能直连/被旧工具劫持")
+		st.Issues = append(st.Issues, "~/.local/bin/claude 不是 PeaceClaude 启动器，终端 claude 可能直连/被旧工具劫持")
 	}
 	if !cacStopped(o) || cacBlockActive(zs) {
 		st.Issues = append(st.Issues, "检测到 cac（Claude Code Cloak）仍在劫持 claude")
@@ -315,11 +315,11 @@ func InspectClaudeCLI(cfg *config.Config, opts EnvOptions) ClientStatus {
 	st.InSync = len(st.Issues) == 0
 	switch {
 	case !wrapper:
-		st.Status, st.Summary = "not_integrated", "claude 命令未经过 PeaceGate 静态 IP 门禁"
+		st.Status, st.Summary = "not_integrated", "claude 命令未经过 PeaceClaude 静态 IP 门禁"
 	case !st.InSync:
 		st.Status, st.Summary = "out_of_sync", strings.Join(st.Issues, "；")
 	default:
-		st.Status, st.Summary = "integrated", "所有终端、Orca、T3 Code 的 claude 均经 PeaceGate 静态 IP 门禁"
+		st.Status, st.Summary = "integrated", "所有终端、Orca、T3 Code 的 claude 均经 PeaceClaude 静态 IP 门禁"
 	}
 	if wrapper {
 		st.Providers = []string{"claude"}
@@ -557,7 +557,7 @@ func ApplyClaudeCLI(cfg *config.Config, opts EnvOptions) ApplyResult {
 		res.Warnings = append(res.Warnings, "未找到原生 Claude Code 二进制（versions / Homebrew / PATH），请确认已安装 Claude Code")
 	}
 	res.OK = true
-	res.Message = "全机 claude 命令已接入 PeaceGate 静态 IP 门禁（已停用 cac 劫持）"
+	res.Message = "全机 claude 命令已接入 PeaceClaude 静态 IP 门禁（已停用 cac 劫持）"
 	return res
 }
 

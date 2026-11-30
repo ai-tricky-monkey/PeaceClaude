@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PeaceGate macOS Universal (arm64 + x86_64) release packager.
-# Produces self-contained PeaceGate.app, .dmg, offline .tar.gz, and SHA256SUMS.txt in dist/.
+# PeaceClaude macOS Universal (arm64 + x86_64) release packager.
+# Produces self-contained PeaceClaude.app, .dmg, offline .tar.gz, and SHA256SUMS.txt in dist/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,7 +10,7 @@ SKIP_DMG=0
 
 usage() {
   cat <<'EOF'
-PeaceGate macOS Universal 打包脚本
+PeaceClaude macOS Universal 打包脚本
 
 用法:
   ./scripts/package-release.sh [选项]
@@ -71,13 +71,13 @@ LDFLAGS="-s -w -X peaceclaude/internal/version.Version=${VER} -X peaceclaude/int
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/peacegate-release.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/peaceclaude-release.XXXXXX")"
 cleanup() {
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-echo "=== 打包 PeaceGate v${VER} (${COMMIT}) [macOS Universal arm64 + x86_64] ==="
+echo "=== 打包 PeaceClaude v${VER} (${COMMIT}) [macOS Universal arm64 + x86_64] ==="
 
 mkdir -p "$WORK/cli" "$WORK/appbin"
 
@@ -85,40 +85,40 @@ mkdir -p "$WORK/cli" "$WORK/appbin"
 echo "→ 编译 Universal Go 二进制..."
 (
   cd "$ROOT"
-  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o "$WORK/cli/peacegate-arm64" ./cmd/peaceclaude
-  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o "$WORK/cli/peacegate-amd64" ./cmd/peaceclaude
+  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o "$WORK/cli/peaceclaude-arm64" ./cmd/peaceclaude
+  CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o "$WORK/cli/peaceclaude-amd64" ./cmd/peaceclaude
 )
-lipo -create "$WORK/cli/peacegate-arm64" "$WORK/cli/peacegate-amd64" -output "$WORK/cli/peacegate"
-chmod 755 "$WORK/cli/peacegate"
+lipo -create "$WORK/cli/peaceclaude-arm64" "$WORK/cli/peaceclaude-amd64" -output "$WORK/cli/peaceclaude"
+chmod 755 "$WORK/cli/peaceclaude"
 
 # 2. Build Universal Swift macOS App launcher binary
 echo "→ 编译 Universal Swift 桌面端二进制..."
 SWIFT_SRC="$ROOT/internal/launcher/app_macos.swift"
-swiftc -O -target arm64-apple-macosx12.0 -framework Cocoa -framework WebKit "$SWIFT_SRC" -o "$WORK/appbin/PeaceGate-arm64"
-swiftc -O -target x86_64-apple-macosx12.0 -framework Cocoa -framework WebKit "$SWIFT_SRC" -o "$WORK/appbin/PeaceGate-x86_64"
-lipo -create "$WORK/appbin/PeaceGate-arm64" "$WORK/appbin/PeaceGate-x86_64" -output "$WORK/appbin/PeaceGate"
-chmod 755 "$WORK/appbin/PeaceGate"
+swiftc -O -target arm64-apple-macosx12.0 -framework Cocoa -framework WebKit "$SWIFT_SRC" -o "$WORK/appbin/PeaceClaude-arm64"
+swiftc -O -target x86_64-apple-macosx12.0 -framework Cocoa -framework WebKit "$SWIFT_SRC" -o "$WORK/appbin/PeaceClaude-x86_64"
+lipo -create "$WORK/appbin/PeaceClaude-arm64" "$WORK/appbin/PeaceClaude-x86_64" -output "$WORK/appbin/PeaceClaude"
+chmod 755 "$WORK/appbin/PeaceClaude"
 
-# 3. Assemble self-contained PeaceGate.app using built CLI for Info.plist & AppIcon.icns
-echo "→ 组装自包含 Universal PeaceGate.app..."
+# 3. Assemble self-contained PeaceClaude.app using built CLI for Info.plist & AppIcon.icns
+echo "→ 组装自包含 Universal PeaceClaude.app..."
 mkdir -p "$WORK/app-stage" "$WORK/fake-home"
-PEACECLAUDE_HOME="$WORK/fake-home" "$WORK/cli/peacegate" app install --dir "$WORK/app-stage"
-APP="$WORK/app-stage/PeaceGate.app"
+PEACECLAUDE_HOME="$WORK/fake-home" "$WORK/cli/peaceclaude" app install --dir "$WORK/app-stage"
+APP="$WORK/app-stage/PeaceClaude.app"
 
-cp "$WORK/appbin/PeaceGate" "$APP/Contents/MacOS/PeaceGate"
-chmod 755 "$APP/Contents/MacOS/PeaceGate"
+cp "$WORK/appbin/PeaceClaude" "$APP/Contents/MacOS/PeaceClaude"
+chmod 755 "$APP/Contents/MacOS/PeaceClaude"
 
 mkdir -p "$APP/Contents/Resources/bin"
-cp "$WORK/cli/peacegate" "$APP/Contents/Resources/bin/peacegate"
-chmod 755 "$APP/Contents/Resources/bin/peacegate"
-for alias in pgate peaceclaude pclaude; do
+cp "$WORK/cli/peaceclaude" "$APP/Contents/Resources/bin/peaceclaude"
+chmod 755 "$APP/Contents/Resources/bin/peaceclaude"
+for alias in pclaude peacegate pgate; do
   rm -f "$APP/Contents/Resources/bin/$alias"
-  ln -sf peacegate "$APP/Contents/Resources/bin/$alias"
+  ln -sf peaceclaude "$APP/Contents/Resources/bin/$alias"
 done
 
 xattr -cr "$APP" 2>/dev/null || true
-codesign --force --sign - "$APP/Contents/Resources/bin/peacegate"
-codesign --force --sign - "$APP/Contents/MacOS/PeaceGate"
+codesign --force --sign - "$APP/Contents/Resources/bin/peaceclaude"
+codesign --force --sign - "$APP/Contents/MacOS/PeaceClaude"
 codesign --force --deep --sign - "$APP"
 
 echo "→ 校验代码签名与双架构 slice..."
@@ -135,79 +135,79 @@ assert_universal() {
   echo "  ✔ $info"
 }
 
-assert_universal "$WORK/cli/peacegate"
-assert_universal "$APP/Contents/MacOS/PeaceGate"
-assert_universal "$APP/Contents/Resources/bin/peacegate"
+assert_universal "$WORK/cli/peaceclaude"
+assert_universal "$APP/Contents/MacOS/PeaceClaude"
+assert_universal "$APP/Contents/Resources/bin/peaceclaude"
 
-SMOKE_VER="$("$WORK/cli/peacegate" --version)"
-if [ "$SMOKE_VER" != "peacegate ${VER} (${COMMIT})" ]; then
-  echo "✖ 版本输出不符合预期: $SMOKE_VER (期望: peacegate ${VER} (${COMMIT}))" >&2
+SMOKE_VER="$("$WORK/cli/peaceclaude" --version)"
+if [ "$SMOKE_VER" != "peaceclaude ${VER} (${COMMIT})" ]; then
+  echo "✖ 版本输出不符合预期: $SMOKE_VER (期望: peaceclaude ${VER} (${COMMIT}))" >&2
   exit 1
 fi
 echo "  ✔ CLI --version: $SMOKE_VER"
 
 # 4. Generate offline README-INSTALL.txt
 cat > "$WORK/README-INSTALL.txt" <<EOF
-PeaceGate v${VER} (${COMMIT}) — macOS Universal 离线安装包
+PeaceClaude v${VER} (${COMMIT}) — macOS Universal 离线安装包
 ===========================================================
 
 本安装包免 Go 编译环境，同时支持 Apple Silicon (M 系列) 与 Intel Mac，
-升级安装时完整保留已有 ~/.peaceclaude 账号与隔离配置数据。
+升级安装时完整保留已有 ~/.peaceclaude 账号与隔离配置数据（并自动清理旧 PeaceGate.app）。
 
 【方式一：使用 .dmg 图形镜像安装（推荐）】
-1. 将镜像中的 PeaceGate.app 拖入 Applications 文件夹；
-2. 如需同时安装终端命令行 (peacegate / pgate / peaceclaude / pclaude) 与后台开机自启服务，
-   双击镜像中的 Install-PeaceGate-CLI.command 即可完成。
-   （若仅双击已拖入 /Applications 的 PeaceGate.app，它也会自动使用包内
+1. 将镜像中的 PeaceClaude.app 拖入 Applications 文件夹；
+2. 如需同时安装终端命令行 (peaceclaude / pclaude / peacegate / pgate) 与后台开机自启服务，
+   双击镜像中的 Install-PeaceClaude-CLI.command 即可完成。
+   （若仅双击已拖入 /Applications 的 PeaceClaude.app，它也会自动使用包内
     自带的 CLI 初始化配置并拉起本地守护网关。）
 
 【方式二：使用 .tar.gz 命令行安装】
 1. 解压压缩包并进入目录：
-   tar -xzf peacegate-v${VER}-macos-universal.tar.gz
-   cd peacegate-v${VER}-macos-universal
+   tar -xzf peaceclaude-v${VER}-macos-universal.tar.gz
+   cd peaceclaude-v${VER}-macos-universal
 2. 运行免编译安装脚本：
    ./install.sh
    常用参数：
      -d, --dir <path>   指定 CLI 安装目录（默认 ~/.local/bin）
          --no-launchd   不注册 LaunchAgent 开机自启
-         --no-app       仅升级 CLI，不覆盖安装 PeaceGate.app
-         --app          即使设置自定义 PEACEGATE_HOME 也强制安装 PeaceGate.app
+         --no-app       仅升级 CLI，不覆盖安装 PeaceClaude.app
+         --app          即使设置自定义 PEACECLAUDE_HOME 也强制安装 PeaceClaude.app
          --uninstall    卸载服务与 .app 启动器（保留 ~/.peaceclaude 账号数据）
 
 【首次打开安全提示处理（未签名/ad-hoc 签名）】
 如果 macOS 提示“无法验证开发者”或“已损坏”，在终端运行一次即可：
-  xattr -dr com.apple.quarantine /Applications/PeaceGate.app
-  xattr -dr com.apple.quarantine ~/.local/bin/peacegate
+  xattr -dr com.apple.quarantine /Applications/PeaceClaude.app
+  xattr -dr com.apple.quarantine ~/.local/bin/peaceclaude
 
 【安装后常用验证命令】
-  peacegate --version
-  peacegate status
-  peacegate doctor
-  peacegate cli
-  peacegate login-browser https://fuck-claude.app/
+  peaceclaude --version
+  peaceclaude status
+  peaceclaude doctor
+  peaceclaude cli
+  peaceclaude login-browser https://fuck-claude.app/
 
 【卸载（保留隔离账号数据）】
-  peacegate uninstall
+  peaceclaude uninstall
 EOF
 
 # 5. Build offline tar.gz package
-TAR_NAME="peacegate-v${VER}-macos-universal.tar.gz"
-TAR_FOLDER="peacegate-v${VER}-macos-universal"
+TAR_NAME="peaceclaude-v${VER}-macos-universal.tar.gz"
+TAR_FOLDER="peaceclaude-v${VER}-macos-universal"
 TAR_STAGE="$WORK/tar-parent/${TAR_FOLDER}"
 mkdir -p "$TAR_STAGE"
 
-cp "$WORK/cli/peacegate" "$TAR_STAGE/peacegate"
-chmod 755 "$TAR_STAGE/peacegate"
-ditto "$APP" "$TAR_STAGE/PeaceGate.app"
+cp "$WORK/cli/peaceclaude" "$TAR_STAGE/peaceclaude"
+chmod 755 "$TAR_STAGE/peaceclaude"
+ditto "$APP" "$TAR_STAGE/PeaceClaude.app"
 cp "$WORK/README-INSTALL.txt" "$TAR_STAGE/README-INSTALL.txt"
 
 cat > "$TAR_STAGE/install.sh" <<'EOF'
 #!/usr/bin/env bash
-# PeaceGate 离线免 Go 安装脚本（支持 macOS Apple Silicon & Intel）
+# PeaceClaude 离线免 Go 安装脚本（支持 macOS Apple Silicon & Intel）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="${PEACEGATE_INSTALL_DIR:-${PEACECLAUDE_INSTALL_DIR:-$HOME/.local/bin}}"
+INSTALL_DIR="${PEACECLAUDE_INSTALL_DIR:-${PEACEGATE_INSTALL_DIR:-$HOME/.local/bin}}"
 NO_LAUNCHD=0
 NO_APP=0
 FORCE_APP=0
@@ -215,7 +215,7 @@ UNINSTALL=0
 
 usage() {
   cat <<'USAGE'
-PeaceGate 离线安装脚本 (macOS Universal)
+PeaceClaude 离线安装脚本 (macOS Universal)
 
 用法:
   ./install.sh [选项]
@@ -223,9 +223,9 @@ PeaceGate 离线安装脚本 (macOS Universal)
 选项:
   -d, --dir <path>   CLI 安装目录（默认 ~/.local/bin）
       --no-launchd   不注册 LaunchAgent 登录自启
-      --no-app       跳过安装/移除 /Applications/PeaceGate.app
-      --app          即使设置自定义 PEACEGATE_HOME 也强制安装/移除 PeaceGate.app
-      --uninstall    卸载 PeaceGate 服务与启动器（保留档案数据）
+      --no-app       跳过安装/移除 /Applications/PeaceClaude.app
+      --app          即使设置自定义 PEACECLAUDE_HOME 也强制安装/移除 PeaceClaude.app
+      --uninstall    卸载 PeaceClaude 服务与启动器（保留档案数据）
   -h, --help         显示帮助
 USAGE
 }
@@ -268,7 +268,7 @@ for env_val in "${PEACEGATE_HOME:-}" "${PEACECLAUDE_HOME:-}"; do
 done
 if [ "$NO_APP" != "1" ] && [ "$FORCE_APP" != "1" ] && [ "$custom_home_env" = "1" ]; then
   NO_APP=1
-  echo "ℹ 检测到自定义数据目录环境变量，自动启用 --no-app 以保护 /Applications/PeaceGate.app"
+  echo "ℹ 检测到自定义数据目录环境变量，自动启用 --no-app 以保护 /Applications/PeaceClaude.app"
 fi
 
 while [ "${#INSTALL_DIR}" -gt 1 ] && [ "${INSTALL_DIR%/}" != "$INSTALL_DIR" ]; do
@@ -277,7 +277,7 @@ done
 
 if [ "$UNINSTALL" = "1" ]; then
   UNINSTALL_BIN=""
-  for cand in "$INSTALL_DIR/peacegate" "$INSTALL_DIR/peaceclaude"; do
+  for cand in "$INSTALL_DIR/peaceclaude" "$INSTALL_DIR/peacegate"; do
     [ -x "$cand" ] && { UNINSTALL_BIN="$cand"; break; }
   done
   if [ -n "$UNINSTALL_BIN" ]; then
@@ -286,7 +286,7 @@ if [ "$UNINSTALL" = "1" ]; then
         "$UNINSTALL_BIN" uninstall --no-app || echo "⚠ 旧二进制 uninstall 执行失败，继续清理启动器与软链..." >&2
       else
         "$UNINSTALL_BIN" service stop >/dev/null 2>&1 || true
-        echo "ℹ 已启用 --no-app：跳过移除 /Applications/PeaceGate.app"
+        echo "ℹ 已启用 --no-app：跳过移除 /Applications/PeaceClaude.app"
       fi
     elif [ "$FORCE_APP" = "1" ] && "$UNINSTALL_BIN" uninstall --help 2>&1 | grep -q -- '--app'; then
       "$UNINSTALL_BIN" uninstall --app || echo "⚠ 旧二进制 uninstall 执行失败，继续清理启动器与软链..." >&2
@@ -295,7 +295,7 @@ if [ "$UNINSTALL" = "1" ]; then
     fi
   fi
   REMOVED=0
-  for alias_name in peacegate pgate peaceclaude pclaude; do
+  for alias_name in peaceclaude pclaude peacegate pgate; do
     target="$INSTALL_DIR/$alias_name"
     if [ -e "$target" ] || [ -L "$target" ]; then
       rm -f "$target"
@@ -303,14 +303,14 @@ if [ "$UNINSTALL" = "1" ]; then
     fi
   done
   if [ -n "$UNINSTALL_BIN" ] || [ "$REMOVED" = "1" ]; then
-    echo "✔ 已移除 $INSTALL_DIR 下的 peacegate / pgate / peaceclaude / pclaude"
+    echo "✔ 已移除 $INSTALL_DIR 下的 peaceclaude / pclaude / peacegate / pgate"
   else
-    echo "未检测到 $INSTALL_DIR 下的 peacegate / pgate / peaceclaude / pclaude"
+    echo "未检测到 $INSTALL_DIR 下的 peaceclaude / pclaude / peacegate / pgate"
   fi
   exit 0
 fi
 
-SRC_BIN="$SCRIPT_DIR/peacegate"
+SRC_BIN="$SCRIPT_DIR/peaceclaude"
 if [ ! -x "$SRC_BIN" ]; then
   echo "✖ 未找到离线二进制: $SRC_BIN" >&2
   exit 1
@@ -318,26 +318,26 @@ fi
 
 mkdir -p "$INSTALL_DIR"
 echo "→ 安装 CLI 到 $INSTALL_DIR..."
-TMP_BIN="$INSTALL_DIR/peacegate.new.$$"
+TMP_BIN="$INSTALL_DIR/peaceclaude.new.$$"
 cp "$SRC_BIN" "$TMP_BIN"
 chmod 755 "$TMP_BIN"
-mv -f "$TMP_BIN" "$INSTALL_DIR/peacegate"
-for alias in pgate peaceclaude pclaude; do
+mv -f "$TMP_BIN" "$INSTALL_DIR/peaceclaude"
+for alias in pclaude peacegate pgate; do
   rm -f "$INSTALL_DIR/$alias"
-  ln -sf peacegate "$INSTALL_DIR/$alias"
+  ln -sf peaceclaude "$INSTALL_DIR/$alias"
 done
 if command -v xattr >/dev/null 2>&1; then
-  xattr -dr com.apple.quarantine "$INSTALL_DIR/peacegate" 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$INSTALL_DIR/peaceclaude" 2>/dev/null || true
 fi
 
 APP_PREINSTALLED=0
-if [ "$NO_APP" = "0" ] && [ -d "$SCRIPT_DIR/PeaceGate.app" ]; then
+if [ "$NO_APP" = "0" ] && [ -d "$SCRIPT_DIR/PeaceClaude.app" ]; then
   APP_TARGET_DIR="/Applications"
   if ! touch "$APP_TARGET_DIR/.peaceclaude-write-test" 2>/dev/null; then
     APP_TARGET_DIR="$HOME/Applications"
     mkdir -p "$APP_TARGET_DIR"
-    echo "ℹ /Applications 无写权限，改为安装到 $APP_TARGET_DIR/PeaceGate.app"
-    for legacy_app in PeaceGate.app PeaceClaude.app CageClaude.app "Claude (cageclaude).app" "Claude (peaceclaude).app"; do
+    echo "ℹ /Applications 无写权限，改为安装到 $APP_TARGET_DIR/PeaceClaude.app"
+    for legacy_app in PeaceClaude.app PeaceGate.app CageClaude.app "Claude (cageclaude).app" "Claude (peaceclaude).app"; do
       if [ -e "/Applications/$legacy_app" ]; then
         echo "⚠ 检测到 /Applications/$legacy_app（无权限自动清理，请手动移除以免与用户目录版本冲突）" >&2
       fi
@@ -345,21 +345,21 @@ if [ "$NO_APP" = "0" ] && [ -d "$SCRIPT_DIR/PeaceGate.app" ]; then
   else
     rm -f "$APP_TARGET_DIR/.peaceclaude-write-test"
   fi
-  rm -rf "$APP_TARGET_DIR/PeaceClaude.app" "$APP_TARGET_DIR/CageClaude.app" "$APP_TARGET_DIR/Claude (cageclaude).app" "$APP_TARGET_DIR/Claude (peaceclaude).app"
+  rm -rf "$APP_TARGET_DIR/PeaceGate.app" "$APP_TARGET_DIR/CageClaude.app" "$APP_TARGET_DIR/Claude (cageclaude).app" "$APP_TARGET_DIR/Claude (peaceclaude).app"
   if [ "$APP_TARGET_DIR" = "/Applications" ] && [ -n "${HOME:-}" ] && [ -d "$HOME/Applications" ]; then
-    rm -rf "$HOME/Applications/PeaceClaude.app" "$HOME/Applications/CageClaude.app" "$HOME/Applications/Claude (cageclaude).app" "$HOME/Applications/Claude (peaceclaude).app" 2>/dev/null || true
+    rm -rf "$HOME/Applications/PeaceGate.app" "$HOME/Applications/CageClaude.app" "$HOME/Applications/Claude (cageclaude).app" "$HOME/Applications/Claude (peaceclaude).app" 2>/dev/null || true
   fi
-  echo "→ 安装自包含应用到 $APP_TARGET_DIR/PeaceGate.app..."
-  rm -rf "$APP_TARGET_DIR/PeaceGate.app"
-  ditto "$SCRIPT_DIR/PeaceGate.app" "$APP_TARGET_DIR/PeaceGate.app"
+  echo "→ 安装自包含应用到 $APP_TARGET_DIR/PeaceClaude.app..."
+  rm -rf "$APP_TARGET_DIR/PeaceClaude.app"
+  ditto "$SCRIPT_DIR/PeaceClaude.app" "$APP_TARGET_DIR/PeaceClaude.app"
   if command -v xattr >/dev/null 2>&1; then
-    xattr -dr com.apple.quarantine "$APP_TARGET_DIR/PeaceGate.app" 2>/dev/null || true
+    xattr -dr com.apple.quarantine "$APP_TARGET_DIR/PeaceClaude.app" 2>/dev/null || true
   fi
-  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_TARGET_DIR/PeaceGate.app" >/dev/null 2>&1 || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_TARGET_DIR/PeaceClaude.app" >/dev/null 2>&1 || true
   APP_PREINSTALLED=1
 fi
 
-echo "→ 运行 peacegate setup（保留已有档案数据）..."
+echo "→ 运行 peaceclaude setup（保留已有档案数据）..."
 SETUP_ARGS=()
 RESTART_ARGS=()
 if [ "$NO_LAUNCHD" = "1" ]; then
@@ -371,13 +371,13 @@ if [ "$NO_APP" = "1" ] || [ "$APP_PREINSTALLED" = "1" ]; then
 elif [ "$FORCE_APP" = "1" ]; then
   SETUP_ARGS+=(--app)
 fi
-"$INSTALL_DIR/peacegate" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
+"$INSTALL_DIR/peaceclaude" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
 echo "→ 重启本地守护网关以生效新版本..."
-"$INSTALL_DIR/peacegate" service restart ${RESTART_ARGS[@]+"${RESTART_ARGS[@]}"}
+"$INSTALL_DIR/peaceclaude" service restart ${RESTART_ARGS[@]+"${RESTART_ARGS[@]}"}
 
 echo ""
-echo "✔ 离线安装完成: $INSTALL_DIR/peacegate (别名: pgate / peaceclaude / pclaude)"
-"$INSTALL_DIR/peacegate" --version
+echo "✔ 离线安装完成: $INSTALL_DIR/peaceclaude (别名: pclaude / peacegate / pgate)"
+"$INSTALL_DIR/peaceclaude" --version
 EOF
 chmod 755 "$TAR_STAGE/install.sh"
 
@@ -387,46 +387,46 @@ ARTIFACTS=("$TAR_NAME")
 
 # 6. Build DMG package unless skipped
 if [ "$SKIP_DMG" = "0" ]; then
-  DMG_NAME="PeaceGate-v${VER}-macos-universal.dmg"
+  DMG_NAME="PeaceClaude-v${VER}-macos-universal.dmg"
   DMG_STAGE="$WORK/dmg-root"
   mkdir -p "$DMG_STAGE"
-  ditto "$APP" "$DMG_STAGE/PeaceGate.app"
+  ditto "$APP" "$DMG_STAGE/PeaceClaude.app"
   ln -s /Applications "$DMG_STAGE/Applications"
   cp "$WORK/README-INSTALL.txt" "$DMG_STAGE/README-INSTALL.txt"
 
-  cat > "$DMG_STAGE/Install-PeaceGate-CLI.command" <<'EOF'
+  cat > "$DMG_STAGE/Install-PeaceClaude-CLI.command" <<'EOF'
 #!/usr/bin/env bash
-# 一键安装 PeaceGate.app 与 peacegate/pgate/peaceclaude/pclaude CLI（完整保留 ~/.peaceclaude 数据）
+# 一键安装 PeaceClaude.app 与 peaceclaude/pclaude/peacegate/pgate CLI（完整保留 ~/.peaceclaude 数据）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC_APP="$SCRIPT_DIR/PeaceGate.app"
-SRC_BIN="$SRC_APP/Contents/Resources/bin/peacegate"
-INSTALL_DIR="${PEACEGATE_INSTALL_DIR:-${PEACECLAUDE_INSTALL_DIR:-$HOME/.local/bin}}"
+SRC_APP="$SCRIPT_DIR/PeaceClaude.app"
+SRC_BIN="$SRC_APP/Contents/Resources/bin/peaceclaude"
+INSTALL_DIR="${PEACECLAUDE_INSTALL_DIR:-${PEACEGATE_INSTALL_DIR:-$HOME/.local/bin}}"
 
 if [ ! -x "$SRC_BIN" ]; then
   echo "✖ 未找到内嵌 CLI 二进制: $SRC_BIN" >&2
   exit 1
 fi
 
-echo "=== PeaceGate 一键安装与升级 ==="
+echo "=== PeaceClaude 一键安装与升级 ==="
 mkdir -p "$INSTALL_DIR"
-TMP_BIN="$INSTALL_DIR/peacegate.new.$$"
+TMP_BIN="$INSTALL_DIR/peaceclaude.new.$$"
 cp "$SRC_BIN" "$TMP_BIN"
 chmod 755 "$TMP_BIN"
-mv -f "$TMP_BIN" "$INSTALL_DIR/peacegate"
-for alias in pgate peaceclaude pclaude; do
+mv -f "$TMP_BIN" "$INSTALL_DIR/peaceclaude"
+for alias in pclaude peacegate pgate; do
   rm -f "$INSTALL_DIR/$alias"
-  ln -sf peacegate "$INSTALL_DIR/$alias"
+  ln -sf peaceclaude "$INSTALL_DIR/$alias"
 done
-xattr -dr com.apple.quarantine "$INSTALL_DIR/peacegate" 2>/dev/null || true
+xattr -dr com.apple.quarantine "$INSTALL_DIR/peaceclaude" 2>/dev/null || true
 
 APP_TARGET_DIR="/Applications"
 if ! touch "$APP_TARGET_DIR/.peaceclaude-write-test" 2>/dev/null; then
   APP_TARGET_DIR="$HOME/Applications"
   mkdir -p "$APP_TARGET_DIR"
-  echo "ℹ /Applications 无写权限，改为安装到 $APP_TARGET_DIR/PeaceGate.app"
-  for legacy_app in PeaceGate.app PeaceClaude.app CageClaude.app "Claude (cageclaude).app" "Claude (peaceclaude).app"; do
+  echo "ℹ /Applications 无写权限，改为安装到 $APP_TARGET_DIR/PeaceClaude.app"
+  for legacy_app in PeaceClaude.app PeaceGate.app CageClaude.app "Claude (cageclaude).app" "Claude (peaceclaude).app"; do
     if [ -e "/Applications/$legacy_app" ]; then
       echo "⚠ 检测到 /Applications/$legacy_app（无权限自动清理，请手动移除以免与用户目录版本冲突）" >&2
     fi
@@ -434,33 +434,33 @@ if ! touch "$APP_TARGET_DIR/.peaceclaude-write-test" 2>/dev/null; then
 else
   rm -f "$APP_TARGET_DIR/.peaceclaude-write-test"
 fi
-rm -rf "$APP_TARGET_DIR/PeaceClaude.app" "$APP_TARGET_DIR/CageClaude.app" "$APP_TARGET_DIR/Claude (cageclaude).app" "$APP_TARGET_DIR/Claude (peaceclaude).app"
+rm -rf "$APP_TARGET_DIR/PeaceGate.app" "$APP_TARGET_DIR/CageClaude.app" "$APP_TARGET_DIR/Claude (cageclaude).app" "$APP_TARGET_DIR/Claude (peaceclaude).app"
 if [ "$APP_TARGET_DIR" = "/Applications" ] && [ -n "${HOME:-}" ] && [ -d "$HOME/Applications" ]; then
-  rm -rf "$HOME/Applications/PeaceClaude.app" "$HOME/Applications/CageClaude.app" "$HOME/Applications/Claude (cageclaude).app" "$HOME/Applications/Claude (peaceclaude).app" 2>/dev/null || true
+  rm -rf "$HOME/Applications/PeaceGate.app" "$HOME/Applications/CageClaude.app" "$HOME/Applications/Claude (cageclaude).app" "$HOME/Applications/Claude (peaceclaude).app" 2>/dev/null || true
 fi
-echo "→ 更新 $APP_TARGET_DIR/PeaceGate.app..."
-rm -rf "$APP_TARGET_DIR/PeaceGate.app"
-ditto "$SRC_APP" "$APP_TARGET_DIR/PeaceGate.app"
-xattr -dr com.apple.quarantine "$APP_TARGET_DIR/PeaceGate.app" 2>/dev/null || true
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_TARGET_DIR/PeaceGate.app" >/dev/null 2>&1 || true
+echo "→ 更新 $APP_TARGET_DIR/PeaceClaude.app..."
+rm -rf "$APP_TARGET_DIR/PeaceClaude.app"
+ditto "$SRC_APP" "$APP_TARGET_DIR/PeaceClaude.app"
+xattr -dr com.apple.quarantine "$APP_TARGET_DIR/PeaceClaude.app" 2>/dev/null || true
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_TARGET_DIR/PeaceClaude.app" >/dev/null 2>&1 || true
 
 echo "→ 初始化/更新本地网关服务（完整保留 ~/.peaceclaude 账号数据）..."
-"$INSTALL_DIR/peacegate" setup --no-app
-"$INSTALL_DIR/peacegate" service restart
+"$INSTALL_DIR/peaceclaude" setup --no-app
+"$INSTALL_DIR/peaceclaude" service restart
 
 echo ""
-echo "✔ 安装完成！当前版本: $("$INSTALL_DIR/peacegate" --version)"
-echo "  - CLI 入口: $INSTALL_DIR/peacegate (兼容别名: pgate / peaceclaude / pclaude)"
-echo "  - 桌面应用: $APP_TARGET_DIR/PeaceGate.app"
+echo "✔ 安装完成！当前版本: $("$INSTALL_DIR/peaceclaude" --version)"
+echo "  - CLI 入口: $INSTALL_DIR/peaceclaude (兼容别名: pclaude / peacegate / pgate)"
+echo "  - 桌面应用: $APP_TARGET_DIR/PeaceClaude.app"
 echo "  - Web 台地址: http://127.0.0.1:18899"
 if [ -t 0 ]; then
   read -r -p "按回车键结束..." _ || true
 fi
 EOF
-  chmod 755 "$DMG_STAGE/Install-PeaceGate-CLI.command"
+  chmod 755 "$DMG_STAGE/Install-PeaceClaude-CLI.command"
 
   echo "→ 生成并校验 ${DMG_NAME}..."
-  hdiutil create -volname "PeaceGate v${VER}" -srcfolder "$DMG_STAGE" -ov -format UDZO -imagekey zlib-level=9 "${OUT_DIR}/${DMG_NAME}" >/dev/null
+  hdiutil create -volname "PeaceClaude v${VER}" -srcfolder "$DMG_STAGE" -ov -format UDZO -imagekey zlib-level=9 "${OUT_DIR}/${DMG_NAME}" >/dev/null
   hdiutil verify "${OUT_DIR}/${DMG_NAME}" >/dev/null
   ARTIFACTS=("$DMG_NAME" "${ARTIFACTS[@]}")
 fi

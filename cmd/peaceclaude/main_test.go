@@ -290,7 +290,7 @@ func TestRunSetupAndUninstallSandboxProtectionAndAppFlags(t *testing.T) {
 	_, _ = setupIsolatedCLIEnv(t)
 	root := t.TempDir()
 	appDir := filepath.Join(root, "Applications")
-	appBundle := filepath.Join(appDir, "PeaceGate.app")
+	appBundle := filepath.Join(appDir, "PeaceClaude.app")
 	if err := os.MkdirAll(appBundle, 0o755); err != nil {
 		t.Fatal(err)
 	}

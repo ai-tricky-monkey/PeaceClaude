@@ -1,6 +1,11 @@
 import Foundation
 
-struct PairingRecord: Codable, Equatable, Sendable {
+struct PairingRecord: Codable, Equatable, Identifiable, Sendable {
+    var id: String { deviceID.isEmpty ? baseURL : deviceID }
+    var hostLabel: String {
+        if let h = URL(string: baseURL)?.host, !h.isEmpty { return h }
+        return deviceName.isEmpty ? baseURL : deviceName
+    }
     var baseURL: String
     var bearerToken: String
     var deviceID: String
@@ -201,69 +206,325 @@ struct PairedDeviceInfo: Decodable, Equatable {
 struct PeaceState: Codable, Equatable, Sendable {
     var version: String
     var platform: String
+    var hostID: String
     var hostName: String
     var activeProfile: String
     var uiLocked: Bool
+    var requireMobileApproval: Bool
     var gate: GateState
     var stats: TrafficStats
     var upstreamRoute: UpstreamRoute
+    var mobileEgressSummary: MobileEgressSummary?
     var browserPAC: BrowserPAC
     var doctorSummary: DoctorSummary
     var accounts: [AccountProfile]
+    var alerts: [SecurityAlert]
+    var pendingApprovals: [ApprovalRequest]
 
     enum CodingKeys: String, CodingKey {
         case version
         case platform
+        case hostID = "host_id"
         case hostName = "host_name"
         case activeProfile = "active_profile"
         case uiLocked = "ui_locked"
+        case requireMobileApproval = "require_mobile_approval"
         case gate
         case stats
         case upstreamRoute = "upstream_route"
+        case mobileEgressSummary = "mobile_egress_summary"
         case browserPAC = "browser_pac"
         case doctorSummary = "doctor_summary"
         case accounts
+        case alerts
+        case pendingApprovals = "pending_approvals"
     }
 
     init(
         version: String = "",
         platform: String = "",
+        hostID: String = "",
         hostName: String = "",
         activeProfile: String = "",
         uiLocked: Bool = false,
+        requireMobileApproval: Bool = false,
         gate: GateState = GateState(),
         stats: TrafficStats = TrafficStats(),
         upstreamRoute: UpstreamRoute = UpstreamRoute(),
+        mobileEgressSummary: MobileEgressSummary? = nil,
         browserPAC: BrowserPAC = BrowserPAC(),
         doctorSummary: DoctorSummary = DoctorSummary(),
-        accounts: [AccountProfile] = []
+        accounts: [AccountProfile] = [],
+        alerts: [SecurityAlert] = [],
+        pendingApprovals: [ApprovalRequest] = []
     ) {
         self.version = version
         self.platform = platform
+        self.hostID = hostID
         self.hostName = hostName
         self.activeProfile = activeProfile
         self.uiLocked = uiLocked
+        self.requireMobileApproval = requireMobileApproval
         self.gate = gate
         self.stats = stats
         self.upstreamRoute = upstreamRoute
+        self.mobileEgressSummary = mobileEgressSummary
         self.browserPAC = browserPAC
         self.doctorSummary = doctorSummary
         self.accounts = accounts
+        self.alerts = alerts
+        self.pendingApprovals = pendingApprovals
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
         platform = try c.decodeIfPresent(String.self, forKey: .platform) ?? ""
+        hostID = try c.decodeIfPresent(String.self, forKey: .hostID) ?? ""
         hostName = try c.decodeIfPresent(String.self, forKey: .hostName) ?? ""
         activeProfile = try c.decodeIfPresent(String.self, forKey: .activeProfile) ?? ""
         uiLocked = try c.decodeIfPresent(Bool.self, forKey: .uiLocked) ?? false
+        requireMobileApproval = try c.decodeIfPresent(Bool.self, forKey: .requireMobileApproval) ?? false
         gate = try c.decodeIfPresent(GateState.self, forKey: .gate) ?? GateState()
         stats = try c.decodeIfPresent(TrafficStats.self, forKey: .stats) ?? TrafficStats()
         upstreamRoute = try c.decodeIfPresent(UpstreamRoute.self, forKey: .upstreamRoute) ?? UpstreamRoute()
+        mobileEgressSummary = try c.decodeIfPresent(MobileEgressSummary.self, forKey: .mobileEgressSummary)
         browserPAC = try c.decodeIfPresent(BrowserPAC.self, forKey: .browserPAC) ?? BrowserPAC()
         doctorSummary = try c.decodeIfPresent(DoctorSummary.self, forKey: .doctorSummary) ?? DoctorSummary()
         accounts = try c.decodeIfPresent([AccountProfile].self, forKey: .accounts) ?? []
+        alerts = try c.decodeIfPresent([SecurityAlert].self, forKey: .alerts) ?? []
+        pendingApprovals = try c.decodeIfPresent([ApprovalRequest].self, forKey: .pendingApprovals) ?? []
+    }
+}
+
+struct MobileEgressSummary: Codable, Equatable, Sendable {
+    var allowSync: Bool
+    var upstreamMode: String
+    var upstreamHost: String
+    var upstreamPort: Int
+    var directReachable: Bool
+    var expectedEgressIP: String
+    var enabledProviderPacks: [String]
+    var protectedDomainCount: Int
+    var timezone: String
+    var locale: String
+    var note: String
+
+    enum CodingKeys: String, CodingKey {
+        case allowSync = "allow_sync"
+        case upstreamMode = "upstream_mode"
+        case upstreamHost = "upstream_host"
+        case upstreamPort = "upstream_port"
+        case directReachable = "direct_reachable"
+        case expectedEgressIP = "expected_egress_ip"
+        case enabledProviderPacks = "enabled_provider_packs"
+        case protectedDomainCount = "protected_domain_count"
+        case timezone
+        case locale
+        case note
+    }
+
+    init(
+        allowSync: Bool = true,
+        upstreamMode: String = "local-proxy",
+        upstreamHost: String = "",
+        upstreamPort: Int = 0,
+        directReachable: Bool = false,
+        expectedEgressIP: String = "",
+        enabledProviderPacks: [String] = ["claude"],
+        protectedDomainCount: Int = 0,
+        timezone: String = "",
+        locale: String = "",
+        note: String = ""
+    ) {
+        self.allowSync = allowSync
+        self.upstreamMode = upstreamMode
+        self.upstreamHost = upstreamHost
+        self.upstreamPort = upstreamPort
+        self.directReachable = directReachable
+        self.expectedEgressIP = expectedEgressIP
+        self.enabledProviderPacks = enabledProviderPacks
+        self.protectedDomainCount = protectedDomainCount
+        self.timezone = timezone
+        self.locale = locale
+        self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        allowSync = try c.decodeIfPresent(Bool.self, forKey: .allowSync) ?? true
+        upstreamMode = try c.decodeIfPresent(String.self, forKey: .upstreamMode) ?? "local-proxy"
+        upstreamHost = try c.decodeIfPresent(String.self, forKey: .upstreamHost) ?? ""
+        upstreamPort = try c.decodeIfPresent(Int.self, forKey: .upstreamPort) ?? 0
+        directReachable = try c.decodeIfPresent(Bool.self, forKey: .directReachable) ?? false
+        expectedEgressIP = try c.decodeIfPresent(String.self, forKey: .expectedEgressIP) ?? ""
+        enabledProviderPacks = try c.decodeIfPresent([String].self, forKey: .enabledProviderPacks) ?? ["claude"]
+        protectedDomainCount = try c.decodeIfPresent(Int.self, forKey: .protectedDomainCount) ?? 0
+        timezone = try c.decodeIfPresent(String.self, forKey: .timezone) ?? ""
+        locale = try c.decodeIfPresent(String.self, forKey: .locale) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+}
+
+struct SecurityAlert: Codable, Equatable, Identifiable, Sendable {
+    var seq: UInt64
+    var id: String
+    var severity: String // critical | warning | info
+    var category: String // egress_drift | host_direct_leak | quota_high | split_ip_fence | approval_pending
+    var title: String
+    var detail: String
+    var profile: String
+    var createdAt: String
+    var acknowledged: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case seq
+        case id
+        case severity
+        case category
+        case title
+        case detail
+        case profile
+        case createdAt = "created_at"
+        case acknowledged
+    }
+
+    init(
+        seq: UInt64 = 0,
+        id: String = "",
+        severity: String = "warning",
+        category: String = "",
+        title: String = "",
+        detail: String = "",
+        profile: String = "",
+        createdAt: String = "",
+        acknowledged: Bool = false
+    ) {
+        self.seq = seq
+        self.id = id
+        self.severity = severity
+        self.category = category
+        self.title = title
+        self.detail = detail
+        self.profile = profile
+        self.createdAt = createdAt
+        self.acknowledged = acknowledged
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seq = try c.decodeIfPresent(UInt64.self, forKey: .seq) ?? 0
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        severity = try c.decodeIfPresent(String.self, forKey: .severity) ?? "warning"
+        category = try c.decodeIfPresent(String.self, forKey: .category) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        profile = try c.decodeIfPresent(String.self, forKey: .profile) ?? ""
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        acknowledged = try c.decodeIfPresent(Bool.self, forKey: .acknowledged) ?? false
+    }
+}
+
+struct ApprovalRequest: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var action: String
+    var summary: String
+    var detail: String
+    var requestedBy: String
+    var status: String
+    var createdAt: String
+    var expiresAt: String
+    var resolvedAt: String?
+    var resolvedBy: String?
+    var biometricVerified: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case action
+        case summary
+        case detail
+        case requestedBy = "requested_by"
+        case status
+        case createdAt = "created_at"
+        case expiresAt = "expires_at"
+        case resolvedAt = "resolved_at"
+        case resolvedBy = "resolved_by"
+        case biometricVerified = "biometric_verified"
+    }
+
+    init(
+        id: String = "",
+        action: String = "",
+        summary: String = "",
+        detail: String = "",
+        requestedBy: String = "",
+        status: String = "pending",
+        createdAt: String = "",
+        expiresAt: String = "",
+        resolvedAt: String? = nil,
+        resolvedBy: String? = nil,
+        biometricVerified: Bool? = nil
+    ) {
+        self.id = id
+        self.action = action
+        self.summary = summary
+        self.detail = detail
+        self.requestedBy = requestedBy
+        self.status = status
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.resolvedAt = resolvedAt
+        self.resolvedBy = resolvedBy
+        self.biometricVerified = biometricVerified
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        action = try c.decodeIfPresent(String.self, forKey: .action) ?? ""
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        requestedBy = try c.decodeIfPresent(String.self, forKey: .requestedBy) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "pending"
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        expiresAt = try c.decodeIfPresent(String.self, forKey: .expiresAt) ?? ""
+        resolvedAt = try c.decodeIfPresent(String.self, forKey: .resolvedAt)
+        resolvedBy = try c.decodeIfPresent(String.self, forKey: .resolvedBy)
+        biometricVerified = try c.decodeIfPresent(Bool.self, forKey: .biometricVerified)
+    }
+}
+
+struct GuardEvent: Codable, Equatable, Sendable {
+    var type: String
+    var seq: UInt64
+    var hostID: String?
+    var alert: SecurityAlert?
+    var approval: ApprovalRequest?
+    var alerts: [SecurityAlert]?
+    var pendingApprovals: [ApprovalRequest]?
+    var message: String?
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case seq
+        case hostID = "host_id"
+        case alert
+        case approval
+        case alerts
+        case pendingApprovals = "pending_approvals"
+        case message
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+        seq = try c.decodeIfPresent(UInt64.self, forKey: .seq) ?? 0
+        hostID = try c.decodeIfPresent(String.self, forKey: .hostID)
+        alert = try c.decodeIfPresent(SecurityAlert.self, forKey: .alert)
+        approval = try c.decodeIfPresent(ApprovalRequest.self, forKey: .approval)
+        alerts = try c.decodeIfPresent([SecurityAlert].self, forKey: .alerts)
+        pendingApprovals = try c.decodeIfPresent([ApprovalRequest].self, forKey: .pendingApprovals)
+        message = try c.decodeIfPresent(String.self, forKey: .message)
     }
 }
 
@@ -565,6 +826,9 @@ struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
     var runningDesktopPID: String
     var planLabel: String
     var email: String
+    var emailHash: String
+    var leaseState: String // active | standby | fenced
+    var fencedReason: String
     var accountAgeText: String
     var usage: UsageData
 
@@ -576,6 +840,9 @@ struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
         case runningDesktopPID = "running_desktop_pid"
         case planLabel = "plan_label"
         case email
+        case emailHash = "email_hash"
+        case leaseState = "lease_state"
+        case fencedReason = "fenced_reason"
         case accountAgeText = "account_age_text"
         case usage
     }
@@ -588,6 +855,9 @@ struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
         runningDesktopPID: String = "",
         planLabel: String = "",
         email: String = "",
+        emailHash: String = "",
+        leaseState: String = "",
+        fencedReason: String = "",
         accountAgeText: String = "",
         usage: UsageData = UsageData()
     ) {
@@ -598,6 +868,9 @@ struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
         self.runningDesktopPID = runningDesktopPID
         self.planLabel = planLabel
         self.email = email
+        self.emailHash = emailHash
+        self.leaseState = leaseState.isEmpty ? (active ? "active" : "standby") : leaseState
+        self.fencedReason = fencedReason
         self.accountAgeText = accountAgeText
         self.usage = usage
     }
@@ -611,6 +884,10 @@ struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
         runningDesktopPID = try c.decodeIfPresent(String.self, forKey: .runningDesktopPID) ?? ""
         planLabel = try c.decodeIfPresent(String.self, forKey: .planLabel) ?? ""
         email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+        emailHash = try c.decodeIfPresent(String.self, forKey: .emailHash) ?? ""
+        let decodedLease = try c.decodeIfPresent(String.self, forKey: .leaseState) ?? ""
+        leaseState = decodedLease.isEmpty ? ((active || !runningDesktopPID.isEmpty) ? "active" : "standby") : decodedLease
+        fencedReason = try c.decodeIfPresent(String.self, forKey: .fencedReason) ?? ""
         accountAgeText = try c.decodeIfPresent(String.self, forKey: .accountAgeText) ?? ""
         usage = try c.decodeIfPresent(UsageData.self, forKey: .usage) ?? UsageData()
     }
@@ -728,14 +1005,65 @@ struct UsageData: Codable, Equatable, Sendable {
     }
 }
 
-struct ActionRequest: Encodable {
+struct ActionRequest: Encodable, Equatable, Sendable {
     let action: String
     var profile: String?
     var reason: String?
     var locked: Bool?
     var enabled: Bool?
+    var approvalID: String?
+    var alertID: String?
+    var biometricVerified: Bool?
+    var releaseFence: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case action
+        case profile
+        case reason
+        case locked
+        case enabled
+        case approvalID = "approval_id"
+        case alertID = "alert_id"
+        case biometricVerified = "biometric_verified"
+        case releaseFence = "release_fence"
+    }
 }
 
 struct APIErrorPayload: Decodable {
     let error: String?
+}
+
+struct WorkstationSession: Identifiable, Equatable, Sendable {
+    var id: String { record.id }
+    var record: PairingRecord
+    var state: PeaceState?
+    var isOffline: Bool
+    var lastSyncedAt: Date?
+
+    var displayHostName: String {
+        if let name = state?.hostName, !name.isEmpty { return name }
+        return record.hostLabel
+    }
+
+    var hostID: String {
+        if let hid = state?.hostID, !hid.isEmpty { return hid }
+        return record.baseURL
+    }
+}
+
+struct FleetConflictHost: Equatable, Identifiable, Sendable {
+    var id: String { sessionID }
+    let sessionID: String
+    let hostID: String
+    let hostName: String
+    let egressIP: String
+    let profileName: String
+    let runningDesktopPID: String
+}
+
+struct FleetConflict: Equatable, Identifiable, Sendable {
+    var id: String { emailHash }
+    let emailHash: String
+    let accountLabel: String
+    let hosts: [FleetConflictHost]
 }

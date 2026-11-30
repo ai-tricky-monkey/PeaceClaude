@@ -753,7 +753,7 @@ func TestRenderPACDesktopModeRoutesClaudeTelemetryBlockedAndDirectIntranet(t *te
 	cfg.Shield.ExtraBlockedDomains = []string{"tracker.example"}
 
 	desktopPAC := RenderPAC(cfg, "desktop")
-	if !strings.Contains(desktopPAC, "PeaceGate PAC (mode=desktop)") {
+	if !strings.Contains(desktopPAC, "PeaceClaude PAC (mode=desktop)") {
 		t.Fatalf("expected mode=desktop header in PAC:\n%s", desktopPAC)
 	}
 	for _, wantDomain := range []string{
@@ -776,7 +776,7 @@ func TestRenderPACDesktopModeRoutesClaudeTelemetryBlockedAndDirectIntranet(t *te
 
 	// Standard host-browser mode ("claude") must keep third-party sentry.io DIRECT.
 	claudePAC := RenderPAC(cfg, "claude")
-	if !strings.Contains(claudePAC, "PeaceGate PAC (mode=claude)") {
+	if !strings.Contains(claudePAC, "PeaceClaude PAC (mode=claude)") {
 		t.Fatalf("expected mode=claude header in PAC:\n%s", claudePAC)
 	}
 	if strings.Contains(claudePAC, `"sentry.io"`) || strings.Contains(claudePAC, `"tracker.example"`) {
@@ -2503,5 +2503,80 @@ func TestWireInspectConnPoisonedStateNeverResetsOnIdle(t *testing.T) {
 	n3, err3 := wc.Read(buf)
 	if n3 != 0 || err3 != io.EOF {
 		t.Fatalf("expected (0, io.EOF) on subsequent Read of poisoned conn, got (%d, %v)", n3, err3)
+	}
+}
+
+func evalPACFindProxy(t *testing.T, script, targetURL, host string) string {
+	t.Helper()
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node binary unavailable for PAC JS evaluation")
+	}
+	harness := `
+const vm = require('vm');
+const pac = process.argv[1];
+const targetURL = process.argv[2];
+const targetHost = process.argv[3];
+const ctx = {
+  isPlainHostName: h => h.indexOf('.') === -1,
+  dnsDomainIs: (h, d) => h.length >= d.length && h.slice(h.length - d.length) === d,
+  isInNet: (h, net, mask) => {
+    const parts = h.split('.');
+    if (parts.length !== 4 || parts.some(p => !/^\d+$/.test(p))) return false;
+    const toNum = ip => ip.split('.').reduce((a, b) => ((a << 8) + Number(b)) >>> 0, 0);
+    return (toNum(h) & toNum(mask)) === (toNum(net) & toNum(mask));
+  },
+};
+vm.createContext(ctx);
+vm.runInContext(pac, ctx);
+console.log(ctx.FindProxyForURL(targetURL, targetHost));
+`
+	cmd := exec.Command("node", "-e", harness, script, targetURL, host)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node eval PAC failed: %v\n%s", err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestRenderMobilePACScopedAndFailClosed(t *testing.T) {
+	cfg := config.Default()
+	cfg.Shield.EnabledProviderPacks = []string{"claude", "openai"}
+	direct := []string{"accounts.google.com", "feishu.cn", "wechat.com", "apple.com"}
+
+	script := RenderMobilePAC(cfg, "direct-socks5", "203.0.113.5", 1080, direct, false)
+	if strings.Contains(script, "; DIRECT") {
+		t.Fatalf("mobile PAC must NEVER fall back to DIRECT in PROXY string:\n%s", script)
+	}
+
+	if got := evalPACFindProxy(t, script, "https://api.anthropic.com/v1/messages", "api.anthropic.com"); got != "SOCKS5 203.0.113.5:1080; SOCKS 203.0.113.5:1080" {
+		t.Fatalf("api.anthropic.com got %q, want SOCKS5 upstream", got)
+	}
+	if got := evalPACFindProxy(t, script, "https://api.openai.com/v1/responses", "api.openai.com"); got != "SOCKS5 203.0.113.5:1080; SOCKS 203.0.113.5:1080" {
+		t.Fatalf("api.openai.com got %q, want SOCKS5 upstream", got)
+	}
+	if got := evalPACFindProxy(t, script, "https://160.79.104.5/v1/messages", "160.79.104.5"); got != "SOCKS5 203.0.113.5:1080; SOCKS 203.0.113.5:1080" {
+		t.Fatalf("Anthropic CIDR IP got %q, want SOCKS5 upstream", got)
+	}
+	for _, d := range []string{"accounts.google.com", "im.feishu.cn", "wx.wechat.com", "apple.com", "example.org"} {
+		if got := evalPACFindProxy(t, script, "https://"+d+"/", d); got != "DIRECT" {
+			t.Fatalf("non-AI domain %q got %q, want DIRECT", d, got)
+		}
+	}
+
+	// Fail-closed locked mode routes AI domains into RFC 1122 discard blackhole 127.0.0.1:9.
+	lockedScript := RenderMobilePAC(cfg, "direct-socks5", "203.0.113.5", 1080, direct, true)
+	if got := evalPACFindProxy(t, lockedScript, "https://claude.ai/chat", "claude.ai"); got != "PROXY 127.0.0.1:9" {
+		t.Fatalf("fail-closed locked AI domain got %q, want PROXY 127.0.0.1:9", got)
+	}
+	if got := evalPACFindProxy(t, lockedScript, "https://feishu.cn/", "feishu.cn"); got != "DIRECT" {
+		t.Fatalf("fail-closed lock must still keep non-AI domain feishu.cn DIRECT, got %q", got)
+	}
+
+	// When ProxyAuthDomains is enabled, accounts.google.com joins protected routing.
+	cfgAuth := config.Default()
+	cfgAuth.Shield.ProxyAuthDomains = true
+	authScript := RenderMobilePAC(cfgAuth, "direct-http", "198.51.100.7", 8080, direct, false)
+	if got := evalPACFindProxy(t, authScript, "https://accounts.google.com/o/oauth2", "accounts.google.com"); got != "PROXY 198.51.100.7:8080" {
+		t.Fatalf("ProxyAuthDomains=true expected accounts.google.com via PROXY, got %q", got)
 	}
 }

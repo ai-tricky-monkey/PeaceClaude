@@ -75,7 +75,7 @@ func TestProvidersAndIntegrationsAPI(t *testing.T) {
 	// /peacegate.pac is an alias of /peaceclaude.pac
 	c1, pac1 := get("/peacegate.pac")
 	c2, pac2 := get("/peaceclaude.pac")
-	if c1 != 200 || c2 != 200 || pac1 != pac2 || !strings.Contains(pac1, "PeaceGate PAC") {
+	if c1 != 200 || c2 != 200 || pac1 != pac2 || !strings.Contains(pac1, "PeaceClaude PAC") {
 		t.Fatalf("PAC alias mismatch: %d %d", c1, c2)
 	}
 	if strings.Contains(pac1, "chatgpt.com") {

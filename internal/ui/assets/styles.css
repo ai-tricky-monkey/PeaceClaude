@@ -194,6 +194,7 @@ html[data-texture="linen-weave"] body::before,
   position: sticky;
   top: 0;
   height: 100vh;
+  z-index: 45;
 }
 
 .brand-head {
@@ -399,7 +400,8 @@ html[data-texture="linen-weave"] body::before,
   position: absolute;
   left: 0;
   right: auto;
-  width: max(100%, 284px);
+  width: max(100%, 300px);
+  max-width: calc(100vw - 32px);
   bottom: calc(100% + var(--sp-2));
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
@@ -2408,7 +2410,70 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   .roster-row { grid-template-columns: 1fr; }
 }
 
-/* ===== PeaceGate · 工作台接入 (tab-integrations) ===== */
+/* ===== PeaceClaude · 工作台接入 (tab-integrations) ===== */
+.int-subnav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin: 0 calc(var(--sp-6) * -1) var(--sp-4);
+  padding: var(--sp-2) var(--sp-6);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.int-subtabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.int-subtabs::-webkit-scrollbar { display: none; }
+.int-subtabs button {
+  gap: 6px;
+  padding: 0 12px;
+  height: 32px;
+}
+.int-subtabs button .nav-ico {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.int-sub-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.3;
+  background: var(--bg-subtle);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.int-subtabs button.active .int-sub-badge {
+  background: rgba(128, 128, 128, 0.16);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.int-sub-badge.has-update,
+.int-subtabs button.active .int-sub-badge.has-update {
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+.int-subnav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+.int-sub-panel.hidden { display: none !important; }
+
 .int-section { margin-bottom: var(--sp-4); }
 .int-section .card-head p code,
 .int-alias-note code { font-family: var(--code-font); font-size: 12px; color: var(--accent); }
@@ -2558,7 +2623,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   .int-restart { margin-left: 0; }
 }
 
-/* ===== PeaceGate · 本机 AI CLI 版本与一键升级 ===== */
+/* ===== PeaceClaude · 本机 AI CLI 版本与一键升级 ===== */
 .cli-tools-meta {
   font-size: 12.5px;
   color: var(--muted);
@@ -2696,11 +2761,50 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   max-height: 160px;
   overflow: auto;
 }
+@keyframes pcSpin {
+  to { transform: rotate(360deg); }
+}
+.btn-spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-top-color: transparent;
+  animation: pcSpin 750ms linear infinite;
+}
+.btn-spinner-xs {
+  width: 10px;
+  height: 10px;
+  border-width: 1.6px;
+}
+.btn.is-loading {
+  gap: 6px;
+  cursor: progress;
+}
+.btn.is-loading:disabled {
+  opacity: 0.78;
+  cursor: progress;
+}
+.status-tag.is-upgrading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cli-tool-card.is-upgrading {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner { animation-duration: 2.4s; }
+}
 @media (max-width: 820px) {
   .cli-tools-grid { grid-template-columns: 1fr; }
 }
 
-/* === PeaceGate Multi-AI Center, Drawer, Textures & Arc Space Grouping === */
+/* === PeaceClaude Multi-AI Center, Drawer, Textures & Arc Space Grouping === */
 .live-theme-stage {
   position: relative;
 }
@@ -3016,6 +3120,28 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   justify-content: flex-end;
   gap: 6px;
 }
+.prod-profile-expand-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-top: 2px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-sec);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.prod-profile-expand-btn:hover {
+  background: var(--bg-card);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* Workbench CLI Auth Alert & Idempotent Notice */
 .int-auth-alert {
@@ -3315,6 +3441,11 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   .home-prod-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
+  .int-subnav-bar {
+    position: static;
+    margin: 0 -12px var(--sp-4);
+    padding: var(--sp-2) 12px;
+  }
   .home-prod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prod-matrix-grid { grid-template-columns: 1fr; }
   .texture-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

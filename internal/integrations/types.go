@@ -425,12 +425,12 @@ func enrichClaudeCLIAuth(st *ClientStatus, cfg *config.Config) {
 	st.CLIAuthProfile = prof
 	st.CLIAuthLoggedIn = strings.TrimSpace(token) != ""
 	if !st.CLIAuthLoggedIn {
-		cmd := "peacegate cli auth login"
+		cmd := "peaceclaude cli auth login"
 		if cfg == nil || prof != strings.TrimSpace(cfg.ActiveProfile) {
-			cmd = "peacegate cli --profile " + prof + " auth login"
+			cmd = "peaceclaude cli --profile " + prof + " auth login"
 		}
 		st.CLIAuthCommand = cmd
-		st.CLIAuthHint = fmt.Sprintf("当前绑定档案 @%s 的 Claude Code CLI 尚未登录（Desktop 登录态与 CLI 登录态相互独立；为防跨号串凭据，PeaceGate 不会自动复用 ~/.claude）。请在终端执行 %s 完成登录。", prof, cmd)
+		st.CLIAuthHint = fmt.Sprintf("当前绑定档案 @%s 的 Claude Code CLI 尚未登录（Desktop 登录态与 CLI 登录态相互独立；为防跨号串凭据，PeaceClaude 不会自动复用 ~/.claude）。请在终端执行 %s 完成登录。", prof, cmd)
 	}
 }
 
@@ -677,7 +677,7 @@ func sandboxGuard(o EnvOptions) error {
 	}
 	rel, err := filepath.Rel(o.HomeDir, config.BaseDir())
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("PeaceGate 数据目录 %s 不在用户主目录 %s 内，出于安全拒绝改写 Orca / T3 Code / claude 命令（沙盒或非标准 HOME；确需执行请设置 PEACEGATE_ALLOW_FOREIGN_HOME=1）", config.BaseDir(), o.HomeDir)
+		return fmt.Errorf("PeaceClaude 数据目录 %s 不在用户主目录 %s 内，出于安全拒绝改写 Orca / T3 Code / claude 命令（沙盒或非标准 HOME；确需执行请设置 PEACEGATE_ALLOW_FOREIGN_HOME=1）", config.BaseDir(), o.HomeDir)
 	}
 	return nil
 }

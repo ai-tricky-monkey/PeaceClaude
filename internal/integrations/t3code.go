@@ -242,11 +242,11 @@ func t3State(settings map[string]any, cfg *config.Config, claudeBin, claudeDir s
 				if bound != "" {
 					issues = append(issues, fmt.Sprintf("Claude 绑定的档案为 %q，当前使用档案为 %q，需同步", bound, cfg.ActiveProfile))
 				} else {
-					issues = append(issues, fmt.Sprintf("T3 Code 的 homePath (%q) 不是有效的 PeaceGate 隔离档案目录，需重新同步", home))
+					issues = append(issues, fmt.Sprintf("T3 Code 的 homePath (%q) 不是有效的 PeaceClaude 隔离档案目录，需重新同步", home))
 				}
 			}
 			if strVal(c["binaryPath"]) != claudeBin {
-				issues = append(issues, "T3 Code 的 claude 可执行文件未指向 PeaceGate 启动器")
+				issues = append(issues, "T3 Code 的 claude 可执行文件未指向 PeaceClaude 启动器")
 			}
 		}
 		if p == "codex" {
@@ -321,7 +321,7 @@ func InspectT3Code(cfg *config.Config, opts EnvOptions) ClientStatus {
 	st.InSync = st.Integrated && len(issues) == 0
 	switch {
 	case !st.Integrated:
-		st.Status, st.Summary = "not_integrated", "T3 Code 内的 AI 提供方尚未经过 PeaceGate"
+		st.Status, st.Summary = "not_integrated", "T3 Code 内的 AI 提供方尚未经过 PeaceClaude"
 	case !st.InSync:
 		st.Status, st.Summary = "out_of_sync", strings.Join(issues, "；")
 	default:
@@ -578,7 +578,7 @@ func ApplyT3Code(cfg *config.Config, opts EnvOptions, ao ApplyOptions) ApplyResu
 		res.Restarted = true
 	}
 	res.OK = true
-	res.Message = fmt.Sprintf("T3 Code 已接入 PeaceGate（%s）", strings.Join(providers, " / "))
+	res.Message = fmt.Sprintf("T3 Code 已接入 PeaceClaude（%s）", strings.Join(providers, " / "))
 	return res
 }
 

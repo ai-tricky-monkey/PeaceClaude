@@ -454,7 +454,7 @@
         </div>
 
         <div class="grid-asym-7-5 appearance-layout">
-          <!-- Left Stage: Real Miniature PeaceGate Instrument Canvas + 6 Presets -->
+          <!-- Left Stage: Real Miniature PeaceClaude Instrument Canvas + 6 Presets -->
           <div class="stack">
             <div class="card studio-stage-card">
               <div class="stage-toolbar">
@@ -617,68 +617,96 @@
             <h1>AI 产品与工作台</h1>
             <p class="muted">统一管理 Claude、Antigravity、GPT·Codex、Gemini CLI、Cursor 的域包开关、隔离 Profile 路径与工作台一键接入</p>
           </div>
-          <div class="btn-row">
-            <button class="btn btn-primary" id="btn-int-apply-all" type="button" data-int-act="apply-all">全部一键接入</button>
-          </div>
         </div>
 
-        <div class="card int-section">
-          <div class="card-head">
-            <div>
-              <h2>受护 AI 产品矩阵（域包 · 实时流量 · 隔离 Profile）</h2>
-              <p class="muted">按 AI 产品统一控制静态出口域包、独立 Profile 路径与 CLI 启动入口。Claude 为必选，<code>accounts.google.com</code> 登录页默认走本机直连。</p>
-            </div>
-            <div class="btn-row">
+        <div class="int-subnav-bar" id="int-subnav-bar">
+          <div class="segmented int-subtabs" id="int-subtabs" role="tablist" aria-label="AI 产品与工作台视图">
+            <button type="button" class="active" role="tab" aria-selected="true" data-int-sub="products">
+              <span class="nav-ico" data-icon="layers"></span>
+              <span>受护 AI 产品</span>
+              <span class="int-sub-badge" id="int-sub-badge-products">—</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-int-sub="workbench">
+              <span class="nav-ico" data-icon="plug"></span>
+              <span>工作台接入</span>
+              <span class="int-sub-badge" id="int-sub-badge-workbench">—</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-int-sub="cli">
+              <span class="nav-ico" data-icon="terminal"></span>
+              <span>CLI 版本与更新</span>
+              <span class="int-sub-badge" id="int-sub-badge-cli">—</span>
+            </button>
+          </div>
+          <div class="int-subnav-actions">
+            <div class="btn-row" data-int-actions="products">
               <button class="btn btn-secondary btn-sm" id="btn-products-refresh" type="button">刷新矩阵</button>
             </div>
-          </div>
-          <div class="prod-matrix-grid" id="int-products-matrix"><p class="muted">正在读取 AI 产品矩阵…</p></div>
-        </div>
-
-        <div class="card int-section" id="cli-tools-card">
-          <div class="card-head">
-            <div>
-              <h2>本机 AI CLI 版本与更新</h2>
-              <p class="muted">自动识别本机 Claude Code、Codex 与 Gemini CLI 的真实版本与更新；升级 Claude 后自动保持静态 IP 门禁包装，升级 Codex 不破坏本地 wrapper</p>
+            <div class="btn-row hidden" data-int-actions="workbench">
+              <button class="btn btn-primary btn-sm" id="btn-int-apply-all" type="button" data-int-act="apply-all">全部一键接入</button>
             </div>
-            <div class="btn-row">
+            <div class="btn-row hidden" data-int-actions="cli">
               <button class="btn btn-secondary btn-sm" id="btn-cli-tools-check" type="button">检查更新</button>
               <button class="btn btn-primary btn-sm" id="btn-cli-tools-upgrade-all" type="button">全部升级</button>
             </div>
           </div>
-          <div class="cli-tools-meta" id="cli-tools-meta">正在读取本机 CLI 版本…</div>
-          <div class="cli-tools-grid" id="cli-tools-grid"><p class="muted">正在扫描本机 CLI…</p></div>
-          <div class="int-results hidden" id="cli-tools-results" aria-live="polite"></div>
         </div>
 
-        <div class="card int-section">
-          <div class="card-head">
-            <div>
-              <h2>AI 工作台一键接入（幂等）</h2>
-              <p class="muted">重复点击安全幂等：配置未变化时自动跳过，不新建多余备份也不重启应用；同时实时校验所绑隔离档案 CLI 登录状态，随时可「回滚到接入前」</p>
+        <div id="sub-int-products" class="int-sub-panel">
+          <div class="card int-section">
+            <div class="card-head">
+              <div>
+                <h2>受护 AI 产品矩阵（域包 · 实时流量 · 隔离 Profile）</h2>
+                <p class="muted">按 AI 产品统一控制静态出口域包、独立 Profile 路径与 CLI 启动入口。Claude 为必选，<code>accounts.google.com</code> 登录页默认走本机直连。</p>
+              </div>
             </div>
+            <div class="prod-matrix-grid" id="int-products-matrix"><p class="muted">正在读取 AI 产品矩阵…</p></div>
           </div>
-          <div class="int-client-grid" id="int-client-grid"><p class="muted">正在探测工作台…</p></div>
-          <div class="int-results hidden" id="int-results" aria-live="polite"></div>
         </div>
 
-        <div class="card int-section">
-          <div class="card-head">
-            <div>
-              <h2>联动与备份</h2>
-              <p class="muted">切换「当前使用」档案后，已接入的工作台自动重新绑定；运行中的应用不会被强制结束，只会提示需要重启同步</p>
+        <div id="sub-int-workbench" class="int-sub-panel hidden">
+          <div class="card int-section">
+            <div class="card-head">
+              <div>
+                <h2>AI 工作台一键接入（幂等）</h2>
+                <p class="muted">重复点击安全幂等：配置未变化时自动跳过，不新建多余备份也不重启应用；同时实时校验所绑隔离档案 CLI 登录状态，随时可「回滚到接入前」</p>
+              </div>
+            </div>
+            <div class="int-client-grid" id="int-client-grid"><p class="muted">正在探测工作台…</p></div>
+            <div class="int-results hidden" id="int-results" aria-live="polite"></div>
+          </div>
+
+          <div class="card int-section">
+            <div class="card-head">
+              <div>
+                <h2>联动与备份</h2>
+                <p class="muted">切换「当前使用」档案后，已接入的工作台自动重新绑定；运行中的应用不会被强制结束，只会提示需要重启同步</p>
+              </div>
+            </div>
+            <div class="int-link-row">
+              <label class="switch-label" style="color:var(--text);">
+                <span class="switch"><input type="checkbox" id="int-auto-sync" /><span class="slider"></span></span>
+                <span>切换账号档案时自动同步 Orca / T3 Code</span>
+              </label>
+            </div>
+            <div class="int-backup-row">
+              <span class="muted">备份根目录</span>
+              <code class="mono int-path" id="int-backup-root" title="">—</code>
+              <button class="btn btn-ghost btn-sm" type="button" id="btn-int-copy-root">复制</button>
             </div>
           </div>
-          <div class="int-link-row">
-            <label class="switch-label" style="color:var(--text);">
-              <span class="switch"><input type="checkbox" id="int-auto-sync" /><span class="slider"></span></span>
-              <span>切换账号档案时自动同步 Orca / T3 Code</span>
-            </label>
-          </div>
-          <div class="int-backup-row">
-            <span class="muted">备份根目录</span>
-            <code class="mono int-path" id="int-backup-root" title="">—</code>
-            <button class="btn btn-ghost btn-sm" type="button" id="btn-int-copy-root">复制</button>
+        </div>
+
+        <div id="sub-int-cli" class="int-sub-panel hidden">
+          <div class="card int-section" id="cli-tools-card">
+            <div class="card-head">
+              <div>
+                <h2>本机 AI CLI 版本与更新</h2>
+                <p class="muted">自动识别本机 Claude Code、Codex 与 Gemini CLI 的真实版本与更新；升级 Claude 后自动保持静态 IP 门禁包装，升级 Codex 不破坏本地 wrapper</p>
+              </div>
+            </div>
+            <div class="cli-tools-meta" id="cli-tools-meta">正在读取本机 CLI 版本…</div>
+            <div class="cli-tools-grid" id="cli-tools-grid"><p class="muted">正在扫描本机 CLI…</p></div>
+            <div class="int-results hidden" id="cli-tools-results" aria-live="polite"></div>
           </div>
         </div>
       </section>
@@ -773,6 +801,47 @@
               </div>
               <div class="paired-devices-list" id="remote-devices-list">
                 <p class="muted">生成右侧一次性配对通行证并扫码后，设备会话将列于此处，支持随时单台踢除</p>
+              </div>
+            </div>
+
+            <div class="card" id="remote-guard-card">
+              <div class="card-head">
+                <div>
+                  <h2>手机安全联动与多机护栏</h2>
+                  <p class="muted">控制 iPhone 同静态 IP 出口同步、高危解锁 FaceID 审批与跨机账号隔离锁</p>
+                </div>
+                <code class="mono" id="remote-host-id" title="本机唯一工作站标识">host-—</code>
+              </div>
+
+              <div class="kv-list">
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-remote-allow-proxy-sync" checked />
+                  <span>允许 iPhone 同步桌面静态出口与 AI 域规则（仅传输至已配对设备钥匙串）</span>
+                </label>
+                <label class="switch-label" style="color:var(--text); margin-top:8px;">
+                  <input type="checkbox" id="cfg-remote-require-approval" />
+                  <span>解除出口熔断 / 关闭浏览器 PAC 须经手机 FaceID 二次审批（未配对设备时不自锁）</span>
+                </label>
+              </div>
+
+              <div class="section-sep">
+                <div class="card-head" style="margin-bottom:8px;">
+                  <strong style="font-size:13px;">待手机 FaceID 审批队列</strong>
+                  <span class="status-tag muted-tag" id="remote-approvals-count">0 项</span>
+                </div>
+                <div class="kv-list" id="remote-approvals-list">
+                  <p class="muted">暂无待审批请求；开启二次审批后，解除熔断与关闭 PAC 将挂起等待手机确认</p>
+                </div>
+              </div>
+
+              <div class="section-sep">
+                <div class="card-head" style="margin-bottom:8px;">
+                  <strong style="font-size:13px;">多机防 Split-IP 隔离账号</strong>
+                  <span class="status-tag muted-tag" id="remote-fences-count">0 个</span>
+                </div>
+                <div class="kv-list" id="remote-fences-list">
+                  <p class="muted">无被隔离账号；在手机「多机中控」交接账号到其他主机时会自动隔离本机</p>
+                </div>
               </div>
             </div>
           </div>

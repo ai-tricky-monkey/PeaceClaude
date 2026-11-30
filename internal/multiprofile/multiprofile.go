@@ -125,7 +125,7 @@ func Catalog(homeDir string) []ProductSpec {
 			NativeDir:            filepath.Join(home, ".claude"),
 			ProfilesRoot:         config.ProfilesDir(),
 			IsolationNote:        "独立 CLAUDE_CONFIG_DIR、独立 Desktop --user-data-dir、独立隔离浏览器与独立设备指纹（绝不复用宿主机 ~/.claude）",
-			LaunchHint:           "peacegate cli [--profile <name>] / peacegate app",
+			LaunchHint:           "peaceclaude cli [--profile <name>] / peaceclaude app",
 		},
 		{
 			ID:                   "antigravity",
@@ -137,7 +137,7 @@ func Catalog(homeDir string) []ProductSpec {
 			NativeDir:            filepath.Join(home, ".gemini", "antigravity"),
 			ProfilesRoot:         filepath.Join(prodRoot, "antigravity"),
 			IsolationNote:        "default 直接复用本机 ~/.gemini/antigravity（不干扰正在运行的当前会话）；隔离档案通过独立 HOME 沙盒隔离会话与登录态",
-			LaunchHint:           "peacegate run antigravity [--profile <name>]",
+			LaunchHint:           "peaceclaude run antigravity [--profile <name>]",
 		},
 		{
 			ID:                   "codex",
@@ -150,7 +150,7 @@ func Catalog(homeDir string) []ProductSpec {
 			NativeDir:            filepath.Join(home, ".codex"),
 			ProfilesRoot:         filepath.Join(prodRoot, "codex"),
 			IsolationNote:        "原生支持 CODEX_HOME 环境变量；每个隔离档案拥有独立的 auth.json、历史会话与静态 IP 代理启动环境",
-			LaunchHint:           "peacegate run codex [--profile <name>]",
+			LaunchHint:           "peaceclaude run codex [--profile <name>]",
 		},
 		{
 			ID:                   "gemini",
@@ -163,7 +163,7 @@ func Catalog(homeDir string) []ProductSpec {
 			NativeDir:            filepath.Join(home, ".gemini"),
 			ProfilesRoot:         filepath.Join(prodRoot, "gemini"),
 			IsolationNote:        "原生支持 GEMINI_CLI_HOME 父目录隔离（自动在档案根目录下读写 .gemini/oauth_creds.json 与配置），互不覆盖",
-			LaunchHint:           "peacegate run gemini [--profile <name>]",
+			LaunchHint:           "peaceclaude run gemini [--profile <name>]",
 		},
 		{
 			ID:                   "cursor",
@@ -172,7 +172,7 @@ func Catalog(homeDir string) []ProductSpec {
 			SupportsMultiProfile: false,
 			IsolationMode:        "native_only",
 			NativeDir:            filepath.Join(home, ".cursor"),
-			IsolationNote:        "Cursor IDE / Agent 请求经 PeaceGate 静态 IP 域包与工作台代理环境护航，当前保留本机原生配置目录",
+			IsolationNote:        "Cursor IDE / Agent 请求经 PeaceClaude 静态 IP 域包与工作台代理环境护航，当前保留本机原生配置目录",
 			LaunchHint:           "在「AI 工作台一键接入」或系统 PAC 中启用 Cursor 域包护航",
 		},
 	}
@@ -239,20 +239,20 @@ func detectProductAuth(product, rootDir, activeDir string) (bool, string) {
 		if isNonEmptyFile(filepath.Join(activeDir, "auth.json"), 4) {
 			return true, "检测到 auth.json 登录凭据"
 		}
-		return false, "尚未登录（可运行 `peacegate run codex -- login`）"
+		return false, "尚未登录（可运行 `peaceclaude run codex -- login`）"
 	case "gemini":
 		if isNonEmptyFile(filepath.Join(activeDir, "oauth_creds.json"), 4) ||
 			isNonEmptyFile(filepath.Join(activeDir, "google_accounts.json"), 4) {
 			return true, "检测到 Gemini OAuth / 账号凭据"
 		}
-		return false, "尚未登录（首次运行 `peacegate run gemini` 按提示登录）"
+		return false, "尚未登录（首次运行 `peaceclaude run gemini` 按提示登录）"
 	case "antigravity":
 		if isNonEmptyFile(filepath.Join(activeDir, "antigravity_state.pbtxt"), 1) ||
 			isNonEmptyFile(filepath.Join(activeDir, "agyhub_summaries_proto.pb"), 1) ||
 			isNonEmptyFile(filepath.Join(rootDir, ".gemini", "antigravity-cli", "auth.json"), 4) {
 			return true, "检测到 Antigravity 本地会话与状态"
 		}
-		return false, "尚未初始化 Antigravity 状态（运行 `peacegate run antigravity` 初始化）"
+		return false, "尚未初始化 Antigravity 状态（运行 `peaceclaude run antigravity` 初始化）"
 	case "cursor":
 		home := filepath.Dir(activeDir)
 		appSup := filepath.Join(home, "Library", "Application Support", "Cursor")
@@ -270,16 +270,16 @@ func launchCommandFor(product, name string, active bool) string {
 	switch product {
 	case "claude":
 		if active {
-			return "peacegate cli"
+			return "peaceclaude cli"
 		}
-		return "peacegate cli --profile " + name
+		return "peaceclaude cli --profile " + name
 	case "cursor":
 		return "在工作台或 PAC 中启用 Cursor 静态出口护航"
 	default:
 		if active || name == "" {
-			return fmt.Sprintf("peacegate run %s", product)
+			return fmt.Sprintf("peaceclaude run %s", product)
 		}
-		return fmt.Sprintf("peacegate run %s --profile %s", product, name)
+		return fmt.Sprintf("peaceclaude run %s --profile %s", product, name)
 	}
 }
 
@@ -333,7 +333,7 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 		}
 		out := make([]ProductProfile, 0, len(list))
 		for _, p := range list {
-			authHint := "CLI 凭据尚未登录（可执行 `peacegate cli"
+			authHint := "CLI 凭据尚未登录（可执行 `peaceclaude cli"
 			if !p.Active {
 				authHint += " --profile " + p.Name
 			}
@@ -371,7 +371,7 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 			Product:       "cursor",
 			Name:          "default",
 			DisplayName:   "本机原生目录",
-			Note:          "与本机 Cursor 应用共享同一配置目录，经 PeaceGate 域包走静态出口",
+			Note:          "与本机 Cursor 应用共享同一配置目录，经 PeaceClaude 域包走静态出口",
 			IsDefault:     true,
 			IsIsolated:    false,
 			Active:        true,
@@ -665,7 +665,7 @@ func ActiveIsolationEnv(cfg *config.Config, homeDir, product, profileOverride st
 			return p, env, nil
 		}
 	}
-	return ProductProfile{}, nil, fmt.Errorf("%s 档案 %q 不存在（可先运行 `peacegate product-profile %s create %s`）", spec.Name, target, spec.ID, target)
+	return ProductProfile{}, nil, fmt.Errorf("%s 档案 %q 不存在（可先运行 `peaceclaude product-profile %s create %s`）", spec.Name, target, spec.ID, target)
 }
 
 func isWithinDir(root, target string) bool {

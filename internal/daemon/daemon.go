@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"peaceclaude/internal/audit"
+	"peaceclaude/internal/chat"
 	"peaceclaude/internal/clitools"
 	"peaceclaude/internal/config"
 	"peaceclaude/internal/egress"
@@ -49,6 +50,7 @@ type Server struct {
 	integMu         sync.Mutex
 	cliTools        *clitools.Manager
 	cliToolsEnv     clitools.EnvOptions
+	chatRunner      *chat.Runner
 
 	bgMu         sync.Mutex
 	bgCtx        context.Context
@@ -84,6 +86,12 @@ type Server struct {
 	usageMu    sync.RWMutex
 	usageCache map[string]profile.UsageSnapshot
 
+	mobileDocMu     sync.Mutex
+	mobileDocReport host.DoctorReport
+	mobileDocAt     time.Time
+	mobileDocOpen   bool
+	mobileDocProf   string
+
 	remoteMgr        *remote.Manager
 	uiLocked         atomic.Bool
 	restarting       atomic.Bool
@@ -115,6 +123,7 @@ func New(cfg *config.Config, selfBin string) *Server {
 		audit:      store,
 		gateway:    gw,
 		cliTools:   clitools.NewManager(),
+		chatRunner: chat.NewRunner(),
 		bgCtx:      bgCtx,
 		bgCancel:   bgCancel,
 		doneCh:     make(chan struct{}),
@@ -126,7 +135,17 @@ func New(cfg *config.Config, selfBin string) *Server {
 		if !open {
 			closed := gw.CloseProtectedConns()
 			log.Printf("[egress-gate] LOCKED (fail-closed): %s (closed %d active conns)", reason, closed)
-			s.notifyMacOS("PeaceGate 安全熔断", fmt.Sprintf("已阻断 Claude 出站：%s", reason))
+			s.notifyMacOS("PeaceClaude 安全熔断", fmt.Sprintf("已阻断 Claude 出站：%s", reason))
+			if s.remoteMgr != nil {
+				s.remoteMgr.RecordSecurityAlertWithKey(
+					"critical",
+					"egress_drift",
+					"桌面端静态出口异常熔断",
+					reason,
+					cfg.ActiveProfile,
+					"egress_drift|"+reason,
+				)
+			}
 		} else {
 			log.Printf("[egress-gate] OPEN: egress=%s (%s · %s · TZ=%s)",
 				res.EgressIP, res.Country, res.City, gate.Snapshot().EffectiveTimezone)
@@ -134,7 +153,7 @@ func New(cfg *config.Config, selfBin string) *Server {
 				gw.WarmUpstream(ctx)
 			})
 			s.goBG(s.syncNativeBrowserShield)
-			s.notifyMacOS("PeaceGate 恢复放行", fmt.Sprintf("静态 IP 出口就绪：%s (%s)", res.EgressIP, res.Country))
+			s.notifyMacOS("PeaceClaude 恢复放行", fmt.Sprintf("静态 IP 出口就绪：%s (%s)", res.EgressIP, res.Country))
 		}
 	})
 	return s
@@ -594,6 +613,16 @@ func (s *Server) scanDirectSockets() {
 				Action:  "alert",
 				Reason:  "host process connected directly to Anthropic CIDR bypassing proxy",
 			})
+			if s.remoteMgr != nil {
+				s.remoteMgr.RecordSecurityAlertWithKey(
+					"critical",
+					"host_direct_leak",
+					fmt.Sprintf("宿主机进程 %s 绕过代理直连", h.Process),
+					fmt.Sprintf("进程 %s(%s) 直接访问 %s:%s，存在真实出口 IP 暴露风险", h.Process, h.PID, h.DestIP, h.DestPort),
+					"",
+					fmt.Sprintf("host_direct_leak|%s|%s:%s", h.Process, h.DestIP, h.DestPort),
+				)
+			}
 		}
 	}
 }
@@ -762,7 +791,7 @@ func (s *Server) allowAutoPeaceTrigger(now time.Time) bool {
 	if len(s.takeoverAttempts) >= 3 {
 		s.autoPeacePausedUntil = now.Add(10 * time.Minute)
 		log.Printf("[auto-peace] circuit breaker tripped (>=3 triggers in 60s), pausing auto-peace for 10m")
-		s.notifyMacOS("PeaceGate Auto-Peace 已自动暂停", "检测到 60 秒内高频重复触发接管，已保护性暂停 10 分钟防止循环切窗")
+		s.notifyMacOS("PeaceClaude Auto-Peace 已自动暂停", "检测到 60 秒内高频重复触发接管，已保护性暂停 10 分钟防止循环切窗")
 		return false
 	}
 	s.takeoverAttempts = append(s.takeoverAttempts, now)
@@ -868,8 +897,8 @@ func (s *Server) warnUnisolatedDesktop(pids []string) {
 	if os.Getenv("PEACECLAUDE_NO_NOTIFY") == "1" {
 		return
 	}
-	msg := fmt.Sprintf("检测到直接打开了未隔离的原生 Claude.app (PID %s)，可能绕过静态 IP 直连 Anthropic！\n\n点击「立即切换安全模式」将自动关闭原生窗口并用 PeaceGate 隔离重新打开。", strings.Join(pids, ", "))
-	script := fmt.Sprintf(`set choice to button returned of (display alert "PeaceGate 安全警告" message "%s" as warning buttons {"暂时忽略", "立即切换安全模式"} default button "立即切换安全模式")
+	msg := fmt.Sprintf("检测到直接打开了未隔离的原生 Claude.app (PID %s)，可能绕过静态 IP 直连 Anthropic！\n\n点击「立即切换安全模式」将自动关闭原生窗口并用 PeaceClaude 隔离重新打开。", strings.Join(pids, ", "))
+	script := fmt.Sprintf(`set choice to button returned of (display alert "PeaceClaude 安全警告" message "%s" as warning buttons {"暂时忽略", "立即切换安全模式"} default button "立即切换安全模式")
 return choice`, launcher.EscapeAppleScript(msg))
 	s.goBG(func(ctx context.Context) {
 		out, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-e", script).Output()
@@ -979,7 +1008,7 @@ func (s *Server) executeTakeover(ctx context.Context, cfg *config.Config, pids [
 			blockedReason = "Egress Gate 已熔断"
 		}
 		log.Printf("[auto-peace] terminated %d unisolated Claude.app (%s), blocked relaunch: %s", terminated, trigger, blockedReason)
-		s.notifyMacOS("PeaceGate 安全拦截", fmt.Sprintf("已关闭未隔离 Claude.app；因静态 IP 门禁锁定未重开：%s", blockedReason))
+		s.notifyMacOS("PeaceClaude 安全拦截", fmt.Sprintf("已关闭未隔离 Claude.app；因静态 IP 门禁锁定未重开：%s", blockedReason))
 		return terminated, 0, blockedReason, nil
 	}
 
@@ -989,12 +1018,12 @@ func (s *Server) executeTakeover(ctx context.Context, cfg *config.Config, pids [
 	})
 	if launchErr != nil {
 		log.Printf("[auto-peace] relaunch isolated Claude Desktop failed: %v", launchErr)
-		s.notifyMacOS("PeaceGate 接管失败", launchErr.Error())
+		s.notifyMacOS("PeaceClaude 接管失败", launchErr.Error())
 		return terminated, 0, "", launchErr
 	}
 	log.Printf("[auto-peace] %s succeeded: terminated=%d, relaunched isolated Claude Desktop PID=%d profile=%s deepLinks=%d",
 		trigger, terminated, pid, spec.Profile, len(deepLinks))
-	s.notifyMacOS("PeaceGate 已自动接管", fmt.Sprintf("已将误点的原生 Claude.app 切入安全隔离模式 (档案 %s · 出口 %s)",
+	s.notifyMacOS("PeaceClaude 已自动接管", fmt.Sprintf("已将误点的原生 Claude.app 切入安全隔离模式 (档案 %s · 出口 %s)",
 		spec.Profile, s.gate.Snapshot().LastGood.EgressIP))
 	return terminated, pid, "", nil
 }

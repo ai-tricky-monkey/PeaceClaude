@@ -58,7 +58,7 @@ func resolveProductBinary(product, homeDir string, cfg *config.Config, opts Prod
 		return "", fmt.Errorf("未检测到本机 Antigravity CLI (agy)，请确认已安装 ~/.local/bin/agy")
 	default:
 		_ = cfg
-		return "", fmt.Errorf("产品 %s 不支持通过 PeaceGate 直接启动 CLI", product)
+		return "", fmt.Errorf("产品 %s 不支持通过 PeaceClaude 直接启动 CLI", product)
 	}
 }
 
@@ -172,7 +172,7 @@ func LaunchProductCLIWithOptions(ctx context.Context, cfg *config.Config, selfBi
 		return LaunchCLI(ctx, cfg, selfBin, profileName, args, printOnly)
 	}
 	if prod == "cursor" {
-		return fmt.Errorf("Cursor 为 IDE / Agent 工作台，请在 PeaceGate「AI 产品与工作台」中开启静态 IP 域包或接入 Orca / T3 Code")
+		return fmt.Errorf("Cursor 为 IDE / Agent 工作台，请在 PeaceClaude「AI 产品与工作台」中开启静态 IP 域包或接入 Orca / T3 Code")
 	}
 
 	homeDir := strings.TrimSpace(opts.HomeDir)

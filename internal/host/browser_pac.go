@@ -5,8 +5,18 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	"peaceclaude/internal/config"
+)
+
+const activeServicesCacheTTL = 15 * time.Second
+
+var (
+	activeServicesMu       sync.Mutex
+	activeServicesCache    []string
+	activeServicesCachedAt time.Time
 )
 
 type BrowserPACStatus struct {
@@ -60,12 +70,12 @@ func evaluateBrowserPACStatus(cfg *config.Config, st BrowserPACStatus) BrowserPA
 	}
 	if st.MatchesPeace {
 		if cfg != nil && cfg.Shield.ProxyAuthDomains {
-			st.Note = "系统 PAC 已指向 PeaceGate：Claude 与 Google/Apple 登录辅助域将走静态 IP 网关，其余网站保持本机正常网络直连。"
+			st.Note = "系统 PAC 已指向 PeaceClaude：Claude 与 Google/Apple 登录辅助域将走静态 IP 网关，其余网站保持本机正常网络直连。"
 		} else {
-			st.Note = "系统 PAC 已指向 PeaceGate（严格仅 Claude 模式）：仅 Claude/Anthropic 域名与官方 IP 走静态 IP 网关，Google 登录与一切其余网站均走本机正常直连。"
+			st.Note = "系统 PAC 已指向 PeaceClaude（严格仅 Claude 模式）：仅 Claude/Anthropic 域名与官方 IP 走静态 IP 网关，Google 登录与一切其余网站均走本机正常直连。"
 		}
 	} else {
-		st.Note = "普通浏览器目前未绑定 PeaceGate PAC；默认严格仅将 Claude 相关域名路由至静态 IP，可在「网络与策略」或此处一键恢复开启。"
+		st.Note = "普通浏览器目前未绑定 PeaceClaude PAC；默认严格仅将 Claude 相关域名路由至静态 IP，可在「网络与策略」或此处一键恢复开启。"
 	}
 	return st
 }
@@ -164,6 +174,18 @@ func inspectLinuxPAC(_ *config.Config, st BrowserPACStatus) BrowserPACStatus {
 }
 
 func listActiveNetworkServices() []string {
+	activeServicesMu.Lock()
+	if time.Since(activeServicesCachedAt) < activeServicesCacheTTL && activeServicesCache != nil {
+		cp := append([]string(nil), activeServicesCache...)
+		activeServicesMu.Unlock()
+		return cp
+	}
+	activeServicesMu.Unlock()
+
+	return listActiveNetworkServicesFresh()
+}
+
+func listActiveNetworkServicesFresh() []string {
 	out, err := exec.Command("networksetup", "-listallnetworkservices").Output()
 	if err != nil {
 		return nil
@@ -195,6 +217,10 @@ func listActiveNetworkServices() []string {
 			}
 		}
 	}
+	activeServicesMu.Lock()
+	activeServicesCache = append([]string(nil), services...)
+	activeServicesCachedAt = time.Now()
+	activeServicesMu.Unlock()
 	return services
 }
 
@@ -251,7 +277,7 @@ func SetSystemBrowserPAC(cfg *config.Config, enabled bool, dryRun bool) (Browser
 		return InspectBrowserPAC(cfg), cmds, nil
 	}
 
-	services := listActiveNetworkServices()
+	services := listActiveNetworkServicesFresh()
 	if len(services) == 0 {
 		return InspectBrowserPAC(cfg), nil, fmt.Errorf("未检测到活跃的 macOS 网络服务（如 Wi-Fi / 以太网）")
 	}

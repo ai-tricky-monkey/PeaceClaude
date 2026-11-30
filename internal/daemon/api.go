@@ -29,6 +29,7 @@ import (
 	"peaceclaude/internal/policy"
 	"peaceclaude/internal/profile"
 	"peaceclaude/internal/proxy"
+	"peaceclaude/internal/remote"
 	"peaceclaude/internal/ui"
 	"peaceclaude/internal/version"
 )
@@ -78,6 +79,9 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/appearance", s.handleAppearanceGet)
 	mux.HandleFunc("/api/appearance/update", s.withCSRF(s.handleAppearanceUpdate))
 	mux.HandleFunc("/api/remote", s.handleRemoteStatus)
+	mux.HandleFunc("/api/remote/approvals", s.handleRemoteApprovals)
+	mux.HandleFunc("/api/remote/security-policy", s.withCSRF(s.handleRemoteSecurityPolicy))
+	mux.HandleFunc("/api/remote/fences/release", s.withCSRF(s.handleRemoteFenceRelease))
 	mux.HandleFunc("/api/remote/pair", s.withCSRF(s.handleRemotePairCreate))
 	mux.HandleFunc("/api/remote/revoke", s.withCSRF(s.handleRemoteRevoke))
 	mux.HandleFunc("/api/remote/relay", s.withCSRF(s.handleRemoteRelayUpdate))
@@ -107,6 +111,10 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/mobile/api/redeem", s.withCSRF(s.handleMobileRedeem))
 	mux.HandleFunc("/mobile/api/state", s.withMobileAuth(s.handleMobileState))
 	mux.HandleFunc("/mobile/api/action", s.withMobileAuth(s.handleMobileAction))
+	mux.HandleFunc("/mobile/api/egress-profile", s.withMobileAuth(s.handleMobileEgressProfile))
+	mux.HandleFunc("/mobile/api/pac", s.withMobileAuth(s.handleMobilePAC))
+	mux.HandleFunc("/mobile/api/events", s.withMobileAuth(s.handleMobileEvents))
+	s.registerMobileChatRoutes(mux)
 	mux.Handle("/", ui.Handler())
 	return mux
 }
@@ -362,6 +370,24 @@ func (s *Server) handleLock(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	cfg := s.configSnapshot()
+	if !body.Locked && cfg.Remote.RequireMobileApproval && s.remoteMgr != nil && s.remoteMgr.HasPairedDevices() {
+		req := s.remoteMgr.CreateApprovalRequest(
+			"unlock_gate",
+			"桌面端请求解除出口熔断锁定",
+			"已开启手机二次确认策略，请打开手机端 PeaceClaude 通过 FaceID 确认放行出站网关",
+			"local_console",
+			map[string]any{"locked": false, "reason": body.Reason},
+			remote.DefaultApprovalTTL,
+		)
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"ok":                false,
+			"approval_required": true,
+			"approval":          req,
+			"message":           "已发送至手机端 PeaceClaude，请使用 FaceID 批准解除熔断",
+		})
+		return
+	}
 	s.gate.SetManualLock(body.Locked, body.Reason)
 	closed := 0
 	if body.Locked {
@@ -598,7 +624,7 @@ func computeAccountSecurity(cfg *config.Config, prof profile.Profile, runningPID
 	if !vm.PeacePFAnchorExists && !vm.LegacyPFAnchorExists {
 		deduct(12, "未安装内核 pf 防直连护盾")
 	} else if !vm.PeacePFAnchorExists && vm.LegacyPFAnchorExists {
-		deduct(8, "仅存在旧版 pf，建议授权安装 PeaceGate pf 规则")
+		deduct(8, "仅存在旧版 pf，建议授权安装 PeaceClaude pf 规则")
 	}
 	if !cfg.Shield.TelemetryShield {
 		deduct(5, "未开启遥测屏蔽盾")
@@ -682,9 +708,9 @@ func (s *Server) buildAccountView(cfg *config.Config, p profile.Profile, rep hos
 	if len(pids) > 0 {
 		runningPID = pids[0]
 	}
-	cliCmd := "peacegate cli --profile " + p.Name
+	cliCmd := "peaceclaude cli --profile " + p.Name
 	if p.Name == cfg.ActiveProfile {
-		cliCmd = "peacegate cli"
+		cliCmd = "peaceclaude cli"
 	}
 	return accountView{
 		Profile:           p,
@@ -970,6 +996,16 @@ func (s *Server) handleProfileUse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(body.Name)
+	if s.remoteMgr != nil {
+		if fence, fenced := s.remoteMgr.IsProfileFenced(name); fenced {
+			writeJSON(w, http.StatusLocked, map[string]any{
+				"error":  fmt.Sprintf("账号 %s 已被手机中控台远程隔离（防多机 Split-IP）：%s", name, fence.Reason),
+				"fenced": true,
+				"fence":  fence,
+			})
+			return
+		}
+	}
 	s.mu.Lock()
 	next := *s.cfg
 	if _, err := profile.Ensure(&next, name, ""); err != nil {
@@ -1325,6 +1361,20 @@ func (s *Server) handleLaunchDesktop(w http.ResponseWriter, r *http.Request) {
 		writeDecodeJSONError(w, err)
 		return
 	}
+	targetProfile := strings.TrimSpace(body.Profile)
+	if targetProfile == "" {
+		targetProfile = s.configSnapshot().ActiveProfile
+	}
+	if s.remoteMgr != nil && targetProfile != "" {
+		if fence, fenced := s.remoteMgr.IsProfileFenced(targetProfile); fenced {
+			writeJSON(w, http.StatusPreconditionFailed, map[string]any{
+				"error":  fmt.Sprintf("账号 %s 已被手机中控台远程隔离（防多机 Split-IP）：%s", targetProfile, fence.Reason),
+				"fenced": true,
+				"fence":  fence,
+			})
+			return
+		}
+	}
 	switched := false
 	if body.SetActive && strings.TrimSpace(body.Profile) != "" {
 		s.mu.Lock()
@@ -1427,6 +1477,23 @@ func (s *Server) handleBrowserPAC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.configSnapshot()
+	if !wantEnabled && cfg.Remote.RequireMobileApproval && s.remoteMgr != nil && s.remoteMgr.HasPairedDevices() {
+		req := s.remoteMgr.CreateApprovalRequest(
+			"disable_pac",
+			"桌面端请求关闭系统浏览器 PAC 盾牌",
+			"关闭系统 PAC 将导致系统浏览器直连风险，请打开手机端 PeaceClaude 通过 FaceID 确认",
+			"local_console",
+			map[string]any{"enabled": false},
+			remote.DefaultApprovalTTL,
+		)
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"ok":                false,
+			"approval_required": true,
+			"approval":          req,
+			"message":           "已发送至手机端 PeaceClaude，请使用 FaceID 批准关闭 PAC 盾牌",
+		})
+		return
+	}
 	st, _, err := host.SetSystemBrowserPAC(&cfg, wantEnabled, false)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -1765,7 +1832,7 @@ func (s *Server) handleServiceAutostart(w http.ResponseWriter, r *http.Request) 
 		if stBefore.LaunchAgentLoaded {
 			msg = "已开启开机自启守护（LaunchAgent 已注册并托管当前服务）"
 		} else {
-			msg = "已写入 LaunchAgent 开机自启配置；下次启动 PeaceGate.app 或运行 `peacegate service ensure-autostart` 时将自动接入 launchd 托管"
+			msg = "已写入 LaunchAgent 开机自启配置；下次启动 PeaceClaude.app 或运行 `peaceclaude service ensure-autostart` 时将自动接入 launchd 托管"
 		}
 	} else {
 		if err := launcher.DisableLaunchAgentAutostart(); err != nil {

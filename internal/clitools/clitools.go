@@ -746,7 +746,7 @@ func inspectClaude(o EnvOptions, spec toolSpec, dirs []string) ToolStatus {
 		if wrapperPath != "" {
 			st.BinaryPath = wrapperPath
 			st.WrapperPath = wrapperPath
-			st.Note = "仅检测到 PeaceGate 包装器，未找到真实 Claude Code CLI"
+			st.Note = "仅检测到 PeaceClaude 包装器，未找到真实 Claude Code CLI"
 		} else {
 			st.Note = "未检测到本机 Claude Code CLI"
 		}
@@ -893,7 +893,7 @@ func (st *ToolStatus) populateUpgradePlan(o EnvOptions, spec toolSpec, dirs []st
 		st.CanUpgrade = true
 		st.UpgradeCommand = fmt.Sprintf("%s update", st.Command)
 		if st.WrapperPath != "" {
-			st.Note = "经 PeaceGate 静态 IP 包装运行，升级后将自动恢复包装器"
+			st.Note = "经 PeaceClaude 静态 IP 包装运行，升级后将自动恢复包装器"
 		}
 	case MethodNPM:
 		if st.npmBinPath == "" {
@@ -1032,7 +1032,7 @@ func fetchBody(ctx context.Context, o EnvOptions, targetURL string, useProxy boo
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "PeaceGate-CLITools/0.3")
+	req.Header.Set("User-Agent", "PeaceClaude-CLITools/0.3")
 	resp, err := httpClientFor(o, useProxy).Do(req)
 	if err != nil {
 		return nil, err

@@ -157,7 +157,7 @@ func usageText() string {
 
 守护服务与安全门禁:
   service [start|stop|restart|status|install|ensure-autostart|run]  管理后台 Fail-Closed 本地安全网关 (HTTP/SOCKS5/PAC/自启)
-  remote [status|enable|disable|pair]            管理手机端 PeaceSwitch 配对监听与一次性 QR 凭证
+  remote [status|enable|disable|pair]            管理手机端 PeaceClaude 配对监听与一次性 QR 凭证
   lock [reason]                                  立即紧急熔断（阻断一切出站并切断活跃连接）
   unlock                                         解除手动熔断并立即重检静态 IP 出口
   config [show|set-upstream|import-clash|gateway|set]  管理 Webshare / Clash 静态 IP 上游与测速
@@ -172,7 +172,7 @@ func usageText() string {
   logs [-n 80]                                   查看守护进程日志
 
 安装与维护:
-  setup [--no-launchd] [--no-app] [--app]       一键初始化配置、安装后台服务与 PeaceGate.app
+  setup [--no-launchd] [--no-app] [--app]       一键初始化配置、安装后台服务与 PeaceClaude.app
   uninstall [--purge-data] [--no-app] [--app]    卸载后台服务与 .app 启动器（默认保留档案数据）
   version                                        显示版本信息
 `
@@ -1659,8 +1659,8 @@ func runSetup(
 ) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	noLaunchd := fs.Bool("no-launchd", false, "跳过安装 LaunchAgent 开机自启")
-	noApp := fs.Bool("no-app", false, "跳过安装 PeaceGate.app 启动器")
-	forceApp := fs.Bool("app", false, "强制安装 PeaceGate.app（即使处于自定义隔离目录）")
+	noApp := fs.Bool("no-app", false, "跳过安装 PeaceClaude.app 启动器")
+	forceApp := fs.Bool("app", false, "强制安装 PeaceClaude.app（即使处于自定义隔离目录）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -1686,7 +1686,7 @@ func runSetup(
 	skipApp := *noApp
 	if !skipApp && config.HasCustomHomeEnv() && !*forceApp {
 		skipApp = true
-		fmt.Println("ℹ 检测到自定义隔离目录 (PEACEGATE_HOME/PEACECLAUDE_HOME)，已启用沙盒保护并跳过修改全局 /Applications/PeaceGate.app（如需强制安装请传 --app）")
+		fmt.Println("ℹ 检测到自定义隔离目录 (PEACECLAUDE_HOME/PEACEGATE_HOME)，已启用沙盒保护并跳过修改全局 /Applications/PeaceClaude.app（如需强制安装请传 --app）")
 	}
 	if !skipApp && installApp != nil {
 		fmt.Println("→ 生成 macOS 隔离桌面启动器…")
@@ -1713,7 +1713,7 @@ func runSetup(
 	fmt.Printf("  - 本地 Web 控制台:  %s\n", st.ControlURL)
 	fmt.Printf("  - 安全代理端口:     HTTP %s | SOCKS5 %s\n", st.HTTPProxyURL, st.SOCKS5ProxyURL)
 	fmt.Printf("  - 启动隔离 CLI:     peaceclaude cli\n")
-	fmt.Printf("  - 启动隔离 Desktop: 双击 PeaceGate.app 或运行 `peaceclaude app`\n")
+	fmt.Printf("  - 启动隔离 Desktop: 双击 PeaceClaude.app 或运行 `peaceclaude app`\n")
 	fmt.Printf("  - 运行安全体检:     peaceclaude doctor\n")
 	return nil
 }
@@ -1725,8 +1725,8 @@ func cmdUninstall(args []string) error {
 func runUninstall(args []string, appDirs []string, uninstallService func(*config.Config) error) error {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	purge := fs.Bool("purge-data", false, "同时删除 ~/.peaceclaude 全部档案和日志")
-	noApp := fs.Bool("no-app", false, "跳过移除 PeaceGate.app 启动器")
-	forceApp := fs.Bool("app", false, "强制移除 PeaceGate.app 启动器（即使处于自定义隔离目录）")
+	noApp := fs.Bool("no-app", false, "跳过移除 PeaceClaude.app 启动器")
+	forceApp := fs.Bool("app", false, "强制移除 PeaceClaude.app 启动器（即使处于自定义隔离目录）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -1755,7 +1755,7 @@ func runUninstall(args []string, appDirs []string, uninstallService func(*config
 	skipApp := *noApp
 	if !skipApp && config.HasCustomHomeEnv() && !*forceApp {
 		skipApp = true
-		fmt.Println("ℹ 检测到自定义隔离目录 (PEACEGATE_HOME/PEACECLAUDE_HOME)，已启用沙盒保护并跳过移除全局 /Applications/PeaceGate.app（如需强制移除请传 --app）")
+		fmt.Println("ℹ 检测到自定义隔离目录 (PEACECLAUDE_HOME/PEACEGATE_HOME)，已启用沙盒保护并跳过移除全局 /Applications/PeaceClaude.app（如需强制移除请传 --app）")
 	}
 	var removedApps []string
 	var rmErr error

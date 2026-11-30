@@ -380,7 +380,7 @@ func (m *Manager) Status(cfg *config.Config, listenAddr string) RemoteStatus {
 // CreatePairTicket issues a single-use 120-second pairing code & scannable SVG QR payload.
 func (m *Manager) CreatePairTicket(ctx context.Context, cfg *config.Config, hostOverride string) (*PairTicket, error) {
 	if cfg.Remote.RelayMode == "official" {
-		return nil, errors.New("PeaceGate 为开源零虚拟机本地网关，尚无托管商业官方公网中继；请选用「本机局域网 / Tailscale 直连」或配置「自建兼容中继」")
+		return nil, errors.New("PeaceClaude 为开源零虚拟机本地网关，尚无托管商业官方公网中继；请选用「本机局域网 / Tailscale 直连」或配置「自建兼容中继」")
 	}
 
 	secret, err := randomSecret(24)

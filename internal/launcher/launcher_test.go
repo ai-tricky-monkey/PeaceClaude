@@ -326,7 +326,7 @@ func TestCFBundleBuildVersionAndSelfContainedAppBundle(t *testing.T) {
 	if !strings.Contains(plistStr, "<string>"+version.Version+"</string>") {
 		t.Fatalf("Info.plist missing version %q: %s", version.Version, plistStr)
 	}
-	bundledBin := filepath.Join(appDir, "Contents", "Resources", "bin", "peacegate")
+	bundledBin := filepath.Join(appDir, "Contents", "Resources", "bin", "peaceclaude")
 	info, err := os.Stat(bundledBin)
 	if err != nil {
 		t.Fatalf("expected bundled CLI at %s: %v", bundledBin, err)
@@ -334,11 +334,13 @@ func TestCFBundleBuildVersionAndSelfContainedAppBundle(t *testing.T) {
 	if info.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("expected bundled CLI executable, mode=%v", info.Mode())
 	}
-	if legacy, err := os.Stat(filepath.Join(appDir, "Contents", "Resources", "bin", "peaceclaude")); err != nil || legacy.Size() != info.Size() {
-		t.Fatalf("expected legacy bin/peaceclaude symlink to bundled CLI: %v", err)
+	for _, alias := range []string{"pclaude", "peacegate", "pgate"} {
+		if legacy, err := os.Stat(filepath.Join(appDir, "Contents", "Resources", "bin", alias)); err != nil || legacy.Size() != info.Size() {
+			t.Fatalf("expected compat bin/%s symlink to bundled CLI: %v", alias, err)
+		}
 	}
-	if filepath.Base(appDir) != "PeaceGate.app" {
-		t.Fatalf("expected PeaceGate.app, got %s", appDir)
+	if filepath.Base(appDir) != "PeaceClaude.app" {
+		t.Fatalf("expected PeaceClaude.app, got %s", appDir)
 	}
 	gotContent, err := os.ReadFile(bundledBin)
 	if err != nil {
@@ -900,8 +902,8 @@ func TestInstallDesktopLauncherAppToCleansLegacyBundles(t *testing.T) {
 	if err := os.WriteFile(outsideFile, []byte("intact"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.RemoveAll(filepath.Join(stageDir, "PeaceClaude.app"))
-	if err := os.Symlink(outsideKeep, filepath.Join(stageDir, "PeaceClaude.app")); err != nil {
+	_ = os.RemoveAll(filepath.Join(stageDir, "PeaceGate.app"))
+	if err := os.Symlink(outsideKeep, filepath.Join(stageDir, "PeaceGate.app")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -910,7 +912,7 @@ func TestInstallDesktopLauncherAppToCleansLegacyBundles(t *testing.T) {
 		t.Fatalf("InstallDesktopLauncherAppTo: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(appDir, "Contents", "Info.plist")); err != nil {
-		t.Fatalf("expected PeaceGate.app Info.plist: %v", err)
+		t.Fatalf("expected PeaceClaude.app Info.plist: %v", err)
 	}
 	for _, legacyName := range LegacyLauncherAppNames {
 		legacyPath := filepath.Join(stageDir, legacyName)

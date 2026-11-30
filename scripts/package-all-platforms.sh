@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package multi-platform PeaceGate archives for Linux (amd64/arm64 + Ubuntu .deb) and Windows (amd64/arm64).
+# Package multi-platform PeaceClaude archives for Linux (amd64/arm64 + Ubuntu .deb) and Windows (amd64/arm64).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,32 +54,32 @@ copy_docs() {
 echo "→ Building multi-platform archives v${VER} (${COMMIT})..."
 
 for arch in amd64 arm64; do
-  stage="${WORK}/peacegate-v${VER}-linux-${arch}"
+  stage="${WORK}/peaceclaude-v${VER}-linux-${arch}"
   mkdir -p "${stage}"
-  (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/peacegate" ./cmd/peaceclaude)
-  chmod 755 "${stage}/peacegate"
-  for alias in pgate peaceclaude pclaude; do ln -sf peacegate "${stage}/${alias}"; done
+  (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/peaceclaude" ./cmd/peaceclaude)
+  chmod 755 "${stage}/peaceclaude"
+  for alias in pclaude peacegate pgate; do ln -sf peaceclaude "${stage}/${alias}"; done
   copy_docs "${stage}"
-  tar -C "${WORK}" -czf "${OUT_DIR}/PeaceGate-v${VER}-linux-${arch}.tar.gz" "peacegate-v${VER}-linux-${arch}"
-  "${ROOT}/scripts/build-deb.sh" "${VER}" "${arch}" "${stage}/peacegate" "${OUT_DIR}"
+  tar -C "${WORK}" -czf "${OUT_DIR}/PeaceClaude-v${VER}-linux-${arch}.tar.gz" "peaceclaude-v${VER}-linux-${arch}"
+  "${ROOT}/scripts/build-deb.sh" "${VER}" "${arch}" "${stage}/peaceclaude" "${OUT_DIR}"
   echo "  ✔ linux/${arch}: tar.gz + .deb"
 done
 
 for arch in amd64 arm64; do
-  stage="${WORK}/peacegate-v${VER}-windows-${arch}"
+  stage="${WORK}/peaceclaude-v${VER}-windows-${arch}"
   mkdir -p "${stage}"
-  (cd "${ROOT}" && CGO_ENABLED=0 GOOS=windows GOARCH="${arch}" go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/peacegate.exe" ./cmd/peaceclaude)
+  (cd "${ROOT}" && CGO_ENABLED=0 GOOS=windows GOARCH="${arch}" go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/peaceclaude.exe" ./cmd/peaceclaude)
   copy_docs "${stage}"
-  (cd "${WORK}" && zip -rq "${OUT_DIR}/PeaceGate-v${VER}-windows-${arch}.zip" "peacegate-v${VER}-windows-${arch}")
+  (cd "${WORK}" && zip -rq "${OUT_DIR}/PeaceClaude-v${VER}-windows-${arch}.zip" "peaceclaude-v${VER}-windows-${arch}")
   echo "  ✔ windows/${arch}: .zip"
 done
 
 (
   cd "${OUT_DIR}"
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 PeaceGate-* > SHA256SUMS.txt
+    shasum -a 256 PeaceClaude-* > SHA256SUMS.txt
   elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum PeaceGate-* > SHA256SUMS.txt
+    sha256sum PeaceClaude-* > SHA256SUMS.txt
   fi
 )
 

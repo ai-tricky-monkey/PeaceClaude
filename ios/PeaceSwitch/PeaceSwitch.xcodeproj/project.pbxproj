@@ -7,22 +7,41 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		007C027941F6DC953DBCCC23 /* BiometricGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B0315FF1D3EE2590483966 /* BiometricGuard.swift */; };
+		0DED8BB73C708C80A4E85068 /* MobileShieldView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD12E8649D091EB7BC8D8D3D /* MobileShieldView.swift */; };
 		1AB365E1CE5A3B58E470FC7B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A8E19DA4F95DD35B8DA09FC6 /* Assets.xcassets */; };
 		1D23E8A4693224810ED4F110 /* PeaceTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96AEE4B3DEDC79C91B95AC4A /* PeaceTheme.swift */; };
 		22FE9C199278D9322A347084 /* PeaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05627530EE924DE6A8049A1B /* PeaceModels.swift */; };
+		2492CF1AB93663E84D4A13B5 /* Socks5WireCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CCB92B435007C1DBDD9D6E /* Socks5WireCodec.swift */; };
 		272129748DF1A8DBDA3C33FB /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1490273C459204BE894F97 /* KeychainStore.swift */; };
 		2DECA189998BA3305CD6F430 /* DemoStateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041CC8E49B88B1211DA72733 /* DemoStateEngine.swift */; };
 		34074927B3F7052CFE5471C8 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 585862998348631A910849DE /* QRScannerView.swift */; };
+		34BD9010B40DCDB9E0CCA65F /* PeaceSwitchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4913F442525302EFD16A017 /* PeaceSwitchUITests.swift */; };
+		360689534D52BCB089528538 /* SecurityGuardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD278162C844BA27A112811E /* SecurityGuardView.swift */; };
 		37AD34935D7C9189F6AA0ED8 /* PeaceSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E972912E3CA0A161AAE0AC30 /* PeaceSwitchTests.swift */; };
 		3A40DDE29342E7CF6B7DB544 /* SettingsConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4DE42068B26C3E6FFCF68F /* SettingsConnectionView.swift */; };
+		45FB54887522A48AD0F3E240 /* AlertNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DD5FE94177A57A0A9CE0D1D /* AlertNotificationManager.swift */; };
+		4ACBB603634CD0DB367F55CE /* ChatModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0695557C9CE6095D718CC5 /* ChatModels.swift */; };
+		5CAF2064830D62D63F5944EA /* SharedEgressModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A3BE2379F5D58BD50B3F06C /* SharedEgressModels.swift */; };
+		6501A0BD7EFACBD1A6847375 /* Socks5WireCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CCB92B435007C1DBDD9D6E /* Socks5WireCodec.swift */; };
 		6C87D118EE5AB6EF096EA1B0 /* AccountsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76ACB664163A6BAF4EA1772 /* AccountsListView.swift */; };
 		6E95096E78CE4F499ADA66B8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 72615E2363C6C0C5B3903D5C /* PrivacyInfo.xcprivacy */; };
+		794FB05E486090C897DE8E2D /* ChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE544877592741DB6732F22E /* ChatStore.swift */; };
+		8B60DA6D553D5628D23CC8B9 /* PeaceTunnelExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7C9D8ADE634317144AF19F75 /* PeaceTunnelExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		90A0D41BA5EE0A54579017EF /* FleetConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11ACFBF820F5A35EFAECF4C8 /* FleetConsoleView.swift */; };
+		95C4FB20698417B5FE32722D /* RichMessageContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D39882F8DAE640F4A8BF108 /* RichMessageContentView.swift */; };
 		AA41E9DB2BF965BE3D6BA9E1 /* CockpitStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B946E9AB0F1BFB1490B41789 /* CockpitStore.swift */; };
 		AAA3FA3F7B421DB377F315AB /* CockpitDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC31167FB321A18C9DBB9F3A /* CockpitDashboardView.swift */; };
 		AD9FBDDB18936EC579BB888E /* OnboardingPairView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2D54E07F71BECC59D8A0AA6 /* OnboardingPairView.swift */; };
+		B2CD6735EE61650A5FEC6551 /* FleetConflictDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2045FA5A60BEAA2639B10662 /* FleetConflictDetector.swift */; };
 		B4D9B6A131E585AA025CA815 /* PeaceSwitchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F857F07D30F1DD992F7190 /* PeaceSwitchApp.swift */; };
+		C2DB0876C3CDEBF71B5B6354 /* MobileShieldManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 453FE8BC7D634397805BD5D3 /* MobileShieldManager.swift */; };
 		C9865D9E0BA1C0B054E977D4 /* PeaceAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30FE35EB72A42EDEEA693A83 /* PeaceAPIClient.swift */; };
+		D6501224184799141FEC7D97 /* ChatConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C615A7DBA109CBD1DDF86D4 /* ChatConversationView.swift */; };
+		DD3B96909B0E00E966525AA3 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B5F2DDF5F7317BF96B4C7C /* PacketTunnelProvider.swift */; };
+		F179AE3D88B06D5AD68F5B20 /* ChatSessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71090CFF44C30A50CEC10981 /* ChatSessionsView.swift */; };
 		F85B7C061763C0986E9AF841 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95FFD179B13CE19C9FDC5113 /* MainTabView.swift */; };
+		FD8E5E7936146416120DFC17 /* SharedEgressModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A3BE2379F5D58BD50B3F06C /* SharedEgressModels.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,27 +52,75 @@
 			remoteGlobalIDString = C9222ACF2405663AF57762C8;
 			remoteInfo = PeaceSwitch;
 		};
+		988A2D98A01AB43BC29BA1CB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E44E9A0D5BE6A5BAE01AA278 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3B413004B9D5CDB42E077C2D;
+			remoteInfo = PeaceTunnelExtension;
+		};
+		D9AD081EA4F78A6ACF88BADA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E44E9A0D5BE6A5BAE01AA278 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C9222ACF2405663AF57762C8;
+			remoteInfo = PeaceSwitch;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7491DA2D357AECBAAE88CAC5 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				8B60DA6D553D5628D23CC8B9 /* PeaceTunnelExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		041CC8E49B88B1211DA72733 /* DemoStateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoStateEngine.swift; sourceTree = "<group>"; };
 		05627530EE924DE6A8049A1B /* PeaceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceModels.swift; sourceTree = "<group>"; };
+		106FD63D43665C2A76C142C1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		11ACFBF820F5A35EFAECF4C8 /* FleetConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetConsoleView.swift; sourceTree = "<group>"; };
+		1A3BE2379F5D58BD50B3F06C /* SharedEgressModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedEgressModels.swift; sourceTree = "<group>"; };
+		2045FA5A60BEAA2639B10662 /* FleetConflictDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetConflictDetector.swift; sourceTree = "<group>"; };
 		30F857F07D30F1DD992F7190 /* PeaceSwitchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceSwitchApp.swift; sourceTree = "<group>"; };
 		30FE35EB72A42EDEEA693A83 /* PeaceAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceAPIClient.swift; sourceTree = "<group>"; };
 		33395CA282ABF72807A3F09E /* PeaceSwitchTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PeaceSwitchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		453FE8BC7D634397805BD5D3 /* MobileShieldManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileShieldManager.swift; sourceTree = "<group>"; };
+		46CCB92B435007C1DBDD9D6E /* Socks5WireCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Socks5WireCodec.swift; sourceTree = "<group>"; };
 		585862998348631A910849DE /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
+		5DA58D27D8B42B34F12BDB4D /* PeaceTunnelExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PeaceTunnelExtension.entitlements; sourceTree = "<group>"; };
+		65C570500B731E8C076A89DA /* PeaceSwitchUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PeaceSwitchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		6C615A7DBA109CBD1DDF86D4 /* ChatConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatConversationView.swift; sourceTree = "<group>"; };
+		71090CFF44C30A50CEC10981 /* ChatSessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSessionsView.swift; sourceTree = "<group>"; };
 		72615E2363C6C0C5B3903D5C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		78B0315FF1D3EE2590483966 /* BiometricGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricGuard.swift; sourceTree = "<group>"; };
+		7C9D8ADE634317144AF19F75 /* PeaceTunnelExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PeaceTunnelExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BBFF06BA0BEA855A94BD473 /* PeaceSwitch.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PeaceSwitch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		95FFD179B13CE19C9FDC5113 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		96AEE4B3DEDC79C91B95AC4A /* PeaceTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceTheme.swift; sourceTree = "<group>"; };
+		9D39882F8DAE640F4A8BF108 /* RichMessageContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichMessageContentView.swift; sourceTree = "<group>"; };
+		9DD5FE94177A57A0A9CE0D1D /* AlertNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertNotificationManager.swift; sourceTree = "<group>"; };
 		9F1490273C459204BE894F97 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A3B5F2DDF5F7317BF96B4C7C /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		A8E19DA4F95DD35B8DA09FC6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AE0695557C9CE6095D718CC5 /* ChatModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModels.swift; sourceTree = "<group>"; };
 		B2D54E07F71BECC59D8A0AA6 /* OnboardingPairView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingPairView.swift; sourceTree = "<group>"; };
 		B946E9AB0F1BFB1490B41789 /* CockpitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitStore.swift; sourceTree = "<group>"; };
 		BC31167FB321A18C9DBB9F3A /* CockpitDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDashboardView.swift; sourceTree = "<group>"; };
+		BE544877592741DB6732F22E /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
 		D76ACB664163A6BAF4EA1772 /* AccountsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsListView.swift; sourceTree = "<group>"; };
 		DA4DE42068B26C3E6FFCF68F /* SettingsConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsConnectionView.swift; sourceTree = "<group>"; };
+		DD12E8649D091EB7BC8D8D3D /* MobileShieldView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileShieldView.swift; sourceTree = "<group>"; };
+		E4913F442525302EFD16A017 /* PeaceSwitchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceSwitchUITests.swift; sourceTree = "<group>"; };
 		E972912E3CA0A161AAE0AC30 /* PeaceSwitchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeaceSwitchTests.swift; sourceTree = "<group>"; };
+		FD278162C844BA27A112811E /* SecurityGuardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityGuardView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -72,6 +139,8 @@
 				009D31F0476053F429EE7015 /* Resources */,
 				9B365FFC7B8E671D50059827 /* Sources */,
 				8C4E8B7893E1AB953A91969B /* Tests */,
+				658C0EDA561EFD45A633F6B2 /* TunnelExtension */,
+				A1B05D2EDBA4AD41F4FDBE15 /* UITests */,
 				403464A92F1F5F26F888BE54 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -79,9 +148,19 @@
 		29877201DFE8FEF20EEF0469 /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
+				BE544877592741DB6732F22E /* ChatStore.swift */,
 				B946E9AB0F1BFB1490B41789 /* CockpitStore.swift */,
 			);
 			path = ViewModels;
+			sourceTree = "<group>";
+		};
+		32081DD020B5288DDA946CFD /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				1A3BE2379F5D58BD50B3F06C /* SharedEgressModels.swift */,
+				46CCB92B435007C1DBDD9D6E /* Socks5WireCodec.swift */,
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		403464A92F1F5F26F888BE54 /* Products */ = {
@@ -89,6 +168,8 @@
 			children = (
 				8BBFF06BA0BEA855A94BD473 /* PeaceSwitch.app */,
 				33395CA282ABF72807A3F09E /* PeaceSwitchTests.xctest */,
+				65C570500B731E8C076A89DA /* PeaceSwitchUITests.xctest */,
+				7C9D8ADE634317144AF19F75 /* PeaceTunnelExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -97,19 +178,36 @@
 			isa = PBXGroup;
 			children = (
 				D76ACB664163A6BAF4EA1772 /* AccountsListView.swift */,
+				6C615A7DBA109CBD1DDF86D4 /* ChatConversationView.swift */,
+				71090CFF44C30A50CEC10981 /* ChatSessionsView.swift */,
 				BC31167FB321A18C9DBB9F3A /* CockpitDashboardView.swift */,
+				11ACFBF820F5A35EFAECF4C8 /* FleetConsoleView.swift */,
 				95FFD179B13CE19C9FDC5113 /* MainTabView.swift */,
+				DD12E8649D091EB7BC8D8D3D /* MobileShieldView.swift */,
 				B2D54E07F71BECC59D8A0AA6 /* OnboardingPairView.swift */,
 				30F857F07D30F1DD992F7190 /* PeaceSwitchApp.swift */,
 				585862998348631A910849DE /* QRScannerView.swift */,
+				9D39882F8DAE640F4A8BF108 /* RichMessageContentView.swift */,
+				FD278162C844BA27A112811E /* SecurityGuardView.swift */,
 				DA4DE42068B26C3E6FFCF68F /* SettingsConnectionView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
 		};
+		658C0EDA561EFD45A633F6B2 /* TunnelExtension */ = {
+			isa = PBXGroup;
+			children = (
+				106FD63D43665C2A76C142C1 /* Info.plist */,
+				A3B5F2DDF5F7317BF96B4C7C /* PacketTunnelProvider.swift */,
+				5DA58D27D8B42B34F12BDB4D /* PeaceTunnelExtension.entitlements */,
+			);
+			path = TunnelExtension;
+			sourceTree = "<group>";
+		};
 		89795FA0856B0284E596C80A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				AE0695557C9CE6095D718CC5 /* ChatModels.swift */,
 				05627530EE924DE6A8049A1B /* PeaceModels.swift */,
 			);
 			path = Models;
@@ -128,11 +226,20 @@
 			children = (
 				89795FA0856B0284E596C80A /* Models */,
 				FD401B403A012036F199DFED /* Services */,
+				32081DD020B5288DDA946CFD /* Shared */,
 				B1728A094649CB57E6AF7AED /* Theme */,
 				29877201DFE8FEF20EEF0469 /* ViewModels */,
 				4AD7815E30633EEC19529373 /* Views */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		A1B05D2EDBA4AD41F4FDBE15 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				E4913F442525302EFD16A017 /* PeaceSwitchUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 		B1728A094649CB57E6AF7AED /* Theme */ = {
@@ -146,8 +253,12 @@
 		FD401B403A012036F199DFED /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				9DD5FE94177A57A0A9CE0D1D /* AlertNotificationManager.swift */,
+				78B0315FF1D3EE2590483966 /* BiometricGuard.swift */,
 				041CC8E49B88B1211DA72733 /* DemoStateEngine.swift */,
+				2045FA5A60BEAA2639B10662 /* FleetConflictDetector.swift */,
 				9F1490273C459204BE894F97 /* KeychainStore.swift */,
+				453FE8BC7D634397805BD5D3 /* MobileShieldManager.swift */,
 				30FE35EB72A42EDEEA693A83 /* PeaceAPIClient.swift */,
 			);
 			path = Services;
@@ -156,6 +267,41 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0936408EF54FBA79AC272B6C /* PeaceSwitchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 260B77E3B4592B0ED5E99DBD /* Build configuration list for PBXNativeTarget "PeaceSwitchUITests" */;
+			buildPhases = (
+				D6D7B84665D0F0DC2ED8CF7F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DA209E57D40F3D7B697DD69A /* PBXTargetDependency */,
+			);
+			name = PeaceSwitchUITests;
+			packageProductDependencies = (
+			);
+			productName = PeaceSwitchUITests;
+			productReference = 65C570500B731E8C076A89DA /* PeaceSwitchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		3B413004B9D5CDB42E077C2D /* PeaceTunnelExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5882C35BDE4AF551F687C665 /* Build configuration list for PBXNativeTarget "PeaceTunnelExtension" */;
+			buildPhases = (
+				93BD834DBC80F8811C5CA97B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PeaceTunnelExtension;
+			packageProductDependencies = (
+			);
+			productName = PeaceTunnelExtension;
+			productReference = 7C9D8ADE634317144AF19F75 /* PeaceTunnelExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		8267CB3BE3D024CF9E7AEDDB /* PeaceSwitchTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0EE93361350034C725B1EA76 /* Build configuration list for PBXNativeTarget "PeaceSwitchTests" */;
@@ -180,10 +326,12 @@
 			buildPhases = (
 				F5D7634FF8AD4A7F7ED9A205 /* Sources */,
 				1E42B8B7A08F5D3199207A04 /* Resources */,
+				7491DA2D357AECBAAE88CAC5 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1B3DCADC3D9C78F7764F67E /* PBXTargetDependency */,
 			);
 			name = PeaceSwitch;
 			packageProductDependencies = (
@@ -201,6 +349,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					0936408EF54FBA79AC272B6C = {
+						TestTargetID = C9222ACF2405663AF57762C8;
+					};
 				};
 			};
 			buildConfigurationList = 285E00CB42814BE8A0021735 /* Build configuration list for PBXProject "PeaceSwitch" */;
@@ -219,6 +370,8 @@
 			targets = (
 				C9222ACF2405663AF57762C8 /* PeaceSwitch */,
 				8267CB3BE3D024CF9E7AEDDB /* PeaceSwitchTests */,
+				0936408EF54FBA79AC272B6C /* PeaceSwitchUITests */,
+				3B413004B9D5CDB42E077C2D /* PeaceTunnelExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -244,23 +397,55 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		93BD834DBC80F8811C5CA97B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD3B96909B0E00E966525AA3 /* PacketTunnelProvider.swift in Sources */,
+				5CAF2064830D62D63F5944EA /* SharedEgressModels.swift in Sources */,
+				2492CF1AB93663E84D4A13B5 /* Socks5WireCodec.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D6D7B84665D0F0DC2ED8CF7F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34BD9010B40DCDB9E0CCA65F /* PeaceSwitchUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F5D7634FF8AD4A7F7ED9A205 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				6C87D118EE5AB6EF096EA1B0 /* AccountsListView.swift in Sources */,
+				45FB54887522A48AD0F3E240 /* AlertNotificationManager.swift in Sources */,
+				007C027941F6DC953DBCCC23 /* BiometricGuard.swift in Sources */,
+				D6501224184799141FEC7D97 /* ChatConversationView.swift in Sources */,
+				4ACBB603634CD0DB367F55CE /* ChatModels.swift in Sources */,
+				F179AE3D88B06D5AD68F5B20 /* ChatSessionsView.swift in Sources */,
+				794FB05E486090C897DE8E2D /* ChatStore.swift in Sources */,
 				AAA3FA3F7B421DB377F315AB /* CockpitDashboardView.swift in Sources */,
 				AA41E9DB2BF965BE3D6BA9E1 /* CockpitStore.swift in Sources */,
 				2DECA189998BA3305CD6F430 /* DemoStateEngine.swift in Sources */,
+				B2CD6735EE61650A5FEC6551 /* FleetConflictDetector.swift in Sources */,
+				90A0D41BA5EE0A54579017EF /* FleetConsoleView.swift in Sources */,
 				272129748DF1A8DBDA3C33FB /* KeychainStore.swift in Sources */,
 				F85B7C061763C0986E9AF841 /* MainTabView.swift in Sources */,
+				C2DB0876C3CDEBF71B5B6354 /* MobileShieldManager.swift in Sources */,
+				0DED8BB73C708C80A4E85068 /* MobileShieldView.swift in Sources */,
 				AD9FBDDB18936EC579BB888E /* OnboardingPairView.swift in Sources */,
 				C9865D9E0BA1C0B054E977D4 /* PeaceAPIClient.swift in Sources */,
 				22FE9C199278D9322A347084 /* PeaceModels.swift in Sources */,
 				B4D9B6A131E585AA025CA815 /* PeaceSwitchApp.swift in Sources */,
 				1D23E8A4693224810ED4F110 /* PeaceTheme.swift in Sources */,
 				34074927B3F7052CFE5471C8 /* QRScannerView.swift in Sources */,
+				95C4FB20698417B5FE32722D /* RichMessageContentView.swift in Sources */,
+				360689534D52BCB089528538 /* SecurityGuardView.swift in Sources */,
 				3A40DDE29342E7CF6B7DB544 /* SettingsConnectionView.swift in Sources */,
+				FD8E5E7936146416120DFC17 /* SharedEgressModels.swift in Sources */,
+				6501A0BD7EFACBD1A6847375 /* Socks5WireCodec.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -271,6 +456,16 @@
 			isa = PBXTargetDependency;
 			target = C9222ACF2405663AF57762C8 /* PeaceSwitch */;
 			targetProxy = 31EAB6E5370E1FB17829CB5C /* PBXContainerItemProxy */;
+		};
+		A1B3DCADC3D9C78F7764F67E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3B413004B9D5CDB42E077C2D /* PeaceTunnelExtension */;
+			targetProxy = 988A2D98A01AB43BC29BA1CB /* PBXContainerItemProxy */;
+		};
+		DA209E57D40F3D7B697DD69A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C9222ACF2405663AF57762C8 /* PeaceSwitch */;
+			targetProxy = D9AD081EA4F78A6ACF88BADA /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -291,6 +486,61 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PeaceSwitch.app/PeaceSwitch";
 			};
 			name = Debug;
+		};
+		34D7EF77024D42F776CDF4AE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TunnelExtension/PeaceTunnelExtension.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TunnelExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.peaceclaude.switch.tunnel;
+				PRODUCT_NAME = PeaceTunnelExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		35CDDA96A01DB4FF559290EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.peaceclaude.switch.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PeaceSwitch;
+			};
+			name = Release;
+		};
+		4D48C50417DB35AEF9CBD033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TunnelExtension/PeaceTunnelExtension.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TunnelExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.peaceclaude.switch.tunnel;
+				PRODUCT_NAME = PeaceTunnelExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		61E915BD0FB6F6A6E56BA6CB /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -325,6 +575,9 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = NO;
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -339,7 +592,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -356,6 +609,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/PeaceSwitch.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DEVELOPMENT_ASSET_PATHS = "";
 				GENERATE_INFOPLIST_FILE = NO;
@@ -421,6 +675,9 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = NO;
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -441,7 +698,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -455,10 +712,28 @@
 			};
 			name = Debug;
 		};
+		F62C9A3BEE9B7BAD59263418 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.peaceclaude.switch.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PeaceSwitch;
+			};
+			name = Debug;
+		};
 		FB61125C75AE61CE0576332A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/PeaceSwitch.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DEVELOPMENT_ASSET_PATHS = "";
 				GENERATE_INFOPLIST_FILE = NO;
@@ -486,11 +761,29 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		260B77E3B4592B0ED5E99DBD /* Build configuration list for PBXNativeTarget "PeaceSwitchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F62C9A3BEE9B7BAD59263418 /* Debug */,
+				35CDDA96A01DB4FF559290EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		285E00CB42814BE8A0021735 /* Build configuration list for PBXProject "PeaceSwitch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				D93FEAA5616D987877064895 /* Debug */,
 				61E915BD0FB6F6A6E56BA6CB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5882C35BDE4AF551F687C665 /* Build configuration list for PBXNativeTarget "PeaceTunnelExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34D7EF77024D42F776CDF4AE /* Debug */,
+				4D48C50417DB35AEF9CBD033 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

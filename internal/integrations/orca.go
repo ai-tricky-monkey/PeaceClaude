@@ -210,11 +210,11 @@ func orcaProviderState(settings map[string]any, cfg *config.Config, claudeBin, c
 				if bound != "" {
 					issues = append(issues, fmt.Sprintf("Claude 绑定的档案为 %q，当前使用档案为 %q，需同步", bound, cfg.ActiveProfile))
 				} else {
-					issues = append(issues, fmt.Sprintf("Orca 的 CLAUDE_CONFIG_DIR (%q) 不是有效的 PeaceGate 隔离档案目录，需重新同步", dir))
+					issues = append(issues, fmt.Sprintf("Orca 的 CLAUDE_CONFIG_DIR (%q) 不是有效的 PeaceClaude 隔离档案目录，需重新同步", dir))
 				}
 			}
 			if strVal(asMap(settings["agentCmdOverrides"])["claude"]) != claudeBin {
-				issues = append(issues, "Orca 的 claude 命令未指向 PeaceGate 启动器")
+				issues = append(issues, "Orca 的 claude 命令未指向 PeaceClaude 启动器")
 			}
 		}
 		if p == "codex" {
@@ -260,7 +260,7 @@ func InspectOrca(cfg *config.Config, opts EnvOptions) ClientStatus {
 	st.InSync = st.Integrated && len(issues) == 0
 	switch {
 	case !st.Integrated:
-		st.Status, st.Summary = "not_integrated", "Orca 内的 AI 代理尚未经过 PeaceGate"
+		st.Status, st.Summary = "not_integrated", "Orca 内的 AI 代理尚未经过 PeaceClaude"
 	case !st.InSync:
 		st.Status, st.Summary = "out_of_sync", strings.Join(issues, "；")
 	default:
@@ -507,7 +507,7 @@ func ApplyOrca(cfg *config.Config, opts EnvOptions, ao ApplyOptions) ApplyResult
 		res.Restarted = true
 	}
 	res.OK = true
-	res.Message = fmt.Sprintf("Orca 已接入 PeaceGate（%s）", strings.Join(providers, " / "))
+	res.Message = fmt.Sprintf("Orca 已接入 PeaceClaude（%s）", strings.Join(providers, " / "))
 	return res
 }
 

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN="${ROOT}/bin/peacegate"
+BIN="${ROOT}/bin/peaceclaude"
 TMP_HOME="$(mktemp -d /tmp/peaceclaude-regression.XXXXXX)"
 export PEACECLAUDE_HOME="$TMP_HOME"
 export PEACECLAUDE_NO_NOTIFY=1
@@ -61,7 +61,7 @@ echo "sandbox: $TMP_HOME"
 # 1. Build & smoke --version
 (cd "$ROOT" && go build -o "$BIN" ./cmd/peaceclaude)
 VER_OUT="$("$BIN" --version 2>&1)"
-if [[ "$VER_OUT" == peacegate* ]]; then
+if [[ "$VER_OUT" == peaceclaude* ]]; then
   ok "binary_version" "$VER_OUT"
 else
   fail "binary_version" "unexpected output: $VER_OUT"
@@ -507,15 +507,15 @@ fi
 STAGE_APP_DIR="${TMP_HOME}/stage-app"
 mkdir -p "$STAGE_APP_DIR"
 APP_INSTALL_OUT="$("$BIN" app install --dir "$STAGE_APP_DIR")"
-APP_BUNDLE="${STAGE_APP_DIR}/PeaceGate.app"
+APP_BUNDLE="${STAGE_APP_DIR}/PeaceClaude.app"
 REPO_VER="$(tr -d '[:space:]' < "${ROOT}/VERSION")"
 if [[ -d "$APP_BUNDLE" ]] \
   && grep -q "<string>${REPO_VER}</string>" "${APP_BUNDLE}/Contents/Info.plist" \
-  && [[ -x "${APP_BUNDLE}/Contents/Resources/bin/peacegate" ]] \
-  && [[ -L "${APP_BUNDLE}/Contents/Resources/bin/peaceclaude" ]] \
-  && [[ "$("${APP_BUNDLE}/Contents/Resources/bin/peacegate" --version)" == "peacegate ${REPO_VER} "* ]] \
-  && [[ "$("${APP_BUNDLE}/Contents/Resources/bin/peaceclaude" --version)" == "peacegate ${REPO_VER} "* ]]; then
-  ok "desktop_bundle_self_contained" "PeaceGate.app embeds Info.plist=${REPO_VER}, peacegate, and compat peaceclaude"
+  && [[ -x "${APP_BUNDLE}/Contents/Resources/bin/peaceclaude" ]] \
+  && [[ -L "${APP_BUNDLE}/Contents/Resources/bin/peacegate" ]] \
+  && [[ "$("${APP_BUNDLE}/Contents/Resources/bin/peaceclaude" --version)" == "peaceclaude ${REPO_VER} "* ]] \
+  && [[ "$("${APP_BUNDLE}/Contents/Resources/bin/peacegate" --version)" == "peaceclaude ${REPO_VER} "* ]]; then
+  ok "desktop_bundle_self_contained" "PeaceClaude.app embeds Info.plist=${REPO_VER}, peaceclaude, and compat peacegate"
 else
   fail "desktop_bundle_self_contained" "app bundle check failed ($APP_INSTALL_OUT)"
 fi
@@ -905,7 +905,7 @@ if python3 - "$PROV_GET" "$PROV_UPD" "$PAC_GATE" "$PAC_LEGACY" <<'PY'
 import json, sys, subprocess
 g, u, p1, p2 = json.loads(sys.argv[1]), json.loads(sys.argv[2]), sys.argv[3], sys.argv[4]
 assert len(g.get("packs", [])) == 5 and u.get("ok") is True
-assert p1 == p2 and "PeaceGate PAC" in p1
+assert p1 == p2 and "PeaceClaude PAC" in p1
 js = """
 function dnsDomainIs(host, dom) { return host === dom || host.endsWith(dom); }
 function isInNet() { return false; }

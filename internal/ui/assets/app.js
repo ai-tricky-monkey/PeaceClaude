@@ -30,6 +30,7 @@
     'qr-code': '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
     plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     'refresh-cw': '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   };
 
@@ -46,6 +47,7 @@
   let remoteData = null;
   let currentTab = 'accounts';
   let currentNetSub = 'proxy';
+  let currentIntSub = 'products';
   let currentDetailName = null;
   let lastDetailView = null;
   let pacEnabled = false;
@@ -56,7 +58,7 @@
   let editingSidePinned = false;
   let pairCountdownTimer = null;
 
-  // PeaceGate Bold Color Palettes (6 Light + 6 Dark) + Backward-compatible Alias Maps
+  // PeaceClaude Bold Color Palettes (6 Light + 6 Dark) + Backward-compatible Alias Maps
   const LIGHT_PRESETS = {
     paper: { name: '极简陶土白', desc: '暖白纸张画布配高辨识陶土朱红强调', accent: '#d94826', bg: '#faf6f1', text: '#1c1612' },
     linen: { name: '日光琥珀金', desc: '明亮金杏暖调纸底配浓郁鎏金焦糖焦点', accent: '#c25e00', bg: '#fbf3df', text: '#241908' },
@@ -142,7 +144,7 @@
     const need = (r && Array.isArray(r.sync_results) ? r.sync_results : []).filter((x) => x && x.needs_restart);
     if (!need.length) { if (okMsg) toast(okMsg, 'ok'); return; }
     const names = need.map((x) => INT_CLIENT_NAMES[x.client] || x.client).join('/');
-    toast(`已切换账号，${names} 正在运行，请到「工作台接入」同步当前档案`, 'warn', () => switchTab('integrations'));
+    toast(`已切换账号，${names} 正在运行，请到「工作台接入」同步当前档案`, 'warn', () => switchTab('integrations', 'workbench'));
   }
 
   async function withBtnBusy(btn, busyText, fn) {
@@ -358,7 +360,7 @@
     const trackBg = isLight ? mixHex(c.bg, '#000000', 0.08) : mixHex(c.bg, '#ffffff', 0.09);
     const lineCol = rgbaStr(c.text, tex === 'glass' ? 0.16 : 0.11);
 
-    // Paint Live Miniature PeaceGate Instrument Canvas
+    // Paint Live Miniature PeaceClaude Instrument Canvas
     const stage = $('live-theme-stage');
     if (stage) {
       stage.dataset.texture = tex;
@@ -449,7 +451,7 @@
     if ($('select-code-size')) $('select-code-size').value = String(appearanceState.code_font_size || 12);
   }
 
-  // --- Navigation & Network Subtabs ---
+  // --- Navigation & Subtabs ---
   function switchNetSub(sub) {
     currentNetSub = sub === 'policy' ? 'policy' : 'proxy';
     $('net-subtabs')?.querySelectorAll('button[data-net-sub]').forEach((b) => {
@@ -459,9 +461,36 @@
     $('sub-net-policy')?.classList.toggle('hidden', currentNetSub !== 'policy');
   }
 
-  function switchTab(tab) {
+  function switchIntSub(sub, updateHash = true) {
+    const validSubs = ['products', 'workbench', 'cli'];
+    currentIntSub = validSubs.includes(sub) ? sub : 'products';
+    $('int-subtabs')?.querySelectorAll('button[data-int-sub]').forEach((b) => {
+      const active = b.dataset.intSub === currentIntSub;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    validSubs.forEach((s) => {
+      $(`sub-int-${s}`)?.classList.toggle('hidden', s !== currentIntSub);
+    });
+    document.querySelectorAll('#int-subnav-bar [data-int-actions]').forEach((box) => {
+      box.classList.toggle('hidden', box.dataset.intActions !== currentIntSub);
+    });
+    if (updateHash && currentTab === 'integrations') {
+      history.replaceState(null, '', '#integrations/' + currentIntSub);
+    }
+  }
+
+  function switchTab(tab, sub) {
+    if (typeof tab === 'string' && tab.includes('/')) {
+      const parts = tab.split('/', 2);
+      tab = parts[0];
+      if (!sub && parts[1]) sub = parts[1];
+    }
     if (tab === 'overview' || tab === 'profiles') tab = 'accounts';
-    if (tab === 'providers') tab = 'integrations';
+    if (tab === 'providers') {
+      tab = 'integrations';
+      sub = sub || 'products';
+    }
     if (tab === 'general') {
       tab = 'network';
       switchNetSub('policy');
@@ -479,7 +508,11 @@
     document.querySelectorAll('.tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === `tab-${tab}`);
     });
-    history.replaceState(null, '', '#' + tab);
+    if (tab === 'integrations') {
+      switchIntSub(sub || currentIntSub, false);
+    }
+    const hashTarget = tab === 'integrations' ? `${tab}/${currentIntSub}` : tab;
+    history.replaceState(null, '', '#' + hashTarget);
 
     if (tab === 'accounts') { loadAccounts(false); loadProductsOverview(true); }
     if (tab === 'integrations') loadIntegrationsPage(false);
@@ -1260,8 +1293,103 @@
     $('remote-card-title').textContent = devs.length > 0 ? `一次性配对通行证（已连 ${devs.length} 台）` : '一次性配对通行证';
   }
 
+  let remoteApprovalPollTimer = null;
+  function stopRemoteApprovalPoll() {
+    if (remoteApprovalPollTimer) {
+      clearInterval(remoteApprovalPollTimer);
+      remoteApprovalPollTimer = null;
+    }
+  }
+  function pollRemoteApproval(approvalID, onApproved) {
+    if (!approvalID) return;
+    stopRemoteApprovalPoll();
+    let ticks = 0;
+    remoteApprovalPollTimer = setInterval(async () => {
+      ticks += 1;
+      if (ticks > 65) {
+        stopRemoteApprovalPoll();
+        return;
+      }
+      try {
+        const res = await api(`/api/remote/approvals?id=${encodeURIComponent(approvalID)}`);
+        const req = res.approval;
+        if (!req || req.status === 'pending') return;
+        stopRemoteApprovalPoll();
+        await Promise.allSettled([refreshAll(), loadRemoteGuard()]);
+        if (req.status === 'approved') {
+          if (typeof onApproved === 'function') await onApproved(req);
+        } else if (req.status === 'denied') {
+          toast(`手机端已拒绝审批：${req.summary || req.action}`, 'err');
+        } else if (req.status === 'expired') {
+          toast(`手机审批请求已过期：${req.summary || req.action}`, 'warn');
+        }
+      } catch {
+        // Ignore transient network errors during poll.
+      }
+    }, 2000);
+  }
+
+  function renderRemoteGuard(g) {
+    if (!g) return;
+    if ($('remote-host-id')) $('remote-host-id').textContent = g.host_id || 'host-—';
+    if ($('cfg-remote-allow-proxy-sync')) $('cfg-remote-allow-proxy-sync').checked = g.allow_mobile_proxy_sync !== false;
+    if ($('cfg-remote-require-approval')) $('cfg-remote-require-approval').checked = !!g.require_mobile_approval;
+
+    const approvals = Array.isArray(g.pending_approvals) ? g.pending_approvals : [];
+    if ($('remote-approvals-count')) {
+      $('remote-approvals-count').textContent = `${approvals.length} 项`;
+      $('remote-approvals-count').className = `status-tag ${approvals.length > 0 ? 'warn' : 'muted-tag'}`;
+    }
+    const appListEl = $('remote-approvals-list');
+    if (appListEl) {
+      if (approvals.length > 0) {
+        appListEl.innerHTML = approvals.map((a) => {
+          const leftSec = Math.max(0, Math.round((new Date(a.expires_at).getTime() - Date.now()) / 1000));
+          return `
+            <div class="kv-row">
+              <span><strong>${esc(a.summary || a.action)}</strong> · 剩余 ${leftSec}s</span>
+              <span class="status-tag warn">待手机 FaceID</span>
+            </div>`;
+        }).join('');
+      } else {
+        appListEl.innerHTML = '<p class="muted">暂无待审批请求；开启二次审批后，解除熔断与关闭 PAC 将挂起等待手机确认</p>';
+      }
+    }
+
+    const fenceObj = g.fences && typeof g.fences === 'object' ? Object.values(g.fences) : [];
+    if ($('remote-fences-count')) {
+      $('remote-fences-count').textContent = `${fenceObj.length} 个`;
+      $('remote-fences-count').className = `status-tag ${fenceObj.length > 0 ? 'warn' : 'muted-tag'}`;
+    }
+    const fenceEl = $('remote-fences-list');
+    if (fenceEl) {
+      if (fenceObj.length > 0) {
+        fenceEl.innerHTML = fenceObj.map((f) => `
+          <div class="kv-row">
+            <span><strong>${esc(f.profile)}</strong> · ${esc(f.reason || '多机隔离')}${f.fenced_by_device ? ` (${esc(f.fenced_by_device)})` : ''}</span>
+            <button class="btn btn-secondary btn-sm" data-release-fence="${esc(f.profile)}" type="button">解除隔离</button>
+          </div>`).join('');
+      } else {
+        fenceEl.innerHTML = '<p class="muted">无被隔离账号；在手机「多机中控」交接账号到其他主机时会自动隔离本机</p>';
+      }
+    }
+  }
+
+  async function loadRemoteGuard() {
+    try { renderRemoteGuard(await api('/api/remote/approvals')); } catch {}
+  }
+
   async function loadRemote() {
-    try { renderRemote(await api('/api/remote')); } catch (e) { toast('读取远程配对状态失败: ' + e.message); }
+    try {
+      const [rem, guard] = await Promise.all([
+        api('/api/remote'),
+        api('/api/remote/approvals').catch(() => null),
+      ]);
+      renderRemote(rem);
+      if (guard) renderRemoteGuard(guard);
+    } catch (e) {
+      toast('读取远程配对状态失败: ' + e.message);
+    }
   }
 
   let nativeBrowsersData = null;
@@ -1651,6 +1779,10 @@
     const btn = ev.target.closest('button[data-net-sub]');
     if (btn) switchNetSub(btn.dataset.netSub);
   });
+  $('int-subtabs')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-int-sub]');
+    if (btn) switchIntSub(btn.dataset.intSub);
+  });
 
   // Bottom-Left Command Sheet
   const closeCommandSheet = () => {
@@ -1892,6 +2024,14 @@
     const locked = !!(statusData && statusData.gate && statusData.gate.manual_lock);
     return withBtnBusy($('btn-lock-toggle'), locked ? '恢复中…' : '熔断中…', async () => {
       const r = await api('/api/lock', { method: 'POST', body: JSON.stringify({ locked: !locked, reason: locked ? '' : '控制台手动紧急熔断' }) });
+      if (r && r.approval_required) {
+        toast(r.message || '已发送至手机端 PeaceClaude，请使用 FaceID 批准解除熔断', 'warn', () => switchTab('remote'));
+        loadRemoteGuard();
+        pollRemoteApproval(r.approval?.id, async () => {
+          toast('手机端已批准解除紧急熔断，静态 IP 出口恢复检查已完成', 'ok');
+        });
+        return;
+      }
       await refreshAll();
       if (!locked) {
         toast(`已触发紧急熔断：切断 ${r.closed_conns || 0} 条活跃连接，已阻止 Claude 直连`, 'warn');
@@ -2370,12 +2510,12 @@
     if (!currentDrawerJSON) return;
     try { await navigator.clipboard.writeText(currentDrawerJSON); toast('已复制脱敏 JSON 详情', 'ok'); } catch { toast('复制失败', 'err'); }
   });
-  $('btn-go-products-center')?.addEventListener('click', () => switchTab('integrations'));
+  $('btn-go-products-center')?.addEventListener('click', () => switchTab('integrations', 'products'));
   $('home-prod-grid')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-home-prod]');
     if (!btn) return;
     highlightedProductID = btn.dataset.homeProd || '';
-    switchTab('integrations');
+    switchTab('integrations', 'products');
   });
   $('btn-products-refresh')?.addEventListener('click', () => withBtnBusy($('btn-products-refresh'), '刷新中…', async () => {
     await loadProductsOverview(false);
@@ -2456,6 +2596,14 @@
   $('btn-toggle-pac').addEventListener('click', () => withBtnBusy($('btn-toggle-pac'), pacEnabled ? '关闭中…' : '开启中…', async () => {
     const want = !pacEnabled;
     const res = await api('/api/browser-pac', { method: 'POST', body: JSON.stringify({ enabled: want }) });
+    if (res && res.approval_required) {
+      toast(res.message || '已发送至手机端 PeaceClaude，请使用 FaceID 批准关闭 PAC', 'warn', () => switchTab('remote'));
+      loadRemoteGuard();
+      pollRemoteApproval(res.approval?.id, async () => {
+        toast('手机端已批准关闭系统浏览器 PAC', 'ok');
+      });
+      return;
+    }
     const pac = res.status || res;
     renderPACStatus(pac);
     await refreshAll();
@@ -2700,6 +2848,38 @@
       toast(res.health?.ok ? '自建中继已保存并探测通过' : '已保存自建中继（探测未通: ' + (res.health?.detail || '') + '）');
     } catch (e) { toast(e.message); }
   });
+  async function saveRemoteSecurityPolicy() {
+    try {
+      await api('/api/remote/security-policy', {
+        method: 'POST',
+        body: JSON.stringify({
+          allow_mobile_proxy_sync: $('cfg-remote-allow-proxy-sync').checked,
+          require_mobile_approval: $('cfg-remote-require-approval').checked,
+        }),
+      });
+      await loadRemoteGuard();
+      toast('手机安全联动策略已更新', 'ok');
+    } catch (e) {
+      toast('保存联动策略失败: ' + e.message, 'err');
+      await loadRemoteGuard();
+    }
+  }
+  $('cfg-remote-allow-proxy-sync')?.addEventListener('change', saveRemoteSecurityPolicy);
+  $('cfg-remote-require-approval')?.addEventListener('change', saveRemoteSecurityPolicy);
+  $('remote-fences-list')?.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-release-fence]');
+    if (!btn) return;
+    try {
+      await api('/api/remote/fences/release', {
+        method: 'POST',
+        body: JSON.stringify({ profile: btn.dataset.releaseFence }),
+      });
+      toast(`已解除账号 ${btn.dataset.releaseFence} 的多机隔离锁`, 'ok');
+      await loadRemoteGuard();
+    } catch (e) {
+      toast('解除隔离失败: ' + e.message, 'err');
+    }
+  });
 
 
   // ===== 工作台接入：多 AI 安全域包 + Orca / T3 Code / Claude CLI 一键接入 =====
@@ -2756,12 +2936,14 @@
   let productsSig = '';
   let highlightedProductID = '';
   let prodExpandedCreate = '';
+  const prodExpandedProfiles = new Set();
 
   function renderProductsOverview(data, force = false) {
     if (data) productsOverviewData = data;
     if (!productsOverviewData) return;
     const products = productsOverviewData.products || [];
-    const sig = JSON.stringify([products, prodExpandedCreate, highlightedProductID, pendingConfirm.prodDelete, Array.from(intOpenPacks)]);
+    const sig = JSON.stringify([products, prodExpandedCreate, Array.from(prodExpandedProfiles).sort(), highlightedProductID, pendingConfirm.prodDelete, Array.from(intOpenPacks)]);
+    updateIntSubBadges();
     if (sig === productsSig && !force) return;
     productsSig = sig;
 
@@ -2810,7 +2992,13 @@
         const profList = p.profiles || [];
         let profilesHTML = '';
         if (p.supports_multi_profile) {
-          const rows = profList.map((prof) => {
+          const activeProf = profList.find((x) => x.active) || profList[0];
+          const otherProfs = activeProf ? profList.filter((x) => x !== activeProf) : [];
+          const orderedProfs = activeProf ? [activeProf, ...otherProfs] : profList;
+          const hasPendingDelInOthers = otherProfs.some((x) => pendingConfirm.prodDelete === `${p.id}:${x.name}`);
+          const isExpanded = prodExpandedProfiles.has(p.id) || hasPendingDelInOthers;
+          const visibleProfs = (otherProfs.length > 0 && !isExpanded && activeProf) ? [activeProf] : orderedProfs;
+          const rows = visibleProfs.map((prof) => {
             const delKey = `${p.id}:${prof.name}`;
             const confirming = pendingConfirm.prodDelete === delKey;
             const canDel = !prof.is_default && !prof.active;
@@ -2833,6 +3021,10 @@
                 <div class="prod-path-code" title="${esc(prof.path || '')}">${esc(midTrunc(prof.path || '', 68))}</div>
               </div>`;
           }).join('');
+          const expandBtnHTML = otherProfs.length > 0 ? `
+            <button type="button" class="prod-profile-expand-btn" data-prod-act="toggle-profiles" data-product="${esc(p.id)}" aria-expanded="${isExpanded}">
+              <span>${isExpanded ? `收起其余 ${otherProfs.length} 个待命档案` : `展开全部 ${profList.length} 个隔离档案（另有 ${otherProfs.length} 个待命）`}</span>
+            </button>` : '';
           const createForm = isCreating ? `
             <div class="prod-inline-form" data-prod-form="${esc(p.id)}">
               <input type="text" data-prod-input="name" placeholder="档案英文 ID（如 work-2）" />
@@ -2857,6 +3049,7 @@
               </div>
               ${createForm}
               <div class="prod-profile-list">${rows}</div>
+              ${expandBtnHTML}
             </div>`;
         } else {
           profilesHTML = `
@@ -3215,6 +3408,12 @@
       return;
     }
     const prod = btn.dataset.product || '';
+    if (act === 'toggle-profiles') {
+      if (prodExpandedProfiles.has(prod)) prodExpandedProfiles.delete(prod);
+      else prodExpandedProfiles.add(prod);
+      renderProductsOverview(null, true);
+      return;
+    }
     if (act === 'toggle-create') {
       prodExpandedCreate = prodExpandedCreate === prod ? '' : prod;
       renderProductsOverview(null, true);
@@ -3447,6 +3646,9 @@
   let cliToolsAutoChecked = false;
   let cliToolsResults = [];
   let cliUpdatesSummary = null;
+  const cliToolsUpgradingIDs = new Set();
+  let cliToolsUpgradingAll = false;
+  let cliToolsChecking = false;
 
   const CLI_METHOD_LABELS = {
     native: '官方原生',
@@ -3456,7 +3658,45 @@
     none: '未安装',
   };
 
+  function updateIntSubBadges() {
+    const prodBadge = $('int-sub-badge-products');
+    if (prodBadge) {
+      const products = productsOverviewData?.products || [];
+      if (products.length > 0) {
+        const enabled = products.filter((p) => p.pack_enabled).length;
+        prodBadge.textContent = `${enabled}/${products.length}`;
+      } else {
+        prodBadge.textContent = '—';
+      }
+    }
+    const wbBadge = $('int-sub-badge-workbench');
+    if (wbBadge) {
+      const clients = intData?.clients || [];
+      if (clients.length > 0) {
+        const attached = clients.filter((c) => c.status === 'integrated').length;
+        wbBadge.textContent = `${attached}/${clients.length}`;
+      } else {
+        wbBadge.textContent = '—';
+      }
+    }
+    const cliBadge = $('int-sub-badge-cli');
+    if (cliBadge) {
+      const avail = Number(cliUpdatesSummary?.available_count || 0);
+      const tools = cliToolsData?.tools || [];
+      const installed = tools.filter((t) => t.installed).length;
+      cliBadge.classList.toggle('has-update', avail > 0);
+      if (avail > 0) {
+        cliBadge.textContent = `${avail}↑`;
+      } else if (tools.length > 0) {
+        cliBadge.textContent = cliToolsData?.checked_at ? '最新' : String(installed);
+      } else {
+        cliBadge.textContent = '—';
+      }
+    }
+  }
+
   function updateIntNavBadge() {
+    updateIntSubBadges();
     const badge = $('nav-int-count');
     if (!badge) return;
     const avail = Number(cliUpdatesSummary?.available_count || 0);
@@ -3497,21 +3737,22 @@
   }
 
   $('btn-go-cli-upgrade')?.addEventListener('click', () => {
-    switchTab('integrations');
+    switchTab('integrations', 'cli');
     requestAnimationFrame(() => {
-      $('cli-tools-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('int-subnav-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
   function cliToolCardHTML(t) {
     const curVer = t.installed ? (t.current_version || '未知版本') : '未安装';
     const hasUpd = !!t.update_available;
-    const upgrading = !!t.upgrading;
+    const upgrading = !!t.upgrading || cliToolsUpgradingIDs.has(t.id);
+    const anyBusy = cliToolsBusy > 0 || cliToolsUpgradingIDs.size > 0 || cliToolsChecking;
     const methodLabel = CLI_METHOD_LABELS[t.install_method] || t.install_method || '—';
 
     let statusBadge = '<span class="status-tag muted-tag">未安装</span>';
     if (upgrading) {
-      statusBadge = '<span class="status-tag warn">升级中…</span>';
+      statusBadge = '<span class="status-tag warn is-upgrading"><span class="btn-spinner btn-spinner-xs" aria-hidden="true"></span><span>升级中…</span></span>';
     } else if (t.installed && hasUpd) {
       statusBadge = '<span class="status-tag warn">有可用更新</span>';
     } else if (t.installed && t.latest_version) {
@@ -3527,9 +3768,11 @@
       verLine += `<span class="cli-ver-arrow">·</span><span class="muted">最新 ${esc(t.latest_version)}</span>`;
     }
 
-    const canBtn = t.installed && t.can_upgrade && !upgrading;
-    const btnCls = hasUpd ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
-    const btnLabel = upgrading ? '升级中…' : (hasUpd ? '立即升级' : (t.installed && t.can_upgrade ? '重新校验' : '暂不可用'));
+    const canBtn = t.installed && t.can_upgrade && !upgrading && !anyBusy;
+    const btnCls = (hasUpd ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm') + (upgrading ? ' is-loading' : '');
+    const btnHTML = upgrading
+      ? '<span class="btn-spinner" aria-hidden="true"></span><span>升级中…</span>'
+      : esc(hasUpd ? '立即升级' : (t.installed && t.can_upgrade ? '重新校验' : '暂不可用'));
 
     const mainPath = t.resolved_path || t.binary_path || '';
     const pathLine = mainPath
@@ -3542,7 +3785,7 @@
     const errLine = t.check_error ? `<p class="cli-tool-err">更新检查异常：${esc(t.check_error)}</p>` : '';
 
     return `
-      <article class="cli-tool-card${hasUpd ? ' has-update' : ''}${t.installed ? '' : ' st-missing'}" data-cli-tool="${esc(t.id)}">
+      <article class="cli-tool-card${hasUpd ? ' has-update' : ''}${upgrading ? ' is-upgrading' : ''}${t.installed ? '' : ' st-missing'}" data-cli-tool="${esc(t.id)}">
         <div class="cli-tool-head">
           <div class="cli-tool-title">
             <span class="int-ico nav-ico" data-icon="terminal"></span>
@@ -3554,7 +3797,7 @@
             </div>
           </div>
           <div class="cli-tool-actions">
-            <button class="${btnCls}" type="button" data-cli-tool-upgrade="${esc(t.id)}"${canBtn ? '' : ' disabled'}>${btnLabel}</button>
+            <button class="${btnCls}" type="button" data-cli-tool-upgrade="${esc(t.id)}"${upgrading ? ' aria-busy="true"' : ''}${canBtn ? '' : ' disabled'}>${btnHTML}</button>
           </div>
         </div>
         <div class="cli-ver-row"><span class="cli-ver-pair">${verLine}</span>${statusBadge}</div>
@@ -3566,11 +3809,13 @@
     if (data) {
       cliToolsData = data;
       if (data.summary) renderCLIUpdateIndicators(data.summary);
+      else updateIntSubBadges();
     }
     if (!cliToolsData) return;
     const tools = cliToolsData.tools || [];
     const summary = cliToolsData.summary || {};
     const avail = Number(summary.available_count || 0);
+    const anyBusy = cliToolsBusy > 0 || cliToolsUpgradingIDs.size > 0 || cliToolsChecking;
 
     const metaEl = $('cli-tools-meta');
     if (metaEl) {
@@ -3582,11 +3827,33 @@
     const upgradeAllBtn = $('btn-cli-tools-upgrade-all');
     if (upgradeAllBtn) {
       const anyUpgradable = tools.some((t) => t.installed && t.can_upgrade && !t.upgrading);
-      upgradeAllBtn.disabled = !anyUpgradable || cliToolsBusy > 0;
-      upgradeAllBtn.textContent = avail > 0 ? `全部升级 (${avail})` : '全部升级';
+      upgradeAllBtn.classList.toggle('is-loading', cliToolsUpgradingAll);
+      if (cliToolsUpgradingAll) {
+        upgradeAllBtn.disabled = true;
+        upgradeAllBtn.setAttribute('aria-busy', 'true');
+        upgradeAllBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>全部升级中…</span>';
+      } else {
+        upgradeAllBtn.removeAttribute('aria-busy');
+        upgradeAllBtn.disabled = !anyUpgradable || anyBusy;
+        upgradeAllBtn.textContent = avail > 0 ? `全部升级 (${avail})` : '全部升级';
+      }
     }
 
-    const sig = JSON.stringify([tools, cliToolsData.checked_at, cliToolsResults]);
+    const checkBtn = $('btn-cli-tools-check');
+    if (checkBtn) {
+      checkBtn.classList.toggle('is-loading', cliToolsChecking);
+      if (cliToolsChecking) {
+        checkBtn.disabled = true;
+        checkBtn.setAttribute('aria-busy', 'true');
+        checkBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>检查中…</span>';
+      } else {
+        checkBtn.removeAttribute('aria-busy');
+        checkBtn.disabled = anyBusy;
+        checkBtn.textContent = '检查更新';
+      }
+    }
+
+    const sig = JSON.stringify([tools, cliToolsData.checked_at, cliToolsResults, Array.from(cliToolsUpgradingIDs).sort(), cliToolsUpgradingAll, cliToolsChecking, cliToolsBusy]);
     if (sig === cliToolsSig && !force) return;
     cliToolsSig = sig;
 
@@ -3627,54 +3894,81 @@
     }
   }
 
-  $('btn-cli-tools-check')?.addEventListener('click', () => withBtnBusy($('btn-cli-tools-check'), '检查中…', async () => {
+  $('btn-cli-tools-check')?.addEventListener('click', async () => {
+    if (cliToolsBusy > 0 || cliToolsChecking) return;
+    cliToolsChecking = true;
     cliToolsBusy += 1;
+    renderCLITools(null, true);
     let d = null;
     try {
       d = await api('/api/cli-tools/check', { method: 'POST', body: '{}' });
+    } catch (e) {
+      toast('检查 CLI 更新失败: ' + e.message, 'err');
+      return;
     } finally {
+      cliToolsChecking = false;
       cliToolsBusy = Math.max(0, cliToolsBusy - 1);
+      renderCLITools(null, true);
     }
     renderCLITools(d, true);
     await refreshAll();
     const avail = Number(d?.summary?.available_count || 0);
     toast(avail > 0 ? `检查完成：发现 ${avail} 个 CLI 有新版本` : '检查完成：本机 CLI 已是最新版本', 'ok');
-  }));
+  });
 
-  async function runCLIToolUpgrade(toolTarget, triggerBtn, busyText) {
-    return withBtnBusy(triggerBtn, busyText, async () => {
-      cliToolsBusy += 1;
-      let resp = null;
-      try {
-        resp = await api('/api/cli-tools/upgrade', {
-          method: 'POST',
-          body: JSON.stringify({ tool: toolTarget }),
-        });
-      } finally {
-        cliToolsBusy = Math.max(0, cliToolsBusy - 1);
+  async function runCLIToolUpgrade(toolTarget) {
+    if (cliToolsBusy > 0 || cliToolsUpgradingIDs.size > 0) return;
+    const tools = cliToolsData?.tools || [];
+    if (toolTarget === 'all') {
+      cliToolsUpgradingAll = true;
+      let targets = tools.filter((t) => t.installed && t.can_upgrade && !(t.latest_version && !t.update_available));
+      if (!targets.length) {
+        targets = tools.filter((t) => t.installed && t.can_upgrade);
       }
-      const results = resp.results || [];
-      cliToolsResults = results;
-      renderCLITools({ tools: resp.tools, summary: resp.summary, checked_at: resp.summary?.checked_at || cliToolsData?.checked_at }, true);
-      const failCount = results.filter((r) => !r.ok).length;
-      const upgraded = results.filter((r) => r.upgraded).length;
-      if (failCount > 0) {
-        toast(`部分 CLI 升级失败（${failCount} 项），详情见卡片下方日志`, 'err');
-      } else if (upgraded > 0) {
-        toast(`升级完成：${upgraded} 个 CLI 已更新到最新版本`, 'ok');
-      } else {
-        toast(results[0]?.message || 'CLI 检查升级完成', 'ok');
-      }
-      // 同一轮强制重拉 CLI、工作台接入（含包装器恢复状态）与顶部全局状态
-      await Promise.all([loadCLITools(false, false), loadIntegrations(false), refreshAll()]);
-    });
+      targets.forEach((t) => cliToolsUpgradingIDs.add(t.id));
+    } else if (toolTarget) {
+      cliToolsUpgradingIDs.add(toolTarget);
+    }
+    cliToolsBusy += 1;
+    renderCLITools(null, true);
+
+    let resp = null;
+    try {
+      resp = await api('/api/cli-tools/upgrade', {
+        method: 'POST',
+        body: JSON.stringify({ tool: toolTarget }),
+      });
+    } catch (e) {
+      toast('CLI 升级失败: ' + e.message, 'err');
+      return;
+    } finally {
+      cliToolsUpgradingIDs.clear();
+      cliToolsUpgradingAll = false;
+      cliToolsBusy = Math.max(0, cliToolsBusy - 1);
+      renderCLITools(null, true);
+    }
+
+    const results = resp.results || [];
+    cliToolsResults = results;
+    renderCLITools({ tools: resp.tools, summary: resp.summary, checked_at: resp.summary?.checked_at || cliToolsData?.checked_at }, true);
+    const failCount = results.filter((r) => !r.ok).length;
+    const upgraded = results.filter((r) => r.upgraded).length;
+    if (failCount > 0) {
+      toast(`部分 CLI 升级失败（${failCount} 项），详情见卡片下方日志`, 'err');
+    } else if (upgraded > 0) {
+      toast(`升级完成：${upgraded} 个 CLI 已更新到最新版本`, 'ok');
+    } else {
+      toast(results[0]?.message || 'CLI 检查升级完成', 'ok');
+    }
+    // 同一轮强制重拉 CLI、工作台接入（含包装器恢复状态）与顶部全局状态
+    await Promise.all([loadCLITools(false, false), loadIntegrations(false), refreshAll()]);
   }
 
-  $('btn-cli-tools-upgrade-all')?.addEventListener('click', () => runCLIToolUpgrade('all', $('btn-cli-tools-upgrade-all'), '全部升级中…'));
+  $('btn-cli-tools-upgrade-all')?.addEventListener('click', () => runCLIToolUpgrade('all'));
   $('cli-tools-grid')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-cli-tool-upgrade]');
-    if (!btn) return;
-    runCLIToolUpgrade(btn.dataset.cliToolUpgrade, btn, '升级中…');
+    if (!btn || btn.disabled) return;
+    runCLIToolUpgrade(btn.dataset.cliToolUpgrade);
   });
 
   // 每 15 秒在页面可见时静默刷新（仅比对变化才重绘，不重置芯片与勾选）

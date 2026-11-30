@@ -21,7 +21,7 @@ import (
 	"peaceclaude/internal/policy"
 )
 
-const nativeShieldExtName = "PeaceGate Native Shield"
+const nativeShieldExtName = "PeaceClaude Native Shield"
 
 type ArcProfileGroup struct {
 	ProfileDir       string   `json:"profile_dir"`
@@ -313,7 +313,7 @@ func EnsureNativeBrowserShieldFor(baseDir string, cfg *config.Config, gate egres
 			"128": "icon128.png",
 		},
 		"action": map[string]any{
-			"default_title": "PeaceGate Native Shield",
+			"default_title": "PeaceClaude Native Shield",
 			"default_popup": "popup.html",
 		},
 		"background": map[string]string{
@@ -569,7 +569,7 @@ const nativeShieldPopupHTML = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <title>PeaceGate Native Shield</title>
+  <title>PeaceClaude Native Shield</title>
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -599,7 +599,7 @@ const nativeShieldPopupHTML = `<!doctype html>
 </head>
 <body>
   <div class="head">
-    <div class="brand"><span class="dot" id="gate-dot"></span><span>PeaceGate Native Shield</span></div>
+    <div class="brand"><span class="dot" id="gate-dot"></span><span>PeaceClaude Native Shield</span></div>
     <span class="pill" id="tab-pill">检测中</span>
   </div>
   <div class="card">
@@ -609,7 +609,7 @@ const nativeShieldPopupHTML = `<!doctype html>
     <div class="row"><span class="k">护航时区 / 语言</span><span class="v" id="v-fp">—</span></div>
   </div>
   <div class="note" id="tab-note">仅对 Claude / Anthropic 与诊断域名注入时区、语言、字体与 WebRTC 防护，其余日常网站 100% 零干预直连。</div>
-  <button id="btn-open-ui" type="button">打开 PeaceGate 控制台</button>
+  <button id="btn-open-ui" type="button">打开 PeaceClaude 控制台</button>
   <script src="popup.js"></script>
 </body>
 </html>
@@ -999,7 +999,7 @@ func inspectProfileExtensionFiles(profDir, cleanExt string) (foundLoaded, foundE
 			manifest, _ := entry["manifest"].(map[string]any)
 			mName, _ := manifest["name"].(string)
 			matchPath := extPath != "" && (cleanPath == cleanExt || strings.HasSuffix(cleanPath, string(filepath.Separator)+"native-browser-shield"))
-			matchName := strings.EqualFold(strings.TrimSpace(mName), nativeShieldExtName) || strings.EqualFold(strings.TrimSpace(mName), "PeaceClaude Native Shield")
+			matchName := strings.EqualFold(strings.TrimSpace(mName), nativeShieldExtName) || strings.EqualFold(strings.TrimSpace(mName), "PeaceGate Native Shield")
 			if !matchPath && !matchName {
 				continue
 			}

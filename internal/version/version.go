@@ -8,5 +8,5 @@ var (
 )
 
 func String() string {
-	return fmt.Sprintf("peacegate %s (%s)", Version, Commit)
+	return fmt.Sprintf("peaceclaude %s (%s)", Version, Commit)
 }

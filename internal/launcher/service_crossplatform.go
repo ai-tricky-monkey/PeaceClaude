@@ -28,7 +28,7 @@ func LinuxSystemdUnitPath() string {
 func RenderSystemdUserUnit(binPath string) string {
 	home, _ := os.UserHomeDir()
 	return fmt.Sprintf(`[Unit]
-Description=PeaceGate Static-IP Fail-Closed Gateway
+Description=PeaceClaude Static-IP Fail-Closed Gateway
 After=network-online.target
 Wants=network-online.target
 

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"peaceclaude/internal/config"
@@ -121,10 +122,10 @@ func FindRealClaudeCLI(cfg *config.Config) (string, string) {
 
 func FindLauncherAppPath() string {
 	for _, p := range []string{
-		"/Applications/PeaceGate.app",
-		filepath.Join(os.Getenv("HOME"), "Applications/PeaceGate.app"),
 		"/Applications/PeaceClaude.app",
 		filepath.Join(os.Getenv("HOME"), "Applications/PeaceClaude.app"),
+		"/Applications/PeaceGate.app",
+		filepath.Join(os.Getenv("HOME"), "Applications/PeaceGate.app"),
 	} {
 		if _, err := os.Stat(p); err == nil {
 			return p
@@ -230,24 +231,46 @@ func InspectRunningDesktop(cfg *config.Config) DesktopInspectReport {
 
 	switch {
 	case rep.RunningCount == 0:
-		rep.Summary = "当前未运行 Claude Desktop；请通过 PeaceGate.app 或 `peacegate app` 启动隔离实例。"
+		rep.Summary = "当前未运行 Claude Desktop；请通过 PeaceClaude.app 或 `peaceclaude app` 启动隔离实例。"
 	case rep.ExposedCount == 0:
-		rep.Summary = fmt.Sprintf("全部 %d 个运行中的 Claude Desktop 实例均已正确注入 PeaceGate 隔离标志。", rep.IsolatedCount)
+		rep.Summary = fmt.Sprintf("全部 %d 个运行中的 Claude Desktop 实例均已正确注入 PeaceClaude 隔离标志。", rep.IsolatedCount)
 	default:
-		rep.Summary = fmt.Sprintf("发现 %d 个未隔离的原生 Claude.app 实例（共 %d 个运行中），建议关闭原生窗口改用 PeaceGate.app！",
+		rep.Summary = fmt.Sprintf("发现 %d 个未隔离的原生 Claude.app 实例（共 %d 个运行中），建议关闭原生窗口改用 PeaceClaude.app！",
 			rep.ExposedCount, rep.RunningCount)
 	}
 	return rep
 }
 
 func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gateSnap egress.GateSnapshot) DoctorReport {
+	var (
+		directLeaks   []DirectSocketHit
+		directBlocked bool
+		directErr     string
+		v6Blocked     bool
+		v6Err         string
+	)
+	var preWG sync.WaitGroup
+	preWG.Add(3)
+	go func() {
+		defer preWG.Done()
+		directLeaks = ScanDirectAnthropicSockets(cfg.Egress.ExpectedIP)
+	}()
+	go func() {
+		defer preWG.Done()
+		directBlocked, directErr = testDirectBlocked(ctx, "160.79.104.10:443", 2*time.Second)
+	}()
+	go func() {
+		defer preWG.Done()
+		v6Blocked, v6Err = testDirectBlocked(ctx, "[2607:6bc0::10]:443", 2*time.Second)
+	}()
+
 	clash := InspectClash(cfg.Upstream.ClashSocket)
 	vmProxy := InspectVMProxy(cfg)
-	directLeaks := ScanDirectAnthropicSockets(cfg.Egress.ExpectedIP)
 	desktopAudit := InspectRunningDesktop(cfg)
 	cliBin, cliSource := FindRealClaudeCLI(cfg)
 	launcherApp := FindLauncherAppPath()
 	hostTZ := HostTimezoneName()
+	preWG.Wait()
 
 	rep := DoctorReport{
 		GeneratedAt:  time.Now().UTC(),
@@ -282,7 +305,6 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	// =========================================================================
 
 	// 1. 环境外出站约束 (Outbound Constraint: pf + lsof + active direct IPv4 dial test)
-	directBlocked, directErr := testDirectBlocked("160.79.104.10:443", 2*time.Second)
 	if len(directLeaks) > 0 {
 		var items []string
 		for _, h := range directLeaks {
@@ -298,7 +320,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	} else if vmProxy.PeacePFAnchorExists || vmProxy.LegacyPFAnchorExists {
 		add("outbound_constraint", "1. 环境外出站约束", "warn",
 			"已存在 pf anchor，但主动直连探测未超时拦截 ("+directErr+")，需加载生效规则",
-			"点击一键授权安装/加载 PeaceGate pf 规则", 10, true)
+			"点击一键授权安装/加载 PeaceClaude pf 规则", 10, true)
 	} else {
 		add("outbound_constraint", "1. 环境外出站约束", "warn",
 			"进程级出站受控（无直连 socket），但尚未安装内核级 pf killswitch 兜底",
@@ -308,8 +330,8 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	// 2. 终端检测通道 (Terminal Proxy Channel: live HTTP :18897 + SOCKS5 :18898 check)
 	if !daemonRunning {
 		add("terminal_channel", "2. 终端检测通道", "fail",
-			"PeaceGate 本地网关未运行，CLI 代理通道不可用",
-			"执行 `peacegate service start`", 10, true)
+			"PeaceClaude 本地网关未运行，CLI 代理通道不可用",
+			"执行 `peaceclaude service start`", 10, true)
 	} else {
 		termOK, termDetail := probeLocalGatewayChannel(ctx, cfg)
 		if termOK {
@@ -355,7 +377,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 			detail += fmt.Sprintf("；另有隔离浏览器护盾异常：%s", strings.Join(browserIssues, "；"))
 		}
 		add("browser_desktop_tz_lang", "5. 浏览器与 Desktop 时区与语言", "warn", detail,
-			"关闭原生 Claude.app 窗口，改用 `/Applications/PeaceGate.app` 或 `peacegate app`", 8, true)
+			"关闭原生 Claude.app 窗口，改用 `/Applications/PeaceClaude.app` 或 `peaceclaude app`", 8, true)
 	} else if len(browserIssues) > 0 {
 		add("browser_desktop_tz_lang", "5. 浏览器与 Desktop 时区与语言", "warn",
 			fmt.Sprintf("已审计 %d 个隔离浏览器档案，发现护盾/语言异常：%s", checkedBrowsers, strings.Join(browserIssues, "；")),
@@ -437,7 +459,6 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		"保持 identity.disable_desktop_quic=true 并启用 pf 规则", 8, true)
 
 	// 10. IPv6 出站约束 (Active direct IPv6 dial test + Clash ipv6 check + pf inet6 drop)
-	v6Blocked, v6Err := testDirectBlocked("[2607:6bc0::10]:443", 2*time.Second)
 	if v6Blocked && (!clash.Available || !clash.IPv6 || cfg.Upstream.Mode != "local-proxy") {
 		add("ipv6_constraint", "10. IPv6 出站约束", "pass",
 			fmt.Sprintf("实测直连 Anthropic IPv6 [2607:6bc0::10]:443 已被阻断 (%s)，无 IPv6 泄漏路径", v6Err),
@@ -542,16 +563,25 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	return rep
 }
 
-func testDirectBlocked(addr string, timeout time.Duration) (bool, string) {
+func testDirectBlocked(ctx context.Context, addr string, timeout time.Duration) (bool, string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	dctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	d := net.Dialer{Timeout: timeout}
-	conn, err := d.Dial("tcp", addr)
+	conn, err := d.DialContext(dctx, "tcp", addr)
 	if err != nil {
 		return true, err.Error()
 	}
 	defer conn.Close()
 	// On macOS, `pf block drop` on IPv6 can cause non-blocking kqueue Dial to return nil
 	// with an unconnected socket whose first Write immediately fails with ENOTCONN ("socket is not connected").
-	_ = conn.SetDeadline(time.Now().Add(timeout))
+	deadline := time.Now().Add(timeout)
+	if ctxDeadline, ok := dctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	_ = conn.SetDeadline(deadline)
 	if _, werr := conn.Write([]byte("HEAD / HTTP/1.0\r\n\r\n")); werr != nil {
 		return true, werr.Error()
 	}

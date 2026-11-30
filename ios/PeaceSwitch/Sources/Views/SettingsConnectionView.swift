@@ -33,6 +33,26 @@ struct SettingsConnectionView: View {
                 }
 
                 Section(store.tr("安全与交互控制", "Security & Controls")) {
+                    LabeledContent(store.tr("已配对主机数", "Paired Workstations")) {
+                        Text("\(store.workstations.count)")
+                            .monospacedDigit()
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { store.state.requireMobileApproval },
+                        set: { newValue in Task { await store.setMobileApproval(enabled: newValue) } }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.tr("敏感操作需 FaceID 二次审批", "Require Mobile Face ID Approval"))
+                            Text(store.tr("解除出口熔断与关闭 PAC 需 iPhone 授权放行",
+                                          "Requires iPhone Face ID approval to unlock gate or disable PAC"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(PeaceTheme.vermilion)
+                    .disabled(store.isBusyAction)
+
                     Toggle(isOn: Binding(
                         get: { store.state.uiLocked },
                         set: { _ in Task { await store.toggleUILock() } }
@@ -73,7 +93,7 @@ struct SettingsConnectionView: View {
 
                 Section(store.tr("隐私与透明说明", "Privacy & Open Source")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("PeaceSwitch · v0.2.0")
+                        Text("PeaceClaude · v0.3.0")
                             .font(.subheadline.weight(.semibold))
                         Text(store.tr(
                             "本应用不包含任何第三方分析统计、广告 SDK 或后端云采集服务。所有设备配对凭证仅保存在 iOS 系统 Keychain 中，并通过您控制的局域网、Tailscale 或自建安全中继与您的桌面端通信。",

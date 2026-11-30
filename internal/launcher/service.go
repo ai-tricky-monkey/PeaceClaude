@@ -178,16 +178,16 @@ func resolveLaunchAgentBinary(binPath string) (string, bool) {
 	}
 	home, _ := os.UserHomeDir()
 	candidates := []string{
-		filepath.Join(home, ".local/bin/peacegate"),
-		"/opt/homebrew/bin/peacegate",
-		"/usr/local/bin/peacegate",
-		"/Applications/PeaceGate.app/Contents/Resources/bin/peacegate",
-		filepath.Join(home, "Applications/PeaceGate.app/Contents/Resources/bin/peacegate"),
 		filepath.Join(home, ".local/bin/peaceclaude"),
 		"/opt/homebrew/bin/peaceclaude",
 		"/usr/local/bin/peaceclaude",
 		"/Applications/PeaceClaude.app/Contents/Resources/bin/peaceclaude",
 		filepath.Join(home, "Applications/PeaceClaude.app/Contents/Resources/bin/peaceclaude"),
+		filepath.Join(home, ".local/bin/peacegate"),
+		"/opt/homebrew/bin/peacegate",
+		"/usr/local/bin/peacegate",
+		"/Applications/PeaceGate.app/Contents/Resources/bin/peacegate",
+		filepath.Join(home, "Applications/PeaceGate.app/Contents/Resources/bin/peacegate"),
 	}
 	for _, cand := range candidates {
 		if !isEphemeral(cand) && isRegularExecutable(cand) {
@@ -976,7 +976,7 @@ func Preflight(ctx context.Context, cfg *config.Config, selfBin string, skipGate
 	useLaunchd := cfg != nil && cfg.ShouldAutoStartLaunchAgent() && canManageHostLaunchAgent()
 	if ok, _ := DaemonHealth(cfg); !ok || useLaunchd {
 		if err := StartService(cfg, selfBin, useLaunchd); err != nil {
-			return egress.GateSnapshot{}, fmt.Errorf("无法启动 PeaceGate 本地安全网关: %w", err)
+			return egress.GateSnapshot{}, fmt.Errorf("无法启动 PeaceClaude 本地安全网关: %w", err)
 		}
 	}
 	snap, err := FetchGateSnapshot(ctx, cfg, false)

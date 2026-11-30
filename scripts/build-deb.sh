@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a standard Ubuntu/Debian .deb package containing /usr/bin/peacegate (aliases: pgate, peaceclaude, pclaude).
+# Build a standard Ubuntu/Debian .deb package containing /usr/bin/peaceclaude (aliases: pclaude, peacegate, pgate).
 # Uses dpkg-deb when available, falling back to pure Python ar/tar builder on macOS.
 set -euo pipefail
 
@@ -9,27 +9,27 @@ BIN_PATH="${3:?missing binary path}"
 OUT_DIR="${4:?missing output dir}"
 
 mkdir -p "${OUT_DIR}"
-DEB_NAME="PeaceGate-v${VER}-ubuntu-${ARCH}.deb"
+DEB_NAME="PeaceClaude-v${VER}-ubuntu-${ARCH}.deb"
 OUT_DEB="${OUT_DIR}/${DEB_NAME}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/peacegate-deb.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/peaceclaude-deb.XXXXXX")"
 trap 'rm -rf "${WORK}"' EXIT
 
 PKG_ROOT="${WORK}/pkg"
 mkdir -p "${PKG_ROOT}/DEBIAN" "${PKG_ROOT}/usr/bin"
-cp "${BIN_PATH}" "${PKG_ROOT}/usr/bin/peacegate"
-chmod 755 "${PKG_ROOT}/usr/bin/peacegate"
-for alias in pgate peaceclaude pclaude; do ln -sf peacegate "${PKG_ROOT}/usr/bin/${alias}"; done
+cp "${BIN_PATH}" "${PKG_ROOT}/usr/bin/peaceclaude"
+chmod 755 "${PKG_ROOT}/usr/bin/peaceclaude"
+for alias in pclaude peacegate pgate; do ln -sf peaceclaude "${PKG_ROOT}/usr/bin/${alias}"; done
 
 cat > "${PKG_ROOT}/DEBIAN/control" <<EOF
-Package: peacegate
+Package: peaceclaude
 Version: ${VER}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Replaces: peaceclaude
-Provides: peaceclaude
-Conflicts: peaceclaude
-Maintainer: PeaceGate Contributors
+Replaces: peacegate
+Provides: peacegate
+Conflicts: peacegate
+Maintainer: PeaceClaude Contributors
 Description: Zero-VM static-IP fail-closed security gate for Claude, GPT/Codex, Antigravity and Cursor
  Local HTTP/SOCKS5/PAC fail-closed static-IP gateway with multi-account profile isolation,
  remote pairing, and systemd --user autostart.

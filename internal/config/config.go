@@ -178,21 +178,34 @@ type PairedDevice struct {
 }
 
 type RemoteConfig struct {
-	Enabled         bool           `json:"enabled"`
-	RelayMode       string         `json:"relay_mode"` // "lan" | "custom" | "official"
-	CustomRelayURL  string         `json:"custom_relay_url,omitempty"`
-	RelayAdminToken string         `json:"relay_admin_token,omitempty"`
-	MobilePort      int            `json:"mobile_port"`
-	PairedDevices   []PairedDevice `json:"paired_devices,omitempty"`
+	Enabled               bool           `json:"enabled"`
+	RelayMode             string         `json:"relay_mode"` // "lan" | "custom" | "official"
+	CustomRelayURL        string         `json:"custom_relay_url,omitempty"`
+	RelayAdminToken       string         `json:"relay_admin_token,omitempty"`
+	MobilePort            int            `json:"mobile_port"`
+	AllowMobileProxySync  *bool          `json:"allow_mobile_proxy_sync,omitempty"`
+	RequireMobileApproval bool           `json:"require_mobile_approval,omitempty"`
+	PairedDevices         []PairedDevice `json:"paired_devices,omitempty"`
+}
+
+// ShouldAllowMobileProxySync defaults to true so paired iOS PeaceSwitch devices
+// can sync the workstation's direct static proxy unless explicitly disabled.
+func (r RemoteConfig) ShouldAllowMobileProxySync() bool {
+	if r.AllowMobileProxySync != nil {
+		return *r.AllowMobileProxySync
+	}
+	return true
 }
 
 type RedactedRemote struct {
-	Enabled        bool           `json:"enabled"`
-	RelayMode      string         `json:"relay_mode"`
-	CustomRelayURL string         `json:"custom_relay_url,omitempty"`
-	HasAdminToken  bool           `json:"has_admin_token"`
-	MobilePort     int            `json:"mobile_port"`
-	PairedDevices  []PairedDevice `json:"paired_devices,omitempty"`
+	Enabled               bool           `json:"enabled"`
+	RelayMode             string         `json:"relay_mode"`
+	CustomRelayURL        string         `json:"custom_relay_url,omitempty"`
+	HasAdminToken         bool           `json:"has_admin_token"`
+	MobilePort            int            `json:"mobile_port"`
+	AllowMobileProxySync  bool           `json:"allow_mobile_proxy_sync"`
+	RequireMobileApproval bool           `json:"require_mobile_approval"`
+	PairedDevices         []PairedDevice `json:"paired_devices,omitempty"`
 }
 
 type Config struct {
@@ -280,12 +293,14 @@ func (c *Config) Redacted() RedactedConfig {
 		Binaries:   c.Binaries,
 		Appearance: c.Appearance,
 		Remote: RedactedRemote{
-			Enabled:        c.Remote.Enabled,
-			RelayMode:      c.Remote.RelayMode,
-			CustomRelayURL: c.Remote.CustomRelayURL,
-			HasAdminToken:  c.Remote.RelayAdminToken != "",
-			MobilePort:     c.Remote.MobilePort,
-			PairedDevices:  c.Remote.PairedDevices,
+			Enabled:               c.Remote.Enabled,
+			RelayMode:             c.Remote.RelayMode,
+			CustomRelayURL:        c.Remote.CustomRelayURL,
+			HasAdminToken:         c.Remote.RelayAdminToken != "",
+			MobilePort:            c.Remote.MobilePort,
+			AllowMobileProxySync:  c.Remote.ShouldAllowMobileProxySync(),
+			RequireMobileApproval: c.Remote.RequireMobileApproval,
+			PairedDevices:         c.Remote.PairedDevices,
 		},
 		Integrations: c.Integrations,
 	}

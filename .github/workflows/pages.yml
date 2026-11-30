@@ -1,4 +1,4 @@
-name: Deploy PeaceGate Website to GitHub Pages
+name: Deploy PeaceClaude Website to GitHub Pages
 
 on:
   push:

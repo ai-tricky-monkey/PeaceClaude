@@ -2,6 +2,11 @@ import SwiftUI
 
 struct CockpitDashboardView: View {
     @EnvironmentObject private var store: CockpitStore
+    @Binding var selectedTab: Int
+
+    init(selectedTab: Binding<Int> = .constant(0)) {
+        self._selectedTab = selectedTab
+    }
 
     private var gateOpen: Bool {
         store.state.gate.open && !store.state.gate.manualLock
@@ -19,9 +24,21 @@ struct CockpitDashboardView: View {
                         errorBanner(err)
                     }
 
+                    if store.workstations.count > 1 {
+                        workstationSwitcherStrip
+                    }
+
+                    if !store.conflicts.isEmpty || store.pendingApprovalsCount > 0 || store.unackedAlertsCount > 0 {
+                        urgentActionBanner
+                    }
+
                     gatePulseCard
 
                     emergencyControlsCard
+
+                    mobileShieldSummaryCard
+
+                    mobileChatSummaryCard
 
                     pacShieldCard
 
@@ -34,7 +51,7 @@ struct CockpitDashboardView: View {
             .refreshable {
                 await store.refresh(forceProbe: true)
             }
-            .navigationTitle(store.tr("PeaceSwitch 工作台", "PeaceSwitch Cockpit"))
+            .navigationTitle(store.tr("PeaceClaude 工作台", "PeaceClaude Cockpit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -150,6 +167,177 @@ struct CockpitDashboardView: View {
             }
         }
         .atelierCard(borderColor: gateOpen ? PeaceTheme.emerald.opacity(0.45) : PeaceTheme.crimson.opacity(0.55))
+    }
+
+    private var workstationSwitcherStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(store.workstations) { ws in
+                    let selected = ws.id == store.activeSessionID
+                    Button {
+                        store.selectWorkstation(ws.id)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(ws.isOffline ? PeaceTheme.amber : PeaceTheme.emerald)
+                                .frame(width: 7, height: 7)
+                            Text(ws.displayHostName)
+                                .font(.caption.weight(selected ? .bold : .medium))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(selected ? PeaceTheme.vermilion : PeaceTheme.surface, in: Capsule())
+                        .foregroundStyle(selected ? .white : PeaceTheme.ink)
+                        .overlay(
+                            Capsule()
+                                .stroke(selected ? PeaceTheme.vermilion : PeaceTheme.border, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var urgentActionBanner: some View {
+        VStack(spacing: 8) {
+            if !store.conflicts.isEmpty {
+                Button {
+                    selectedTab = 2
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.octagon.fill")
+                            .foregroundStyle(PeaceTheme.crimson)
+                        Text(store.tr("发现 \(store.conflicts.count) 项跨机 Split-IP 冲突，点击独占交接",
+                                      "\(store.conflicts.count) Split-IP conflict(s) detected — Tap to resolve"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(PeaceTheme.crimson)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(PeaceTheme.crimson)
+                    }
+                    .padding(11)
+                    .background(PeaceTheme.crimson.opacity(0.09))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if store.pendingApprovalsCount > 0 || store.unackedAlertsCount > 0 {
+                Button {
+                    selectedTab = 3
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "faceid")
+                            .foregroundStyle(PeaceTheme.vermilion)
+                        Text(store.tr(
+                            "安全守护：\(store.pendingApprovalsCount) 项待 FaceID 审批 · \(store.unackedAlertsCount) 条告警",
+                            "Guard: \(store.pendingApprovalsCount) pending Face ID · \(store.unackedAlertsCount) alert(s)"
+                        ))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(PeaceTheme.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(PeaceTheme.inkMuted)
+                    }
+                    .padding(11)
+                    .background(PeaceTheme.vermilion.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var mobileShieldSummaryCard: some View {
+        let active = store.shieldManager.tunnelState.isActive
+        let syncedIP = [
+            store.shieldManager.syncedProfile?.expectedIP,
+            store.state.mobileEgressSummary?.expectedEgressIP
+        ]
+        .compactMap { $0 }
+        .first(where: { !$0.isEmpty }) ?? "--"
+        return Button {
+            selectedTab = 1
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill((active ? PeaceTheme.emerald : PeaceTheme.navy).opacity(0.14))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "iphone.gen3.radiowaves.left.and.right")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(active ? PeaceTheme.emerald : PeaceTheme.navy)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(active
+                         ? store.tr("iPhone 静态 IP 护盾开启中", "iPhone AI Shield Active")
+                         : store.tr("iPhone 同 IP 随身 AI 护盾", "iPhone Static-IP Shield"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(PeaceTheme.ink)
+                    Text(store.tr("出口 \(syncedIP.ifEmpty("--")) · 仅代理 AI 域名", "Egress \(syncedIP.ifEmpty("--")) · Scoped AI domains only"))
+                        .font(.caption)
+                        .foregroundStyle(PeaceTheme.inkMuted)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Text(active ? store.tr("开启", "ON") : store.tr("进入", "Open"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background((active ? PeaceTheme.emerald : PeaceTheme.surfaceMuted).opacity(active ? 0.16 : 1), in: Capsule())
+                    .foregroundStyle(active ? PeaceTheme.emerald : PeaceTheme.ink)
+            }
+            .atelierCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var mobileChatSummaryCard: some View {
+        let count = store.chatStore.sessions.count
+        return Button {
+            selectedTab = 4
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(PeaceTheme.vermilion.opacity(0.14))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(PeaceTheme.vermilion)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(store.tr("直连 Claude 移动对话", "Remote Claude Sessions"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(PeaceTheme.ink)
+                    Text(count > 0
+                         ? store.tr("\(count) 条本机隔离会话 · 选模型/推理/权限发起任务", "\(count) sessions · Model, effort & permissions")
+                         : store.tr("浏览历史会话、选仓库发起任务与流式续聊", "Resume local sessions & stream tasks over static IP"))
+                        .font(.caption)
+                        .foregroundStyle(PeaceTheme.inkMuted)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Text(store.tr("对话", "Chat"))
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(PeaceTheme.surfaceMuted, in: Capsule())
+                    .foregroundStyle(PeaceTheme.ink)
+            }
+            .atelierCard()
+        }
+        .buttonStyle(.plain)
     }
 
     private var emergencyControlsCard: some View {

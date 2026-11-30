@@ -87,11 +87,11 @@ struct OnboardingPairView: View {
                         .foregroundStyle(PeaceTheme.vermilion)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("PeaceSwitch")
+                    Text("PeaceClaude")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(PeaceTheme.ink)
-                    Text(store.tr("PeaceClaude 静态出口移动端伴侣控制台",
-                                  "Static-IP Companion Console for PeaceClaude"))
+                    Text(store.tr("多 AI 静态出口移动安全控制台",
+                                  "Mobile Static-IP Security Console"))
                         .font(.subheadline)
                         .foregroundStyle(PeaceTheme.inkMuted)
                 }
@@ -174,10 +174,13 @@ struct OnboardingPairView: View {
                     TextField("http://192.168.1.10:18900/mobile#pair=PEACE-...", text: $pastedPayload)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.done)
                         .font(.system(.footnote, design: .monospaced))
                         .padding(10)
                         .background(PeaceTheme.surfaceMuted)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityIdentifier("pair-payload-field")
 
                     Divider().padding(.vertical, 2)
 
@@ -236,6 +239,7 @@ struct OnboardingPairView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .disabled(store.isLoading)
+                    .accessibilityIdentifier("verify-pair-btn")
                 }
             }
         }

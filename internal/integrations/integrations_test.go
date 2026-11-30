@@ -1143,7 +1143,7 @@ func TestWorkbenchesStrictIdempotencyAndCLIAuthAndCodexProfile(t *testing.T) {
 
 	// Check CLI auth status before login -> CLIAuthChecked=true, CLIAuthLoggedIn=false.
 	stOrca := InspectOrca(sb.cfg, sb.opts)
-	if !stOrca.CLIAuthChecked || stOrca.CLIAuthLoggedIn || stOrca.CLIAuthCommand != "peacegate cli auth login" {
+	if !stOrca.CLIAuthChecked || stOrca.CLIAuthLoggedIn || stOrca.CLIAuthCommand != "peaceclaude cli auth login" {
 		t.Fatalf("expected unauthenticated CLI hint on Orca, got %+v", stOrca)
 	}
 	if stOrca.CodexBoundProfile != "codex-work" {

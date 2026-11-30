@@ -124,7 +124,7 @@ func LaunchCLI(ctx context.Context, cfg *config.Config, selfBin, profileName str
 	}
 	cliBin, _ := host.FindRealClaudeCLI(cfg)
 	if cliBin == "" {
-		return fmt.Errorf("未找到原生 Claude Code CLI 二进制。请先安装 Claude Code，或通过 `peacegate config set cli_path <path>` 指定路径")
+		return fmt.Errorf("未找到原生 Claude Code CLI 二进制。请先安装 Claude Code，或通过 `peaceclaude config set cli_path <path>` 指定路径")
 	}
 
 	env := BuildIsolatedEnv(cfg, prof, gate, os.Environ())
