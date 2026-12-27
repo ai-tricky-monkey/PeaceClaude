@@ -196,7 +196,7 @@ type DesktopLaunchOptions struct {
 	ExclusiveSwitch bool
 }
 
-// LaunchDesktop spawns an isolated Claude Desktop instance directly (bypassing `open -a` flag loss),
+// LaunchDesktop starts Claude with the selected profile and proxy settings,
 // verifies the process survives initial startup checks, and brings its window to the foreground.
 func LaunchDesktop(ctx context.Context, cfg *config.Config, selfBin, profileName string, extraArgs []string, dryRun bool) (*DesktopSpec, int, error) {
 	spec, pid, _, err := LaunchDesktopWithOptions(ctx, cfg, selfBin, profileName, DesktopLaunchOptions{
@@ -230,6 +230,13 @@ func LaunchDesktopWithOptions(ctx context.Context, cfg *config.Config, selfBin, 
 		return spec, 0, nil, nil
 	}
 
+	// Validate the target before switching away from a working profile.
+	if runtime.GOOS == "darwin" {
+		if err := verifyMacDesktop(ctx, spec); err != nil {
+			return spec, 0, nil, err
+		}
+	}
+
 	var stoppedOthers []string
 	if opts.ExclusiveSwitch {
 		stoppedOthers = StopOtherIsolatedDesktops(cfg, prof.DesktopDir)
@@ -241,13 +248,40 @@ func LaunchDesktopWithOptions(ctx context.Context, cfg *config.Config, selfBin, 
 	if existingPID := findRunningIsolatedDesktopPID(cfg, prof.DesktopDir); existingPID > 0 {
 		for _, arg := range opts.ExtraArgs {
 			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "claude://") {
-				deliverDeepLinkToRunningDesktop(arg)
+				deliverDeepLinkToRunningDesktop(cfg.Binaries.ClaudeDesktopApp, arg)
 			}
 		}
 		focusProcessWindow(existingPID)
 		return spec, existingPID, stoppedOthers, nil
 	}
 
+	var pid int
+	if runtime.GOOS == "darwin" {
+		pid, err = launchMacDesktop(ctx, spec)
+	} else {
+		pid, err = launchDirectDesktop(cfg, spec)
+	}
+	if err != nil {
+		return spec, 0, stoppedOthers, err
+	}
+	focusProcessWindow(pid)
+	if os.Getenv("PEACECLAUDE_NO_NOTIFY") != "1" {
+		ip := gate.LastGood.EgressIP
+		if ip == "" {
+			ip = gate.LastProbe.EgressIP
+		}
+		msg := fmt.Sprintf("档案 %s 已进入安心模式 · 静态出口 %s", spec.Profile, ip)
+		if len(stoppedOthers) > 0 {
+			msg = fmt.Sprintf("已切换至档案 %s（停用旧窗口以防登录回调串号）· 出口 %s", spec.Profile, ip)
+		}
+		runDetached("/usr/bin/osascript", "-e",
+			fmt.Sprintf(`display notification "%s" with title "PeaceClaude 已就绪"`, EscapeAppleScript(msg)))
+	}
+	return spec, pid, stoppedOthers, nil
+}
+
+// Non-macOS platforms can start the executable as a detached child.
+func launchDirectDesktop(cfg *config.Config, spec *DesktopSpec) (int, error) {
 	_ = config.EnsureDirs()
 	logPath := config.AppLauncherLog()
 	var startOffset int64
@@ -267,7 +301,7 @@ func LaunchDesktopWithOptions(ctx context.Context, cfg *config.Config, selfBin, 
 		if logFile != nil {
 			_ = logFile.Close()
 		}
-		return spec, 0, stoppedOthers, fmt.Errorf("launch Claude Desktop: %w", err)
+		return 0, fmt.Errorf("launch Claude Desktop: %w", err)
 	}
 	if logFile != nil {
 		// Child process owns its own duplicated fd; close parent handle safely without SIGPIPE risk.
@@ -294,30 +328,15 @@ func LaunchDesktopWithOptions(ctx context.Context, cfg *config.Config, selfBin, 
 			detail = strings.Join(lines, " | ")
 		}
 		if exitErr != nil {
-			return spec, 0, stoppedOthers, fmt.Errorf("Claude Desktop 启动后立即退出 (%v): %s", exitErr, detail)
+			return 0, fmt.Errorf("Claude Desktop 启动后立即退出 (%v): %s", exitErr, detail)
 		}
 		// Exit 0 can occur if Electron handed off to an already-running instance for the same userDataDir.
-		if existingPID := findRunningIsolatedDesktopPID(cfg, prof.DesktopDir); existingPID > 0 {
-			focusProcessWindow(existingPID)
-			return spec, existingPID, stoppedOthers, nil
+		if existingPID := findRunningIsolatedDesktopPID(cfg, spec.DataDir); existingPID > 0 {
+			return existingPID, nil
 		}
-		return spec, 0, stoppedOthers, fmt.Errorf("Claude Desktop 启动后提前退出 (exit 0): %s", detail)
+		return 0, fmt.Errorf("Claude Desktop 启动后提前退出 (exit 0): %s", detail)
 	case <-time.After(1500 * time.Millisecond):
-		// Process survived startup checks; bring its window to the front and notify user.
-		focusProcessWindow(pid)
-		if os.Getenv("PEACECLAUDE_NO_NOTIFY") != "1" {
-			ip := gate.LastGood.EgressIP
-			if ip == "" {
-				ip = gate.LastProbe.EgressIP
-			}
-			msg := fmt.Sprintf("档案 %s 已进入安心模式 · 静态出口 %s", spec.Profile, ip)
-			if len(stoppedOthers) > 0 {
-				msg = fmt.Sprintf("已切换至档案 %s（停用旧窗口以防登录回调串号）· 出口 %s", spec.Profile, ip)
-			}
-			runDetached("/usr/bin/osascript", "-e",
-				fmt.Sprintf(`display notification "%s" with title "PeaceClaude 已就绪"`, EscapeAppleScript(msg)))
-		}
-		return spec, pid, stoppedOthers, nil
+		return pid, nil
 	}
 }
 
@@ -406,12 +425,12 @@ func StopOtherIsolatedDesktops(cfg *config.Config, targetDataDir string) []strin
 	return stopPIDs
 }
 
-func deliverDeepLinkToRunningDesktop(deepLink string) {
+func deliverDeepLinkToRunningDesktop(appPath, deepLink string) {
 	url := strings.TrimSpace(deepLink)
 	if !strings.HasPrefix(strings.ToLower(url), "claude://") {
 		return
 	}
-	runDetached("/usr/bin/open", "-b", "com.anthropic.claudefordesktop", url)
+	runDetached("/usr/bin/open", "-a", strings.TrimSpace(appPath), url)
 }
 
 func findRunningIsolatedDesktopPID(cfg *config.Config, dataDir string) int {
@@ -421,6 +440,9 @@ func findRunningIsolatedDesktopPID(cfg *config.Config, dataDir string) int {
 		cmd := p.RawCommand
 		if cmd == "" {
 			cmd = p.Command
+		}
+		if runtime.GOOS == "darwin" && !strings.HasPrefix(cmd, filepath.Join(strings.TrimSpace(cfg.Binaries.ClaudeDesktopApp), "Contents/MacOS/Claude")+" ") {
+			continue
 		}
 		if p.Isolated && ExtractUserDataDir(cmd) == wantDir {
 			if pid, err := strconv.Atoi(p.PID); err == nil && pid > 1 {
