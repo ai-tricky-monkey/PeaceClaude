@@ -1,26 +1,18 @@
-name: Verify v0.3.1 universal build on Intel
+name: Multi-Platform Release
 
 on:
   push:
-    branches: ["fix/claude-desktop-tcc"]
-    paths: [".github/workflows/release.yml"]
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 4defae038f4b7a3fbf78ab1a015d717909ae67ab
-          persist-credentials: false
-      - name: Verify pinned v0.3.1 source
-        run: |
-          test "$(git rev-parse HEAD)" = "4defae038f4b7a3fbf78ab1a015d717909ae67ab"
-          test "$(cat VERSION)" = '0.3.1'
-          test -z "$(git status --porcelain)"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25.x"
@@ -31,17 +23,9 @@ jobs:
 
   build-macos:
     needs: [test]
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 4defae038f4b7a3fbf78ab1a015d717909ae67ab
-          persist-credentials: false
-      - name: Verify pinned v0.3.1 source
-        run: |
-          test "$(git rev-parse HEAD)" = "4defae038f4b7a3fbf78ab1a015d717909ae67ab"
-          test "$(cat VERSION)" = '0.3.1'
-          test -z "$(git status --porcelain)"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25.x"
@@ -60,14 +44,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 4defae038f4b7a3fbf78ab1a015d717909ae67ab
-          persist-credentials: false
-      - name: Verify pinned v0.3.1 source
-        run: |
-          test "$(git rev-parse HEAD)" = "4defae038f4b7a3fbf78ab1a015d717909ae67ab"
-          test "$(cat VERSION)" = '0.3.1'
-          test -z "$(git status --porcelain)"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25.x"
@@ -75,9 +51,28 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y dpkg zip
       - name: Build Linux (tar.gz + .deb) & Windows (.zip)
         run: |
-          VER="$(cat VERSION)"
+          VER="${GITHUB_REF_NAME#v}"
           ./scripts/package-all-platforms.sh "$VER"
       - uses: actions/upload-artifact@v4
         with:
           name: multi-artifacts
           path: dist/multi/*
+
+  publish-release:
+    needs: [build-macos, build-linux-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Regenerate combined SHA256SUMS.txt
+        run: |
+          cd release-files
+          rm -f SHA256SUMS.txt
+          sha256sum PeaceClaude-* peaceclaude-* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true
