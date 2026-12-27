@@ -179,12 +179,18 @@ let url = URL(fileURLWithPath: CommandLine.arguments[1])
 let ci = CIImage(contentsOf: url)!
 let det = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])!
 let feats = det.features(in: ci) as? [CIQRCodeFeature] ?? []
-print(feats.first?.messageString ?? "")`
-		out, err := exec.Command("swift", "-e", swiftSrc, pngPath).CombinedOutput()
+try (feats.first?.messageString ?? "").write(toFile: CommandLine.arguments[2], atomically: true, encoding: .utf8)`
+		// macOS CI runners may emit driver diagnostics on either output stream.
+		decodedPath := filepath.Join(t.TempDir(), "decoded.txt")
+		out, err := exec.Command("swift", "-e", swiftSrc, pngPath, decodedPath).CombinedOutput()
 		if err != nil {
 			t.Fatalf("swift CoreImage scan failed: %v (%s)", err, string(out))
 		}
-		got := strings.TrimSpace(string(out))
+		decoded, err := os.ReadFile(decodedPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(decoded)
 		if got != want {
 			t.Fatalf("CoreImage decoded QR[%d] = %q, want %q", idx, got, want)
 		}
