@@ -35,6 +35,7 @@
     cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     laptop: '<rect width="18" height="12" x="3" y="4" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/>',
     compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+    sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
   };
 
   function hydrateIcons(root = document) {
@@ -593,7 +594,8 @@
     lockBtn.textContent = g.manual_lock ? '已熔断 · 点击恢复' : '紧急熔断';
     lockBtn.className = g.manual_lock ? 'btn btn-danger btn-sm' : 'btn btn-ghost btn-sm';
 
-    $('version-badge').textContent = `${s.version || '0.1.0'} · PID ${s.pid}`;
+    $('version-badge').textContent = `${s.version || '0.4.1'} · PID ${s.pid}`;
+    renderSelfUpdateSummary(s.self_update || null, s.version || '0.4.1');
     $('sb-status-dot').className = 'status-dot ' + (g.open ? 'ok' : (isNeedsSetup ? 'warn' : 'bad'));
     $('sb-gateway-status').textContent = g.open ? `已放行 · ${ip}` : (isNeedsSetup ? '待配置静态出口' : '门禁已锁定');
     const httpPort = s.config?.listen?.http_port || 18897;
@@ -5740,6 +5742,343 @@
         toast('接入失败: ' + e.message, 'err');
       }
     });
+  });
+
+  // ---- Software Self-Update (Check, Confirm, SHA-256 Verified Apply, Smooth Restart) ----
+  let selfUpdateState = null;
+  let selfUpdatePollTimer = null;
+  let selfUpdateRestarting = false;
+
+  const SU_STAGE_LABELS = {
+    checking: '正在检查最新版本…',
+    verifying: '正在校验官方 SHA-256 哈希…',
+    downloading: '正在下载更新包…',
+    installing: '正在解压并自检新版本…',
+    refreshing_app: '正在刷新 PeaceClaude.app 版本…',
+    restarting: '正在平滑重启安全网关…',
+    downloaded: '安装包已就绪，等待手动替换',
+    completed: '当前已是最新版本',
+    failed: '升级未完成',
+  };
+
+  function formatBytesHuman(n) {
+    const v = Number(n || 0);
+    if (v <= 0) return '0 B';
+    if (v < 1024) return `${v} B`;
+    if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+    return `${(v / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function renderSelfUpdateSummary(sum, fallbackVer) {
+    const curVer = sum?.current_version || fallbackVer || '0.4.1';
+    const latestVer = sum?.latest_version || '';
+    const hasUpdate = !!sum?.update_available;
+    const shouldNotify = !!sum?.should_notify;
+    const running = !!sum?.running;
+    const pct = Number(sum?.percent || 0);
+
+    if ($('sb-update-ver')) $('sb-update-ver').textContent = `v${curVer}`;
+    const btn = $('sb-update-btn');
+    const dot = $('sb-update-dot');
+    const lbl = $('sb-update-label');
+    const popMeta = $('pop-update-meta');
+    if (btn) btn.classList.toggle('has-update', hasUpdate || running);
+    if (dot) dot.classList.toggle('hidden', !(hasUpdate && sum?.ignored_version !== latestVer));
+    if (running) {
+      if (lbl) lbl.textContent = sum?.stage === 'restarting' ? '重启中…' : `更新中 ${pct}%`;
+      if (popMeta) popMeta.textContent = '升级中';
+    } else if (hasUpdate && latestVer) {
+      if (lbl) lbl.textContent = `发现 v${latestVer}`;
+      if (popMeta) popMeta.textContent = `v${latestVer}`;
+    } else if (latestVer) {
+      if (lbl) lbl.textContent = '已是最新';
+      if (popMeta) popMeta.textContent = '已是最新';
+    } else {
+      if (lbl) lbl.textContent = '检查更新';
+      if (popMeta) popMeta.textContent = '检测';
+    }
+
+    const banner = $('self-update-banner');
+    if (banner) {
+      const showBanner = shouldNotify && !running && !selfUpdateRestarting && latestVer;
+      banner.classList.toggle('hidden', !showBanner);
+      if (showBanner && $('self-update-banner-text')) {
+        $('self-update-banner-text').textContent = `发现新版本 PeaceClaude v${latestVer}（当前 v${curVer}），确认说明后将经 SHA-256 校验安全升级。`;
+      }
+    }
+  }
+
+  function renderSelfUpdateModal(st) {
+    if (!st) return;
+    selfUpdateState = st;
+    const curVer = st.current_version || statusData?.version || '0.4.1';
+    const latestVer = st.latest_version || curVer;
+    const hasUpdate = !!st.update_available;
+    const prog = st.progress || {};
+    const res = st.last_result || null;
+    const isManual = st.install_mode === 'manual_download' || st.install_mode === 'manual_install';
+    const isUnsupported = st.install_mode === 'unsupported';
+    const isIgnored = hasUpdate && st.ignored_version && st.ignored_version === st.latest_version;
+
+    if ($('su-cur-ver')) $('su-cur-ver').textContent = `v${curVer}`;
+    if ($('su-latest-ver')) $('su-latest-ver').textContent = st.latest_version ? `v${latestVer}` : '暂未获取';
+    if ($('su-published-at')) {
+      if (st.published_at) {
+        $('su-published-at').textContent = `发布于 ${String(st.published_at).replace('T', ' ').replace('Z', ' UTC')}`;
+      } else if (st.checked_at && !String(st.checked_at).startsWith('0001-')) {
+        $('su-published-at').textContent = `最近检查 ${new Date(st.checked_at).toLocaleString('zh-CN')}`;
+      } else {
+        $('su-published-at').textContent = '尚未检查';
+      }
+    }
+
+    const relLink = $('su-release-link');
+    if (relLink) {
+      const safeURL = (st.release_url && /^https:\/\//.test(st.release_url)) ? st.release_url : '';
+      relLink.classList.toggle('hidden', !safeURL);
+      if (safeURL) relLink.href = safeURL;
+    }
+
+    if ($('su-mode-chip')) {
+      $('su-mode-chip').textContent = st.can_auto_install ? '一键自动替换与重启' : (isManual ? '下载校验后手动替换' : '暂不支持当前架构');
+    }
+
+    const tag = $('su-status-tag');
+    const sub = $('su-subtitle');
+    if (prog.running || selfUpdateRestarting) {
+      if (tag) { tag.className = 'status-tag info'; tag.textContent = '正在升级'; }
+      if (sub) sub.textContent = '请勿关闭电脑，完成后将自动刷新控制台页面。';
+    } else if (st.last_error && !hasUpdate) {
+      if (tag) { tag.className = 'status-tag warn'; tag.textContent = '检查异常'; }
+      if (sub) sub.textContent = st.last_error;
+    } else if (hasUpdate) {
+      if (tag) { tag.className = 'status-tag info'; tag.textContent = `发现新版 v${latestVer}`; }
+      if (sub) sub.textContent = st.can_auto_install
+        ? '点击下方确认后，将下载官方安装包、核对 SHA-256 并平滑重启。'
+        : '点击下方按钮将自动下载并校验安装包，完成后按指引替换。';
+    } else {
+      if (tag) { tag.className = 'status-tag ok'; tag.textContent = '已是最新'; }
+      if (sub) sub.textContent = '当前运行的是 PeaceClaude 最新官方版本。';
+    }
+
+    // Release notes rendered via textContent strictly (no HTML injection from remote body).
+    if ($('su-notes-box')) {
+      $('su-notes-box').textContent = (st.release_notes && st.release_notes.trim())
+        ? st.release_notes.trim()
+        : (st.last_error ? `提示：${st.last_error}` : '暂无详细更新日志。');
+    }
+
+    const progPanel = $('su-progress-panel');
+    if (progPanel) {
+      const showProg = !!(prog.running || selfUpdateRestarting);
+      progPanel.classList.toggle('hidden', !showProg);
+      if (showProg) {
+        const pct = Math.max(0, Math.min(100, Number(prog.percent || 0)));
+        if ($('su-progress-stage')) $('su-progress-stage').textContent = SU_STAGE_LABELS[prog.stage] || '正在升级…';
+        if ($('su-progress-pct')) $('su-progress-pct').textContent = `${pct}%`;
+        if ($('su-progress-fill')) $('su-progress-fill').style.width = `${pct}%`;
+        const byteInfo = prog.total_bytes > 0
+          ? `${formatBytesHuman(prog.downloaded_bytes)} / ${formatBytesHuman(prog.total_bytes)}`
+          : (prog.message || '');
+        if ($('su-progress-msg')) $('su-progress-msg').textContent = byteInfo || prog.message || '';
+      }
+    }
+
+    const resPanel = $('su-result-panel');
+    if (resPanel) {
+      const showRes = !prog.running && !selfUpdateRestarting && !!res && (res.downloaded_path || !res.ok || (st.manual_hint && hasUpdate));
+      resPanel.classList.toggle('hidden', !showRes);
+      if (showRes) {
+        if ($('su-result-text')) {
+          $('su-result-text').textContent = res ? (res.message || res.error || '') : '';
+        }
+        const pathRow = $('su-result-path-row');
+        if (pathRow) {
+          pathRow.classList.toggle('hidden', !(res && res.downloaded_path));
+          if (res && res.downloaded_path && $('su-result-path')) {
+            $('su-result-path').textContent = res.downloaded_path;
+            $('su-result-path').title = res.downloaded_path;
+          }
+        }
+        if ($('su-manual-hint')) $('su-manual-hint').textContent = st.manual_hint || '';
+      }
+    }
+
+    const applyBtn = $('btn-su-apply');
+    if (applyBtn) {
+      applyBtn.classList.toggle('hidden', !hasUpdate || isUnsupported || prog.running || selfUpdateRestarting);
+      applyBtn.textContent = st.can_auto_install ? `立即更新至 v${latestVer} 并重启` : `下载并校验 v${latestVer} 安装包`;
+    }
+    if ($('btn-su-recheck')) $('btn-su-recheck').disabled = !!(prog.running || selfUpdateRestarting);
+    if ($('btn-su-snooze')) $('btn-su-snooze').classList.toggle('hidden', !hasUpdate || st.snoozed || prog.running || selfUpdateRestarting);
+    if ($('btn-su-ignore')) $('btn-su-ignore').classList.toggle('hidden', !hasUpdate || isIgnored || prog.running || selfUpdateRestarting);
+    if ($('btn-su-clear-dismiss')) $('btn-su-clear-dismiss').classList.toggle('hidden', !(isIgnored || st.snoozed) || prog.running || selfUpdateRestarting);
+
+    renderSelfUpdateSummary({
+      current_version: curVer,
+      latest_version: st.latest_version,
+      update_available: hasUpdate,
+      should_notify: !!st.should_notify,
+      ignored_version: st.ignored_version,
+      snoozed: !!st.snoozed,
+      running: !!prog.running,
+      stage: prog.stage,
+      percent: prog.percent,
+    }, curVer);
+  }
+
+  async function loadSelfUpdate(refresh = false) {
+    try {
+      const resp = await api(refresh ? '/api/self-update?refresh=1' : '/api/self-update');
+      if (resp?.status) renderSelfUpdateModal(resp.status);
+      if (refresh && resp && resp.ok === false && resp.error) {
+        toast(resp.error, 'warn');
+      }
+      return resp?.status || null;
+    } catch (e) {
+      toast('读取更新状态失败: ' + e.message, 'err');
+      return null;
+    }
+  }
+
+  function openSelfUpdateModal(triggerRefresh = false) {
+    closeCommandSheet();
+    const modal = $('self-update-modal');
+    if (modal) modal.classList.remove('hidden');
+    loadSelfUpdate(triggerRefresh);
+  }
+
+  function closeSelfUpdateModal() {
+    const modal = $('self-update-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function dismissSelfUpdate(action) {
+    try {
+      const targetVer = selfUpdateState?.latest_version || statusData?.self_update?.latest_version || '';
+      const resp = await api('/api/self-update/dismiss', {
+        method: 'POST',
+        body: JSON.stringify({ action, version: targetVer }),
+      });
+      if (resp?.status) renderSelfUpdateModal(resp.status);
+      if (action === 'snooze') toast('已暂停提醒 24 小时，随时可在左下角检查更新', 'ok');
+      else if (action === 'ignore') toast(`已忽略 v${targetVer} 更新提醒`, 'ok');
+      else toast('已恢复新版本提醒', 'ok');
+    } catch (e) {
+      toast('操作失败: ' + e.message, 'err');
+    }
+  }
+
+  function stopSelfUpdatePoll() {
+    if (selfUpdatePollTimer) {
+      clearInterval(selfUpdatePollTimer);
+      selfUpdatePollTimer = null;
+    }
+  }
+
+  async function waitForUpgradedDaemon(oldPid, targetVer) {
+    if (selfUpdateRestarting) return;
+    selfUpdateRestarting = true;
+    stopSelfUpdatePoll();
+    if ($('su-progress-panel')) $('su-progress-panel').classList.remove('hidden');
+    if ($('su-progress-stage')) $('su-progress-stage').textContent = '正在平滑重启并等待新版本上线…';
+    if ($('su-progress-pct')) $('su-progress-pct').textContent = '100%';
+    if ($('su-progress-fill')) $('su-progress-fill').style.width = '100%';
+    if ($('su-progress-msg')) $('su-progress-msg').textContent = `正在切换至 v${targetVer}…`;
+
+    const deadline = Date.now() + 28000;
+    let upgradedReady = false;
+    while (Date.now() < deadline) {
+      await sleepMs(450);
+      const h = await fetchHealthDirect(1500);
+      if (h && h.ok && h.pid && (oldPid === 0 || Number(h.pid) !== oldPid)) {
+        try {
+          const st = await api('/api/status');
+          if (!targetVer || st?.version === targetVer || Number(st?.pid) !== oldPid) {
+            upgradedReady = true;
+            break;
+          }
+        } catch {}
+      }
+    }
+    selfUpdateRestarting = false;
+    if (upgradedReady) {
+      toast(`PeaceClaude 已升级至 v${targetVer}，正在刷新界面…`, 'ok');
+      setTimeout(() => window.location.reload(), 650);
+      return;
+    }
+    toast('升级已触发，但等待新版本响应超时，请刷新页面或检查 peaceclaude service status', 'warn');
+    loadSelfUpdate(false);
+  }
+
+  async function startSelfUpdateApply() {
+    const applyBtn = $('btn-su-apply');
+    if (applyBtn) applyBtn.disabled = true;
+    const oldPid = Number(statusData?.pid || 0);
+    const targetVer = selfUpdateState?.latest_version || '';
+    try {
+      const resp = await api('/api/self-update/apply', { method: 'POST', body: '{}' });
+      if (resp?.status) renderSelfUpdateModal(resp.status);
+      stopSelfUpdatePoll();
+      selfUpdatePollTimer = setInterval(async () => {
+        try {
+          const r = await api('/api/self-update');
+          const st = r?.status;
+          if (!st) return;
+          renderSelfUpdateModal(st);
+          const stage = st.progress?.stage || '';
+          if (stage === 'restarting') {
+            waitForUpgradedDaemon(oldPid, targetVer || st.latest_version);
+            return;
+          }
+          if (!st.progress?.running) {
+            stopSelfUpdatePoll();
+            if (applyBtn) applyBtn.disabled = false;
+            if (st.last_result?.action === 'manual_download' || st.last_result?.action === 'manual_install') {
+              toast('安装包已下载并通过 SHA-256 校验，请打开目录按指引完成替换', 'ok');
+            } else if (st.last_result?.ok === false) {
+              toast(st.last_result?.error || '升级失败', 'err');
+            }
+          }
+        } catch {
+          // Connection dropped mid-restart: hand off to reconnect loop.
+          if (targetVer) waitForUpgradedDaemon(oldPid, targetVer);
+        }
+      }, 450);
+    } catch (e) {
+      if (applyBtn) applyBtn.disabled = false;
+      toast('启动升级失败: ' + e.message, 'err');
+    }
+  }
+
+  $('version-badge')?.addEventListener('click', () => openSelfUpdateModal(false));
+  $('sb-update-btn')?.addEventListener('click', () => openSelfUpdateModal(!statusData?.self_update?.checked_at || String(statusData.self_update.checked_at).startsWith('0001-')));
+  $('pop-check-self-update')?.addEventListener('click', () => openSelfUpdateModal(true));
+  $('btn-self-update-open')?.addEventListener('click', () => openSelfUpdateModal(false));
+  $('btn-self-update-snooze')?.addEventListener('click', () => dismissSelfUpdate('snooze'));
+  $('btn-self-update-ignore')?.addEventListener('click', () => dismissSelfUpdate('ignore'));
+  $('su-modal-close')?.addEventListener('click', closeSelfUpdateModal);
+  $('btn-su-done')?.addEventListener('click', closeSelfUpdateModal);
+  $('self-update-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('self-update-modal')) closeSelfUpdateModal();
+  });
+  $('btn-su-recheck')?.addEventListener('click', () => {
+    const btn = $('btn-su-recheck');
+    withBtnBusy(btn, '检查中…', async () => {
+      await loadSelfUpdate(true);
+    });
+  });
+  $('btn-su-snooze')?.addEventListener('click', () => dismissSelfUpdate('snooze'));
+  $('btn-su-ignore')?.addEventListener('click', () => dismissSelfUpdate('ignore'));
+  $('btn-su-clear-dismiss')?.addEventListener('click', () => dismissSelfUpdate('clear'));
+  $('btn-su-apply')?.addEventListener('click', startSelfUpdateApply);
+  $('btn-su-open-dir')?.addEventListener('click', async () => {
+    try {
+      await api('/api/self-update/open-updates-dir', { method: 'POST', body: '{}' });
+      toast('已打开更新包目录', 'ok');
+    } catch (e) {
+      toast('打开目录失败: ' + e.message, 'err');
+    }
   });
 
   // Boot & Theme Hydration

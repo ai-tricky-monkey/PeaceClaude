@@ -30,6 +30,7 @@ import (
 	"peaceclaude/internal/profile"
 	"peaceclaude/internal/proxy"
 	"peaceclaude/internal/remote"
+	"peaceclaude/internal/selfupdate"
 	"peaceclaude/internal/upstream"
 )
 
@@ -51,6 +52,8 @@ type Server struct {
 	integMu         sync.Mutex
 	cliTools        *clitools.Manager
 	cliToolsEnv     clitools.EnvOptions
+	selfUpdate      *selfupdate.Manager
+	selfUpdateEnv   selfupdate.EnvOptions
 	chatRunner      *chat.Runner
 
 	bgMu         sync.Mutex
@@ -138,6 +141,7 @@ func New(cfg *config.Config, selfBin string) *Server {
 		audit:      store,
 		gateway:    gw,
 		cliTools:   clitools.NewManager(),
+		selfUpdate: selfupdate.NewManager(),
 		chatRunner: chat.NewRunner(),
 		bgCtx:      bgCtx,
 		bgCancel:   bgCancel,
@@ -444,6 +448,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.goBG(s.retentionLoop)
 	if !s.customHome {
 		s.goBG(s.cliToolsCheckLoop)
+		s.goBG(s.selfUpdateCheckLoop)
 		s.goBG(s.networkWatchLoop)
 		s.goBG(s.cloudSyncLoop)
 	}

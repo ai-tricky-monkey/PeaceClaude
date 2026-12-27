@@ -123,6 +123,8 @@ func run(args []string) error {
 		return cmdLogs(rest)
 	case "setup":
 		return cmdSetup(rest)
+	case "upgrade", "self-update":
+		return cmdUpgrade(rest)
 	case "uninstall":
 		return cmdUninstall(rest)
 	default:
@@ -182,6 +184,7 @@ func usageText() string {
 
 安装与维护:
   setup [--no-launchd] [--no-app] [--app]       一键初始化配置、安装后台服务与 PeaceClaude.app
+  upgrade [--check] [--yes] [--json]             检查并自助升级 PeaceClaude 到官方最新版本（别名: self-update）
   uninstall [--purge-data] [--no-app] [--app]    卸载后台服务与 .app 启动器（默认保留档案数据）
   version                                        显示版本信息
 `

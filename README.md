@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.4.0-E57A54?style=flat-square" alt="Version v0.4.0" />
+  <img src="https://img.shields.io/badge/version-v0.4.1-E57A54?style=flat-square" alt="Version v0.4.1" />
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/browser%20risk-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -34,6 +34,12 @@
 <table>
 <tr>
 <td width="46%" valign="middle">
+
+### In-App Self-Update (New in v0.4.1)
+
+- **Automatic detection + user confirmation**: Checks GitHub Releases in the background every 6 hours (direct first, static-proxy fallback). Shows a gentle top banner and sidebar dot; nothing downloads or restarts until you review the release notes and confirm (supports **Snooze 24h**, **Ignore version**, and on-demand check).
+- **SHA-256 verified atomic upgrade**: Enforces official GitHub URL whitelists and `SHA256SUMS.txt` verification, smoke-tests the new binary (`peaceclaude version`), atomically swaps the executable with automatic rollback on failure, refreshes `PeaceClaude.app`, and restarts the daemon cleanly. Also available via `peaceclaude upgrade [--check] [--yes]`.
+- **Cross-platform safe handling**: One-click replace & restart on macOS and writable Linux installs; verified archive download + open-folder guidance on Windows and read-only Linux directories.
 
 ### Guided Onboarding Overview &amp; 30-Second New-Device Wizard (New in v0.4.0)
 
@@ -223,10 +229,10 @@ flowchart LR
 
 ### Desktop — macOS, Windows, Ubuntu Linux
 
-Grab builds from [**GitHub Releases (`v0.4.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
+Grab builds from [**GitHub Releases (`v0.4.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
 
 - **macOS Universal (Apple Silicon &amp; Intel — Zero Go Required)**:
-  - **DMG ([`PeaceClaude-v0.4.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
+  - **DMG ([`PeaceClaude-v0.4.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
   - **One-liner**:
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -235,8 +241,8 @@ Grab builds from [**GitHub Releases (`v0.4.0`)**](https://github.com/ai-tricky-m
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip) and run `peaceclaude.exe service install`.
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
+- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-windows-amd64.zip) and run `peaceclaude.exe service install`.
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
 - **Build from Source (Go 1.25+)**:
   ```bash
   chmod +x ./install.sh && ./install.sh

@@ -112,6 +112,11 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/cli-tools", s.handleCLIToolsGet)
 	mux.HandleFunc("/api/cli-tools/check", s.withCSRF(s.handleCLIToolsCheck))
 	mux.HandleFunc("/api/cli-tools/upgrade", s.withCSRF(s.handleCLIToolsUpgrade))
+	mux.HandleFunc("/api/self-update", s.handleSelfUpdateGet)
+	mux.HandleFunc("/api/self-update/check", s.withCSRF(s.handleSelfUpdateCheck))
+	mux.HandleFunc("/api/self-update/apply", s.withCSRF(s.handleSelfUpdateApply))
+	mux.HandleFunc("/api/self-update/dismiss", s.withCSRF(s.handleSelfUpdateDismiss))
+	mux.HandleFunc("/api/self-update/open-updates-dir", s.withCSRF(s.handleSelfUpdateOpenUpdatesDir))
 	mux.HandleFunc("/api/cloud/status", s.handleCloudStatus)
 	mux.HandleFunc("/api/cloud/auth/device/start", s.withCSRF(s.handleCloudDeviceStart))
 	mux.HandleFunc("/api/cloud/auth/device/poll", s.withCSRF(s.handleCloudDevicePoll))
@@ -378,6 +383,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"storage":             s.collectStorageSummary(),
 		"remote":              remoteSt,
 		"cli_updates":         s.cliTools.Summary(s.effectiveCLIToolsEnv(&cfg)),
+		"self_update":         s.selfUpdate.Summary(s.effectiveSelfUpdateEnv(&cfg)),
 		"cloud_sync":          s.cloudSync.Summary(),
 		"privacy_summary":     s.privacySummary(&cfg),
 		"onboarding":          s.onboardingState(r.Context(), &cfg, false),

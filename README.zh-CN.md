@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.4.0-E57A54?style=flat-square" alt="Version v0.4.0" />
+  <img src="https://img.shields.io/badge/版本-v0.4.1-E57A54?style=flat-square" alt="Version v0.4.1" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -34,6 +34,12 @@
 <table>
 <tr>
 <td width="46%" valign="middle">
+
+### 软件内部自助升级（v0.4.1 新上线）
+
+- **自动检测 + 确认后再更新**：守护进程每 6 小时静默检查 GitHub Releases（直连优先，失败自动回退本地静态出口代理）。发现新版本时展示顶部温和横幅与左下角红点，绝不静默强重启——确认更新说明后再执行升级，支持「稍后提醒 (24h)」、「忽略此版本」与随时主动检查更新。
+- **SHA-256 强制校验 + 原子替换与失败回滚**：仅信任官方 GitHub Release 域并强制核对 `SHA256SUMS.txt`；解压后先运行 `peaceclaude version` 自检，原子替换主二进制并同步刷新 `PeaceClaude.app`，失败自动回滚旧版并平滑重启。命令行也支持 `peaceclaude upgrade [--check] [--yes]`。
+- **全平台安全降级**：macOS 与 Linux 可写路径支持一键自动升级与重启；Windows 与 Linux 只读目录（如 `/usr/bin`）自动完成下载与 SHA-256 校验，并提供一键打开目录与清晰替换指引。
 
 ### 全新「总览与引导」起始页 + 新设备 30 秒接入向导（v0.4.0 新上线）
 
@@ -221,10 +227,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.4.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.4.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.4.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.4.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -233,8 +239,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh

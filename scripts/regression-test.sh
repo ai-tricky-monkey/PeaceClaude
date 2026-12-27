@@ -1133,6 +1133,39 @@ else
 fi
 fi
 
+# 16k. In-app self-update API & CLI contract (no external network calls)
+SU_GET="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/self-update")"
+SU_STATUS="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/status")"
+SU_CROSS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/self-update/apply" -H "Origin: http://localhost.evil.example" -H "Content-Type: application/json" -d '{}')"
+SU_PLAIN="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/self-update/dismiss" -H "Content-Type: text/plain" -d '{"action":"snooze"}')"
+SU_SNOOZE="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/self-update/dismiss" -H "Content-Type: application/json" -d '{"action":"snooze"}')"
+SU_CLEAR="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/self-update/dismiss" -H "Content-Type: application/json" -d '{"action":"clear"}')"
+SU_BAD_ACT="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/self-update/dismiss" -H "Content-Type: application/json" -d '{"action":"bogus"}')"
+SU_HELP="$("$BIN" upgrade --help 2>&1 || true)"
+if python3 - "$SU_GET" "$SU_STATUS" "$SU_CROSS" "$SU_PLAIN" "$SU_SNOOZE" "$SU_CLEAR" "$SU_BAD_ACT" "$SU_HELP" <<'PY'
+import json, sys
+g = json.loads(sys.argv[1])
+st = json.loads(sys.argv[2])
+c_cross, c_plain = sys.argv[3], sys.argv[4]
+snooze = json.loads(sys.argv[5])
+clear = json.loads(sys.argv[6])
+c_bad = sys.argv[7]
+help_txt = sys.argv[8]
+assert g.get("ok") is True and "status" in g, g
+assert "self_update" in st and "install_mode" in st["self_update"], st.get("self_update")
+assert c_cross == "403", c_cross
+assert c_plain == "415", c_plain
+assert snooze.get("ok") is True and snooze["status"].get("snoozed") is True, snooze
+assert clear.get("ok") is True and clear["status"].get("snoozed") is False, clear
+assert c_bad == "400", c_bad
+assert "--check" in help_txt and "--yes" in help_txt, help_txt
+PY
+then
+  ok "self_update_api_and_cli_contract" "/api/self-update, /api/status self_update summary, dismiss persistence, 403/415/400 guards, and upgrade --help verified"
+else
+  fail "self_update_api_and_cli_contract" "self-update API/CLI contract failed"
+fi
+
 # 17. Ensure sandbox tests NEVER spawned or touched host Claude.app desktop processes
 if ps -axo command= | grep -F "$TMP_HOME" | grep -qv grep; then
   fail "sandbox_zero_desktop_interference" "sandbox regression spawned unexpected process referencing $TMP_HOME"
