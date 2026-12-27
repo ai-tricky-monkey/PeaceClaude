@@ -613,6 +613,7 @@
     latestPrivacySummary = s.privacy_summary || null;
     renderTempAuthGuard(s.temp_auth_guard || null);
     renderGuideHeroFromStatus(s);
+    maybeAutoShowWelcomeTour(isNeedsSetup);
 
     const stats = s.stats || {};
     const fc = Number(stats.blocked_failclosed || 0);
@@ -659,6 +660,7 @@
   let latestOnboarding = null;
   let currentWizardTab = 'direct';
   let wizardLastDetectedCountry = '';
+  let welcomeAutoShown = false;
   let latestTempGuard = null;
   let tempGuardTimer = null;
   let routerStatusData = null;
@@ -984,6 +986,7 @@
     if (!items.length) {
       $('account-hero-slot').innerHTML = '<div class="card"><p class="muted">暂无账号，请点击右上角「新增账号」</p></div>';
       $('account-roster-wrap').classList.add('hidden');
+      renderGuideChecklist();
       return;
     }
 
@@ -1146,6 +1149,7 @@
           </div>`;
       }).join('');
     }
+    renderGuideChecklist();
   }
 
   function renderAccountDetail(a) {
@@ -2287,12 +2291,15 @@
     });
   });
 
-  $('btn-launch-desktop').addEventListener('click', () => withBtnBusy($('btn-launch-desktop'), '启动中…', async () => {
-    const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
-    const extra = r.stopped_others && r.stopped_others.length ? '（已关闭原实例防回调串号）' : '';
-    toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}`, 'ok');
-    loadAccounts(false);
-  }));
+  $('btn-launch-desktop').addEventListener('click', () => {
+    if (guardLaunchNeedsSetup('隔离 Claude Desktop')) return;
+    return withBtnBusy($('btn-launch-desktop'), '启动中…', async () => {
+      const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
+      const extra = r.stopped_others && r.stopped_others.length ? '（已关闭原实例防回调串号）' : '';
+      toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}`, 'ok');
+      loadAccounts(false);
+    });
+  });
 
   function notifyBrowserLaunch(r, baseMsg) {
     if (r && r.shield_warning) {
@@ -2306,12 +2313,15 @@
     toast(baseMsg, 'ok');
   }
 
-  $('btn-launch-browser').addEventListener('click', () => withBtnBusy($('btn-launch-browser'), '打开中…', async () => {
-    const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
-    const bName = (r.browser || '').split('/').pop() || 'Browser';
-    const pidHint = r.pid ? ` · PID ${r.pid}` : '';
-    notifyBrowserLaunch(r, `已为档案 ${r.profile || 'default'} 打开独立隔离浏览器（${bName}${pidHint}），Cookie 与时区完全隔离`);
-  }));
+  $('btn-launch-browser').addEventListener('click', () => {
+    if (guardLaunchNeedsSetup('隔离浏览器')) return;
+    return withBtnBusy($('btn-launch-browser'), '打开中…', async () => {
+      const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
+      const bName = (r.browser || '').split('/').pop() || 'Browser';
+      const pidHint = r.pid ? ` · PID ${r.pid}` : '';
+      notifyBrowserLaunch(r, `已为档案 ${r.profile || 'default'} 打开独立隔离浏览器（${bName}${pidHint}），Cookie 与时区完全隔离`);
+    });
+  });
 
   // Inline & Global External-PAC Quick Restore Banners
   async function restoreSystemPAC(failPrefix) {
@@ -2723,11 +2733,14 @@
       $('native-browsers-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 80);
   });
-  $('btn-launch-browser-fc')?.addEventListener('click', () => withBtnBusy($('btn-launch-browser-fc'), '启动中…', async () => {
-    const r = await api('/api/launch/browser', { method: 'POST', body: JSON.stringify({ url: 'https://fuck-claude.app/' }) });
-    const bName = (r.browser || '').split('/').pop() || 'Browser';
-    notifyBrowserLaunch(r, `已用 ${r.profile || 'default'} 隔离浏览器打开 fuck-claude.app（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请点击 START SCAN 实测`);
-  }));
+  $('btn-launch-browser-fc')?.addEventListener('click', () => {
+    if (guardLaunchNeedsSetup('隔离浏览器实测')) return;
+    return withBtnBusy($('btn-launch-browser-fc'), '启动中…', async () => {
+      const r = await api('/api/launch/browser', { method: 'POST', body: JSON.stringify({ url: 'https://fuck-claude.app/' }) });
+      const bName = (r.browser || '').split('/').pop() || 'Browser';
+      notifyBrowserLaunch(r, `已用 ${r.profile || 'default'} 隔离浏览器打开 fuck-claude.app（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请点击 START SCAN 实测`);
+    });
+  });
   $('btn-run-diagnose').addEventListener('click', () => withBtnBusy($('btn-run-diagnose'), '探测中…', async () => {
     const el = $('diagnose-result');
     el.innerHTML = '<p class="muted">正在经静态 IP 探测上游端点…</p>';
@@ -5057,6 +5070,7 @@
     if (latestExposureData) {
       renderGuideShieldGrid(latestExposureData.exposure?.items || []);
     }
+    renderGuideChecklist();
   }
 
   function renderGuideShieldGrid(items) {
@@ -5158,6 +5172,7 @@
     }
 
     renderGuideShieldGrid(items);
+    renderGuideChecklist();
   }
 
   async function loadPrivacyExposure(force = false) {
@@ -5171,10 +5186,14 @@
 
   async function loadGuideOverview(force = false) {
     try {
-      const [docRes] = await Promise.all([
+      const [docRes, acctRes] = await Promise.all([
         api('/api/doctor').catch(() => null),
+        api('/api/accounts').catch(() => null),
         loadPrivacyExposure(force),
       ]);
+      if (acctRes && Array.isArray(acctRes.accounts)) {
+        accountsData = acctRes;
+      }
       if (docRes) {
         const score = docRes.score ?? '--';
         if ($('guide-score-num')) $('guide-score-num').textContent = String(score);
@@ -5187,6 +5206,7 @@
         }
       }
       if (statusData) renderGuideHeroFromStatus(statusData);
+      renderGuideChecklist();
     } catch (e) {
       toast('刷新总览状态失败: ' + e.message, 'err');
     }
@@ -5285,6 +5305,8 @@
 
   function switchWizardTab(tab) {
     currentWizardTab = ['direct', 'cloud', 'local'].includes(tab) ? tab : 'direct';
+    $('wizard-tabs')?.classList.remove('hidden');
+    $('wiz-pane-success')?.classList.add('hidden');
     document.querySelectorAll('#wizard-tabs [data-wiz-tab]').forEach((btn) => {
       const active = btn.dataset.wizTab === currentWizardTab;
       btn.classList.toggle('active', active);
@@ -5298,12 +5320,33 @@
     }
   }
 
+  function showWizardSuccessPane(resp) {
+    const p = resp?.probe || {};
+    $('wizard-tabs')?.classList.add('hidden');
+    ['direct', 'cloud', 'local'].forEach((k) => $(`wiz-pane-${k}`)?.classList.add('hidden'));
+    const pane = $('wiz-pane-success');
+    if (pane) pane.classList.remove('hidden');
+    const summaryEl = $('wiz-success-summary');
+    if (summaryEl) {
+      summaryEl.textContent = resp?.effective_mode === 'local-proxy'
+        ? '已成功接管本机代理并解除门禁。现在可以使用隔离浏览器或 Claude Desktop 安全登录 AI 账号。'
+        : '已完成静态出口核验并锁定预期 IP，浏览器 PAC 与隐私护盾正在后台热同步。接下来用隔离浏览器或 Desktop 登录即可。';
+    }
+    const metaEl = $('wiz-success-meta');
+    if (metaEl) {
+      metaEl.textContent = `出口 IP: ${p.egress_ip || '—'} · 地区: ${p.country || '—'} ${p.city || ''} · 时区: ${p.timezone || '自动'} · 延迟: ${p.latency_ms || 0}ms`;
+    }
+  }
+
   function openSetupWizard(initialTab = 'direct') {
     const modal = $('setup-wizard-modal');
     if (!modal) return;
+    $('welcome-tour-modal')?.classList.add('hidden');
     wizardLastDetectedCountry = '';
     $('wiz-test-result')?.classList.add('hidden');
     $('wiz-local-result')?.classList.add('hidden');
+    $('wiz-pane-success')?.classList.add('hidden');
+    $('wizard-tabs')?.classList.remove('hidden');
     const curUp = statusData?.config?.upstream || {};
     if (curUp.mode && curUp.mode !== 'local-proxy') {
       if ($('wiz-mode')) $('wiz-mode').value = curUp.mode;
@@ -5318,8 +5361,128 @@
 
   function closeSetupWizard() {
     $('setup-wizard-modal')?.classList.add('hidden');
+    $('wiz-pane-success')?.classList.add('hidden');
+    $('wizard-tabs')?.classList.remove('hidden');
     if ($('wiz-pass')) $('wiz-pass').value = '';
     if ($('wiz-raw-uri')) $('wiz-raw-uri').value = '';
+  }
+
+  function guardLaunchNeedsSetup(targetLabel) {
+    if (latestOnboarding && latestOnboarding.needs_setup && !(statusData && statusData.gate && statusData.gate.open)) {
+      toast(`为防止暴露本机真实 IP，请先完成 30 秒静态出口配置再启动${targetLabel}`, 'warn');
+      openSetupWizard('direct');
+      return true;
+    }
+    return false;
+  }
+
+  function openWelcomeTour() {
+    const modal = $('welcome-tour-modal');
+    if (!modal) return;
+    if (!$('setup-wizard-modal')?.classList.contains('hidden')) return;
+    modal.classList.remove('hidden');
+  }
+
+  function closeWelcomeTour(rememberSession = true) {
+    $('welcome-tour-modal')?.classList.add('hidden');
+    if (rememberSession) {
+      try { sessionStorage.setItem('peaceclaude_welcome_dismissed', '1'); } catch {}
+    }
+  }
+
+  function maybeAutoShowWelcomeTour(isNeedsSetup) {
+    if (!isNeedsSetup || welcomeAutoShown) return;
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem('peaceclaude_welcome_dismissed') === '1'; } catch {}
+    if (dismissed) return;
+    welcomeAutoShown = true;
+    openWelcomeTour();
+  }
+
+  function renderGuideChecklist() {
+    const listEl = $('guide-checklist-list');
+    if (!listEl) return;
+    const g = statusData?.gate || {};
+    const gateOpen = !!g.open;
+    const ip = (g.last_good && g.last_good.egress_ip) || (g.last_probe && g.last_probe.egress_ip) || '—';
+
+    const exp = latestExposureData?.exposure || {};
+    const ps = statusData?.privacy_summary || latestPrivacySummary || {};
+    const portClean = exp.port_7890_exposed !== undefined ? !exp.port_7890_exposed : ps.port_7890_clean !== false;
+    const hostsClean = exp.hosts_polluted !== undefined ? !exp.hosts_polluted : ps.hosts_clean !== false;
+    const caClean = Array.isArray(exp.custom_root_cas) ? exp.custom_root_cas.length === 0 : ps.custom_root_ca_clean !== false;
+    const privEnabled = Number(exp.privacy_enabled_count ?? ps.enabled_count ?? 0);
+    const privTotal = Number(exp.privacy_total_count ?? ps.total_count ?? 6);
+    const privacyDone = portClean && hostsClean && caClean && privEnabled >= 5;
+
+    const accts = accountsData?.accounts || [];
+    const hasActiveAcct = accts.some((a) => isAccountActivated(a));
+
+    const routerOn = !!(latestRouterSummary && latestRouterSummary.is_system_default);
+    const cloudOn = !!(statusData?.cloud_sync && statusData.cloud_sync.logged_in);
+    const step4Done = routerOn || cloudOn;
+
+    const steps = [
+      {
+        idx: 1,
+        done: gateOpen,
+        title: '连通静态出口（防封第一步）',
+        desc: gateOpen
+          ? `已放行并锁定静态出口 ${ip}，所有受护 AI 流量均走隔离通道。`
+          : '粘贴一行 socks5:// 代理链接、从老设备云同步恢复，或一键接入本机已有代理软件。',
+        actions: gateOpen
+          ? `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="wizard">重新配置</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-cl-act="wizard">打开 30 秒配置向导</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="cloud">云同步恢复</button>`,
+      },
+      {
+        idx: 2,
+        done: privacyDone,
+        title: '确认隐私开关与暴露面安全',
+        desc: privacyDone
+          ? `已确认 7890/hosts/抓包根证书干净，Claude Code 隐私开关已启用 ${privEnabled}/${privTotal} 项。`
+          : `建议核查高危端口 7890、/etc/hosts、抓包根证书及隐私开关（当前 ${privEnabled}/${privTotal} 项）。`,
+        actions: `<button type="button" class="btn ${!privacyDone ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="security">前往安全体检</button>`,
+      },
+      {
+        idx: 3,
+        done: hasActiveAcct,
+        title: '登录你的第一个隔离 AI 账号',
+        desc: hasActiveAcct
+          ? `已检测到已激活的隔离档案（共 ${accts.length} 个），可随时在多账号中心切换或加号。`
+          : '请别用日常浏览器裸登 Claude！点下面按钮用带独立 Cookie 与美区时区的隔离环境登录。',
+        actions: `<button type="button" class="btn ${gateOpen && !hasActiveAcct ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="browser">打开隔离浏览器登录</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="desktop">启动隔离 Desktop</button>`,
+      },
+      {
+        idx: 4,
+        done: step4Done,
+        title: '开启日常顺手护航（可选）',
+        desc: step4Done
+          ? `已开启${routerOn ? '智能浏览器路由' : ''}${routerOn && cloudOn ? '与' : ''}${cloudOn ? '多机云同步' : ''}，平时点链接与跨设备协作都更省心。`
+          : '终端里使用 peaceclaude cli；也可开启智能浏览器路由，让 AI 链接自动进隔离 Chrome。',
+        actions: `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="copy-cli">复制 peaceclaude cli</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="network">智能浏览器路由</button>`,
+      },
+    ];
+
+    const doneCount = steps.filter((st) => st.done).length;
+    const firstPending = steps.find((st) => !st.done)?.idx || 0;
+    if ($('guide-checklist-progress')) $('guide-checklist-progress').textContent = `已完成 ${doneCount} / ${steps.length} 步`;
+    if ($('guide-checklist-bar')) $('guide-checklist-bar').style.width = `${Math.round((doneCount / steps.length) * 100)}%`;
+
+    listEl.innerHTML = steps.map((st) => {
+      const cls = st.done ? 'is-done' : (st.idx === firstPending ? 'is-current' : 'is-pending');
+      const nextTag = !st.done && st.idx === firstPending ? '<span class="status-tag info">当前下一步</span>' : '';
+      const badge = st.done ? '✓' : String(st.idx);
+      return `<div class="guide-check-step ${cls}">
+        <div class="guide-check-left">
+          <span class="guide-check-badge">${badge}</span>
+          <div class="guide-check-copy">
+            <strong>${esc(st.title)} ${nextTag}</strong>
+            <p>${esc(st.desc)}</p>
+          </div>
+        </div>
+        <div class="guide-check-actions">${st.actions}</div>
+      </div>`;
+    }).join('');
   }
 
   async function parseWizardURI(quiet = false) {
@@ -5398,6 +5561,7 @@
       if ($('wiz-pass')) $('wiz-pass').value = '';
       if ($('wiz-raw-uri')) $('wiz-raw-uri').value = '';
       await Promise.all([refreshAll(), loadDoctor(), loadGuideOverview(true)]);
+      showWizardSuccessPane(resp);
       toast('静态出口已保存并放行，开始安心使用吧', 'ok');
     }
     return resp;
@@ -5440,6 +5604,74 @@
     withBtnBusy(btn, '处理中…', async () => {
       await runDoctorFix({ action: act });
     });
+  });
+
+  // Welcome Tour & 4-Step Checklist events
+  $('btn-open-welcome-tour')?.addEventListener('click', openWelcomeTour);
+  $('welcome-modal-close')?.addEventListener('click', () => closeWelcomeTour(true));
+  $('btn-welcome-skip')?.addEventListener('click', () => closeWelcomeTour(true));
+  $('welcome-tour-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('welcome-tour-modal')) closeWelcomeTour(true);
+  });
+  $('btn-welcome-start-direct')?.addEventListener('click', () => {
+    closeWelcomeTour(true);
+    openSetupWizard('direct');
+  });
+  $('btn-welcome-start-cloud')?.addEventListener('click', () => {
+    closeWelcomeTour(true);
+    switchTab('cloud');
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !$('welcome-tour-modal')?.classList.contains('hidden')) {
+      closeWelcomeTour(true);
+    }
+  });
+  $('guide-checklist-list')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-cl-act]');
+    if (!btn) return;
+    const act = btn.dataset.clAct;
+    if (act === 'wizard') { openSetupWizard('direct'); return; }
+    if (act === 'cloud') { switchTab('cloud'); return; }
+    if (act === 'security') { switchTab('security'); return; }
+    if (act === 'network') { switchTab('network'); return; }
+    if (act === 'copy-cli') {
+      navigator.clipboard?.writeText('peaceclaude cli').then(() => toast('已复制命令：peaceclaude cli', 'ok')).catch(() => toast('请手动复制：peaceclaude cli', 'warn'));
+      return;
+    }
+    if (act === 'browser') {
+      if (guardLaunchNeedsSetup('隔离浏览器')) return;
+      withBtnBusy(btn, '打开中…', async () => {
+        const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
+        const bName = (r.browser || '').split('/').pop() || 'Browser';
+        notifyBrowserLaunch(r, `已打开独立隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请安全登录 claude.ai`);
+      });
+      return;
+    }
+    if (act === 'desktop') {
+      if (guardLaunchNeedsSetup('隔离 Claude Desktop')) return;
+      withBtnBusy(btn, '启动中…', async () => {
+        const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
+        toast(`已启动 ${r.profile} Desktop (PID ${r.pid})`, 'ok');
+        loadAccounts(false);
+      });
+    }
+  });
+  $('btn-wiz-next-browser')?.addEventListener('click', () => withBtnBusy($('btn-wiz-next-browser'), '打开中…', async () => {
+    const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
+    closeSetupWizard();
+    const bName = (r.browser || '').split('/').pop() || 'Browser';
+    notifyBrowserLaunch(r, `已打开隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请登录 claude.ai`);
+  }));
+  $('btn-wiz-next-desktop')?.addEventListener('click', () => withBtnBusy($('btn-wiz-next-desktop'), '启动中…', async () => {
+    const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
+    closeSetupWizard();
+    toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
+    loadAccounts(false);
+  }));
+  $('btn-wiz-next-done')?.addEventListener('click', () => {
+    closeSetupWizard();
+    switchTab('guide');
+    loadGuideOverview(true);
   });
 
   // Setup wizard events
@@ -5501,6 +5733,7 @@
         renderWizardResult('wiz-local-result', resp);
         if (resp.saved) {
           await Promise.all([refreshAll(), loadDoctor(), loadGuideOverview(true)]);
+          showWizardSuccessPane(resp);
           toast(`已成功接入本机代理 ${addr}`, 'ok');
         }
       } catch (e) {

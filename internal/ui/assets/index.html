@@ -231,6 +231,7 @@
             <p class="muted">不改官方软件一行代码 · 一眼看懂 PeaceClaude 如何为你守住每个 AI 账号</p>
           </div>
           <div class="btn-row">
+            <button class="btn btn-ghost btn-sm" id="btn-open-welcome-tour" type="button">新手交互引导</button>
             <button class="btn btn-secondary btn-sm" id="btn-open-setup-wizard" type="button">配置静态出口向导</button>
             <button class="btn btn-secondary btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
             <button class="btn btn-primary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
@@ -300,6 +301,24 @@
           </div>
         </div>
 
+        <div class="card" id="guide-checklist-card" style="margin-top:var(--sp-4);">
+          <div class="guide-checklist-head">
+            <div>
+              <h2>新手 4 步上手清单</h2>
+              <p class="muted">跟着高亮的「当前下一步」逐项完成，不用记命令也不怕配错</p>
+            </div>
+            <div class="guide-checklist-progress-wrap">
+              <span class="mono" id="guide-checklist-progress">已完成 0 / 4 步</span>
+              <div class="guide-progress-track">
+                <div class="guide-progress-fill" id="guide-checklist-bar" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="guide-checklist-list" id="guide-checklist-list">
+            <p class="muted">正在读取新手上手进度…</p>
+          </div>
+        </div>
+
         <div class="card" style="margin-top:var(--sp-4);">
           <div class="card-head">
             <div>
@@ -341,32 +360,6 @@
           </div>
           <div class="guide-shield-grid" id="guide-shield-grid">
             <p class="muted">正在扫描本机保护状态…</p>
-          </div>
-        </div>
-
-        <div class="card" style="margin-top:var(--sp-4);">
-          <div class="card-head">
-            <div>
-              <h2>3 步快速上手</h2>
-              <p class="muted">点击任意卡片即可直达对应功能模块</p>
-            </div>
-          </div>
-          <div class="guide-steps-grid">
-            <button type="button" class="guide-action-card" data-guide-jump="security">
-              <span class="guide-act-step">第 1 步</span>
-              <strong>先看安全体检与隐私开关</strong>
-              <span class="muted">确认 7890 端口、hosts、根证书干净，按需微调 Claude Code 隐私开关并同步到所有档案。</span>
-            </button>
-            <button type="button" class="guide-action-card" data-guide-jump="accounts">
-              <span class="guide-act-step">第 2 步</span>
-              <strong>启动隔离账号或临时护航重登</strong>
-              <span class="muted">三端登录灯一目了然；遇到 Desktop 会话过旧时，点一次临时护航即可完成重登并自动还原 PAC。</span>
-            </button>
-            <button type="button" class="guide-action-card" data-guide-jump="network">
-              <span class="guide-act-step">第 3 步</span>
-              <strong>开启智能浏览器路由（可选）</strong>
-              <span class="muted">AI / OAuth 链接自动进隔离 Chrome，日常网页转交原浏览器；升级 Desktop 请去「AI 产品与工作台」。</span>
-            </button>
           </div>
         </div>
 
@@ -2092,6 +2085,18 @@
             <input type="text" id="wiz-raw-uri" autocomplete="off" spellcheck="false" placeholder="socks5://user:pass@ip:port 或 http://... 或 ip:port:user:pass" />
             <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-parse">自动解析</button>
           </div>
+          <details class="wiz-help-box">
+            <summary>不知道怎么填？点我看代理链接格式与小白说明</summary>
+            <div class="wiz-help-body">
+              <p>常见静态住宅代理商（如 Webshare）都会提供下面任意一种格式，整行粘贴进上方框后点「自动解析」即可：</p>
+              <ul>
+                <li><code>socks5://用户名:密码@IP:端口</code>（<strong>最推荐</strong>，远端解析 DNS 防泄漏）</li>
+                <li><code>IP:端口:用户名:密码</code>（4 段冒号导出格式，默认按 SOCKS5 处理）</li>
+                <li><code>http://用户名:密码@IP:端口</code>（若 HTTP 被断开请换 SOCKS5）</li>
+              </ul>
+              <p class="muted">放心试错：测通之前<strong>不会覆盖</strong>你现有的任何配置；如果你在老电脑上已配好，直接切到「2. 老设备云同步恢复」拉过来即可。</p>
+            </div>
+          </details>
         </div>
         <div class="settings-grid">
           <div class="field">
@@ -2164,6 +2169,56 @@
         <div class="btn-row" style="justify-content:flex-end; margin-top:8px;">
           <button type="button" class="btn btn-ghost btn-sm" data-wiz-close>关闭</button>
         </div>
+      </div>
+
+      <div class="wizard-pane hidden" id="wiz-pane-success">
+        <div class="wiz-success-box">
+          <div class="wiz-success-icon" aria-hidden="true">✓</div>
+          <h3>静态出口已放行，保护已生效！</h3>
+          <p class="muted" id="wiz-success-summary">已完成静态出口核验并锁定预期 IP，浏览器 PAC 与隐私护盾正在后台热同步。</p>
+          <div class="wiz-success-meta mono" id="wiz-success-meta">IP: —</div>
+          <div class="wiz-success-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-next-browser">立即打开隔离浏览器登录 claude.ai</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-next-desktop">启动隔离 Claude Desktop</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-wiz-next-done">完成并返回总览</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 首次欢迎引导弹窗（仅新设备未配置时自动弹一次，也可随时点顶部「新手交互引导」重开） -->
+  <div id="welcome-tour-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title">
+    <div class="modal-panel welcome-modal-panel card">
+      <div class="modal-head">
+        <div>
+          <span class="status-tag info">首次使用引导</span>
+          <h2 id="welcome-modal-title" style="margin-top:6px;">欢迎来到 PeaceClaude</h2>
+          <p class="muted">不改官方软件一行代码，用 3 步带你把 AI 账号安全跑起来：</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="welcome-modal-close">关闭</button>
+      </div>
+      <div class="welcome-steps-row">
+        <div class="welcome-step-item">
+          <span class="guide-step-idx mono">01</span>
+          <strong>30 秒连上静态出口</strong>
+          <small class="muted">粘贴一行静态代理链接、从老电脑云同步恢复，或一键接管本机已有代理。</small>
+        </div>
+        <div class="welcome-step-item">
+          <span class="guide-step-idx mono">02</span>
+          <strong>自动隔离与去遥测</strong>
+          <small class="muted">断网即锁绝不回退直连，自动关停敏感上报并保留官方原版签名。</small>
+        </div>
+        <div class="welcome-step-item">
+          <span class="guide-step-idx mono">03</span>
+          <strong>安全登录你的 AI 账号</strong>
+          <small class="muted">点击「隔离浏览器」或「启动 Desktop」，独立 Cookie 与美区时区开箱即用。</small>
+        </div>
+      </div>
+      <div class="welcome-actions">
+        <button type="button" class="btn btn-primary" id="btn-welcome-start-direct">开始 30 秒配置静态出口（推荐）</button>
+        <button type="button" class="btn btn-secondary" id="btn-welcome-start-cloud">我是老用户 · 从云同步恢复</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-welcome-skip">先看看界面，稍后再配</button>
       </div>
     </div>
   </div>
