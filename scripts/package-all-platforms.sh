@@ -32,7 +32,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-VER="${VER:-$(tr -d '[:space:]' < "${ROOT}/VERSION" 2>/dev/null || echo 0.3.0)}"
+VER="${VER:-$(tr -d '[:space:]' < "${ROOT}/VERSION" 2>/dev/null || echo 0.3.1)}"
 VER="${VER#v}"
 COMMIT="$(git -C "${ROOT}" rev-parse --short HEAD 2>/dev/null || echo dev)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/peacegate-multi.XXXXXX")"
