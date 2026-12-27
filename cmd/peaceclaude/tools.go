@@ -137,7 +137,7 @@ func cmdTools(args []string) error {
 
 	case "upgrade", "update":
 		if len(positional) == 0 {
-			return errors.New("用法: peaceclaude tools upgrade <claude|codex|gemini|all> [--local] [--json]")
+			return errors.New("用法: peaceclaude tools upgrade <claude-desktop|claude|codex|gemini|all> [--local] [--json]")
 		}
 		target := strings.TrimSpace(positional[0])
 		isAll := strings.EqualFold(target, "all")
@@ -147,7 +147,7 @@ func cmdTools(args []string) error {
 		} else if id, ok := clitools.ParseToolID(target); ok {
 			toolIDs = []clitools.ToolID{id}
 		} else {
-			return fmt.Errorf("未知 CLI 工具 %q（可选: claude, codex, gemini, all）", target)
+			return fmt.Errorf("未知工具 %q（可选: claude-desktop, claude, codex, gemini, all）", target)
 		}
 
 		var results []clitools.UpgradeResult
@@ -158,7 +158,11 @@ func cmdTools(args []string) error {
 			} else {
 				apiTarget = "all"
 			}
-			raw, err := daemonRequestWithTimeout(http.MethodPost, cfg, "/api/cli-tools/upgrade", map[string]any{"tool": apiTarget}, 5*time.Minute)
+			reqTimeout := 5 * time.Minute
+			if isAll || (len(toolIDs) == 1 && toolIDs[0] == clitools.ToolClaudeDesktop) {
+				reqTimeout = 13 * time.Minute
+			}
+			raw, err := daemonRequestWithTimeout(http.MethodPost, cfg, "/api/cli-tools/upgrade", map[string]any{"tool": apiTarget}, reqTimeout)
 			if err != nil {
 				return err
 			}

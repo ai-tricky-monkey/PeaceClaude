@@ -1452,3 +1452,67 @@ func TestDaemonHTTPProxyWireHostSmugglingAndShutdown(t *testing.T) {
 		t.Fatal("srv.Done() did not close after concurrent Shutdown")
 	}
 }
+
+func TestConfigUpdatePACFallbackAndDoctorSwitchSocks5(t *testing.T) {
+	t.Setenv("PEACECLAUDE_HOME", t.TempDir())
+	t.Setenv("PEACECLAUDE_NO_NOTIFY", "1")
+	t.Setenv("PEACECLAUDE_DISABLE_AUTO_PEACE", "1")
+	t.Setenv("PEACECLAUDE_DISABLE_KEYCHAIN", "1")
+
+	cfg := config.Default()
+	cfg.Upstream.Mode = "direct-http"
+	cfg.Upstream.Address = "203.0.113.10:5492"
+	cfg.Egress.ExpectedIP = "203.0.113.10"
+	srv := New(cfg, "/usr/bin/true")
+	srv.gate.SetProbeFunc(func(_ context.Context, c *config.Config) egress.ProbeResult {
+		return egress.ProbeResult{
+			CheckedAt: time.Now().UTC(),
+			OK:        true,
+			EgressIP:  "203.0.113.10",
+			Country:   "US",
+			Timezone:  "America/Denver",
+			Source:    "mock",
+		}
+	})
+
+	post := func(handler http.HandlerFunc, target, payload string) *simpleRecorder {
+		req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1"+target, bytes.NewBufferString(payload))
+		req.Header.Set("Origin", "http://127.0.0.1")
+		req.Header.Set("Content-Type", "application/json")
+		rr := newResponseRecorder()
+		srv.withCSRF(handler)(rr, req)
+		return rr
+	}
+
+	// Invalid pac_fallback_proxy (non-loopback / port collision) must be rejected with 400.
+	if rrBad := post(srv.handleConfigUpdate, "/api/config/update", `{"pac_fallback_proxy":"8.8.8.8:7897"}`); rrBad.code != http.StatusBadRequest {
+		t.Fatalf("non-loopback pac_fallback_proxy got %d, want 400 (%s)", rrBad.code, rrBad.body.String())
+	}
+	if rrCollide := post(srv.handleConfigUpdate, "/api/config/update", `{"pac_fallback_proxy":"127.0.0.1:18897"}`); rrCollide.code != http.StatusBadRequest {
+		t.Fatalf("colliding pac_fallback_proxy got %d, want 400 (%s)", rrCollide.code, rrCollide.body.String())
+	}
+
+	// Valid loopback proxy (even with http:// prefix) is normalized and rendered in /peaceclaude.pac.
+	if rrOK := post(srv.handleConfigUpdate, "/api/config/update", `{"pac_fallback_proxy":"http://127.0.0.1:7897/"}`); rrOK.code != http.StatusOK {
+		t.Fatalf("valid pac_fallback_proxy got %d, want 200: %s", rrOK.code, rrOK.body.String())
+	}
+	snap := srv.configSnapshot()
+	if snap.Shield.PACFallbackProxy != "127.0.0.1:7897" {
+		t.Fatalf("normalized pac_fallback_proxy = %q, want 127.0.0.1:7897", snap.Shield.PACFallbackProxy)
+	}
+	reqPAC, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/peaceclaude.pac", nil)
+	rrPAC := newResponseRecorder()
+	srv.handlePAC(rrPAC, reqPAC)
+	if !strings.Contains(rrPAC.body.String(), `return "PROXY 127.0.0.1:7897; DIRECT";`) {
+		t.Fatalf("expected /peaceclaude.pac to emit Clash fallback, got:\n%s", rrPAC.body.String())
+	}
+
+	// /api/doctor/fix switch_upstream_socks5 switches direct-http -> direct-socks5 cleanly.
+	rrFix := post(srv.handleDoctorFix, "/api/doctor/fix", `{"action":"switch_upstream_socks5"}`)
+	if rrFix.code != http.StatusOK {
+		t.Fatalf("switch_upstream_socks5 got %d, want 200: %s", rrFix.code, rrFix.body.String())
+	}
+	if gotMode := srv.configSnapshot().Upstream.Mode; gotMode != "direct-socks5" {
+		t.Fatalf("after switch_upstream_socks5 Upstream.Mode = %q, want direct-socks5", gotMode)
+	}
+}

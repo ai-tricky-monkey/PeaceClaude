@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.3.1-E57A54?style=flat-square" alt="Version v0.3.1" />
+  <img src="https://img.shields.io/badge/版本-v0.4.0-E57A54?style=flat-square" alt="Version v0.4.0" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -18,7 +18,7 @@
 <h2 align="center">始于守护 Claude，一站锁稳所有 AI 入口 —— 桌面端与 iPhone 同源护航。</h2>
 
 <p align="center">
-  告别 6 GB 重量级 Linux 虚拟机与代理闪断暴露的风险。以 `~18 MB` 原生 Go Fail-Closed 门禁同时守护 Claude Desktop、Claude Code CLI、GPT·Codex、Antigravity、Cursor、Gemini、Orca 与 T3 Code，浏览器实测 `2 / 100 LOW RISK`；搭配 **PeaceClaude iOS**，随时在手机上直连本机隔离 Claude 对话、同步静态 IP 并执行 Face ID 带外熔断。
+  告别 6 GB 重量级 Linux 虚拟机与高风险的改包重签名。以 `~18 MB` 原生 Go Fail-Closed 门禁守护 Claude Desktop、Claude Code CLI、GPT·Codex、Antigravity、Cursor、Gemini、Orca 与 T3 Code；内置**实证风控暴露面体检雷达**与**官方隐私开关矩阵**（零改包、保留 `Claude.app` 原版签名），浏览器实测 `2 / 100 LOW RISK`；搭配 **PeaceClaude iOS**，随时在手机上直连本机隔离对话、同步静态 IP 并执行 Face ID 带外熔断。
 </p>
 
 <h3 align="center">
@@ -35,15 +35,43 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 多账号物理隔离工作台
+### 全新开箱「总览与引导」起始页（v0.4.0 新上线）
 
-多个 Pro、Max 与 Free 账号同机并存无需反复登出。每个隔离档案拥有完全独立的 `CLAUDE_CONFIG_DIR`、Desktop 数据目录、隔离浏览器 Profile 与设备 UUID，严格锁定 `claude://` OAuth 回调仅投递给当前活跃窗口，并实时展示 5-Hour / Weekly 配额进度与安全分。
+打开软件 10 秒看懂全链路：无需理解复杂代理原理，起始页用大白话讲清 **4 步运作机制**（多账号物理隔离 / 断网即锁绝不裸奔 / 智能分流办公零干扰 / 零篡改敏感上报关停），实时卡片直观展示当前已做好的每一项保护状态（静态门禁、`7890` 高危端口、`/etc/hosts`、MITM 根证书、`Claude.app` 原版签名与隐私开关启用数），并附带 3 步快速上手引导。
+
+[方案对比 →](#覆盖范围与零虚拟机方案对比) · [极速安装 →](#极速安装与上手)
+
+</td>
+<td width="54%">
+  <img src="docs/screenshots/guide-onboarding.png" alt="PeaceClaude v0.4.0 全新总览与引导起始页（含 100 分仪表盘、4 步运作原理、6 项实时保护状态与 3 步上手引导）" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 风控暴露面体检雷达 + Claude Code 官方隐私开关（零改包）
+
+汲取开源社区公开风控调研结论，**绝不修改 `app.asar`、绝不重签名注入插件**。在「安全检测」内置只读暴露面自检：`7890` 等常见代理特征端口扫描（PeaceClaude 使用 `18897–18899`）、`/etc/hosts` 污染检查、钥匙串 MITM 自定义抓包根证书检查、macOS `Claude.app` 官方签名校验（`TeamID Q6L2SF6YDW`）；同时提供 **Claude Code 隐私开关矩阵**，自动同步写入全部隔离档案 `settings.json`（**关闭项直接删除键，绝不写 `"0"`**），并在启动 CLI 时自动剥离 `CI` / `GITHUB_ACTIONS` / `SSH_CONNECTION` / `SWE_BENCH_*` 等宿主指纹变量。
+
+[诚实安全边界 →](#诚实透明的安全边界零虚拟机设计) · [CLI 手册 →](docs/CLI_GUIDE.md)
+
+</td>
+<td width="54%">
+  <img src="docs/screenshots/privacy-exposure-shield.png" alt="Claude Code 官方隐私开关矩阵与只读设备风险暴露面透视界面" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 多账号物理隔离工作台与三端登录融合感知
+
+多个 Pro、Max 与 Free 账号同机并存无需反复登出。每个隔离档案拥有独立 `CLAUDE_CONFIG_DIR`、Desktop 数据目录、隔离浏览器 Profile 与设备 UUID，实时展示 **三端登录微状态灯**（`Desktop` 含 `oauth:staleSessionLatch` 过旧检测、`CLI` 过期时间、`隔离 Web`）、5 分钟临时 PAC 护航重登、剪贴板 OAuth 链接校验直入隔离 Chrome、Desktop 更新提醒，以及 5-Hour / Weekly 配额与安全分。
 
 [CLI 使用手册](docs/CLI_GUIDE.md) · [多账号机制详解 →](docs/CLI_GUIDE.md)
 
 </td>
 <td width="54%">
-  <img src="docs/screenshots/accounts-overview.png" alt="PeaceClaude 多账号中心（含 5 大 AI 护航矩阵与双配额进度）" width="100%" />
+  <img src="docs/screenshots/accounts-overview.png" alt="PeaceClaude 多账号中心（含三端登录微状态灯、Desktop 过旧会话融合修复条与 5 大 AI 护航矩阵）" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,9 +105,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 五大 AI 安全域包 · Orca / T3 Code 一键接入与 CLI 升级
+### 五大 AI 安全域包 · 工作台接入与 Claude Desktop 官方签名升级
 
-始于守护 Claude，覆盖全套 AI 研发工具。按需热启闭 **Claude**、**GPT·Codex**、**Antigravity**、**Cursor**、**Gemini** 安全域包（免重启同步生效，`accounts.google.com` 保持本机直连）；一键安全接入 **Orca**、**T3 Code** 与本机 `claude` CLI——写前备份至 `~/.peaceclaude/backups/integrations/`、写后读回校验、优雅重启不强杀、随时 `rollback`。同时自动感知本机 `claude` / `codex` / `gemini` 新版并在升级后自动恢复静态 IP 包装器。
+始于守护 Claude，覆盖全套 AI 研发工具。按需热启闭 **Claude**、**GPT·Codex**、**Antigravity**、**Cursor**、**Gemini** 安全域包（`accounts.google.com` 保持本机直连）；一键无损接入 **Orca**、**T3 Code** 与本机 `claude` CLI——先备份至 `~/.peaceclaude/backups/integrations/`、写后校验、优雅重启可随时回滚。同时支持 **Claude Desktop 一键直装升级**（直连官方源校验 Anthropic `Q6L2SF6YDW` 签名、原子替换并自动重启原隔离窗口），以及 `claude` / `codex` / `gemini` CLI 无损升级。
 
 [工作台接入安全 →](#t3-code--orca--ios-接入安全与风控边界) · [CLI 手册 →](docs/CLI_GUIDE.md)
 
@@ -91,15 +119,15 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 原生浏览器多选护航（Arc / Chrome / Brave / Edge）
+### 智能浏览器路由与原生浏览器定向护航
 
-仅开系统 PAC 只能路由 IP，原生浏览器依然会携带宿主机 `Asia/Shanghai`、`zh-CN` 与中文字体指纹。PeaceClaude 将**域名定向系统 PAC** 与源码可审计的 **MV3 护航扩展**（`~/.peaceclaude/extensions/native-browser-shield/`）结合，仅在 AI 目标域自动对齐静态 IP 所在城市 IANA 时区、`en-US` 请求头、WebRTC UDP 防漏与 Canvas CJK 字体剥离，`fuck-claude.app` 实测达成 **`2 / 100 LOW RISK`**（支持 Arc 按 Space 选择，飞书与内网零干扰）。
+告别 AI 登录链接误在裸连默认浏览器里打开。可选将 `PeaceClaude.app` 设为 macOS 默认智能路由浏览器：AI 与 OAuth 回调链接（含携带受护 `redirect_uri` 的第三方登录）自动进入当前隔离 Chrome，日常网页显式转交原浏览器（Dia / Arc / Chrome / Safari），内置防循环护卫与卸载自动还原；CLI 同步注入 `BROWSER` / `open` 垫片，且所有路由日志强制剥离 query 与 fragment，绝不记录 OAuth `code` / `state` / Token。协同本地 **MV3 护航扩展**，`fuck-claude.app` 实测达成 **`2 / 100 LOW RISK`**。
 
 [体检与浏览器护盾说明 →](docs/CLI_GUIDE.md)
 
 </td>
 <td width="54%">
-  <img src="docs/screenshots/native-browser-shield.png" alt="Arc / Chrome / Brave / Edge 原生浏览器 PAC 与 MV3 定向护航控制台" width="100%" />
+  <img src="docs/screenshots/browser-router-shield.png" alt="PeaceClaude 智能浏览器路由与 URL 脱敏测试器界面" width="100%" />
 </td>
 </tr>
 <tr>
@@ -135,6 +163,8 @@
 **同包内置更多工程细节：**
 
 - **`~18 MB` 内存与 `&lt; 0.2s` 秒开**：纯 Go 零外部依赖单一守护进程 + 原生 Swift/SwiftUI，比 6 GB Linux 虚拟机轻 340 倍。
+- **GitHub 私有仓库零后端 E2EE 多机同步（`#cloud`）**：复用 `gh` CLI、PAT 或 Device Flow 绑定本人 **Private 私有库**（硬拒绝公开库）；敏感代理账密与 CLI 凭据经 `PBKDF2-SHA256 (600,000)` + `AES-256-GCM` 本地加密同步（绝不上传 Desktop/浏览器 Cookies），内置多设备环境检测雷达与软租约。
+- **零改包、保留官方原版签名**：绝不篡改 `app.asar`、绝不注入三方插件、绝不安装 HTTPS MITM 根证书，端到端保留 Anthropic 官方 `Q6L2SF6YDW` 代码签名。
 - **企业 VPN（飞连等）彻底共存（`IP_BOUND_IF`）**：绝不开启全局 TUN 劫持系统路由表，静态出口探针与受护 AI 请求直接绑定宿主机物理网卡出口。
 - **Smart Desktop PAC 放行公司内网 SSO**：默认启用 `desktop_proxy_mode: "pac"`，Claude Desktop 访问内网登录页与私有地址走 `DIRECT`，AI 接口与遥测走静态出口。
 - **Fail-Closed 秒锁 + macOS 内核 `pf` 丢包**：静态 IP 漂移或手动锁网立即返回 `HTTP 503`、切断活跃 SSE 长连接，并由内核锚点静默拦截未走代理的 Anthropic 直连包。
@@ -157,6 +187,7 @@
 | **原生客户端体验** | 原生（易 Split-IP / 泄漏时区） | 画面压缩卡顿、剪贴板割裂 | **100% 原生 Desktop、CLI、Arc 与 iPhone** |
 | **Fail-Closed 防泄漏** | 代理闪断直接回退本地直连 | 依赖虚拟机内防火墙 | **秒锁 `503` + 断活跃流 + `pf` 内核丢包** |
 | **时区 / 语言 / 字体对齐** | 暴露 `Asia/Shanghai` + `zh-CN` | 需全套改造虚拟机环境 | **随静态节点城市自动对齐 `TZ` / `LANG` / `Intl` / Canvas** |
+| **零改包原版签名** | 易误混用改包 / 重签名注入方案 | 依赖虚拟机内独立环境 | **完整保留官方签名（`Q6L2SF6YDW`）· 零 MITM** |
 | **企业 VPN（飞连）共存** | 开启 TUN 极易断网冲突 | 虚拟网卡桥接冲突 | **绝不开 TUN · 物理网卡旁路无冲突** |
 
 ---
@@ -190,10 +221,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.3.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.4.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.3.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.4.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -202,8 +233,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.3.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.3.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh
@@ -249,11 +280,12 @@ peaceclaude lock "maintenance"                    # 触发 Fail-Closed 紧急断
 
 ## 诚实透明的安全边界（零虚拟机设计）
 
-1. **PeaceClaude 明确担保的能力**：Fail-Closed 静态出口网关（绝不回退直连）、IP 漂移秒锁与活跃连接强拆、macOS 内核 `pf` IPv4/IPv6/UDP 丢包防线、物理 `~/.peaceclaude/profiles/<id>/` 配置/Desktop/浏览器目录隔离、宿主机 `ANTHROPIC_BASE_URL` 剥离、隐私遥测域名拦截，以及对齐静态节点城市的 `TZ` / `LANG` / `Intl` / Canvas CJK 字体护盾。
+1. **PeaceClaude 明确担保的能力**：Fail-Closed 静态出口网关（绝不回退直连）、IP 漂移秒锁与活跃连接强拆、macOS 内核 `pf` IPv4/IPv6/UDP 丢包防线、物理 `~/.peaceclaude/profiles/<id>/` 配置/Desktop/浏览器目录隔离、宿主环境变量剥离（`ANTHROPIC_BASE_URL`、`CI`、`SSH_CONNECTION`、`SWE_BENCH_*`）、Claude Code 官方隐私开关同步（关闭项删除键、绝不写 `"0"`）、只读暴露面自检（`7890` / `/etc/hosts` / MITM CA / 官方 `Q6L2SF6YDW` 签名）、隐私遥测域名拦截，以及对齐静态节点城市的 `TZ` / `LANG` / `Intl` / Canvas CJK 字体护盾。
 2. **与完整硬件虚拟机的边界差异**：进程仍在当前 macOS 用户空间运行，共享正常用户文件权限；若需让 Agent 执行高度不可信代码，请搭配系统权限、容器或虚拟机做文件系统沙盒。
-3. **Host 浏览器扩展机制**：现代 Chromium/Arc 禁止软件静默写入未上架商店的扩展；PeaceClaude 在本地生成源码公开的 MV3 扩展并引导您 10 秒开启开发者模式载入，随后只读核验 `Preferences` 确保护航已激活。
-4. **不绕过服务条款**：PeaceClaude 聚焦静态 IP 一致性与浏览器/终端指纹对齐，不绕过任何服务商规则，也无法承诺账号永不受限，请遵守各平台使用政策。
-5. **工作台写入可逆**：对 Orca（SQLite 乐观锁）与 T3 Code（原子写入 `settings.json`）的修改均先备份至 `~/.peaceclaude/backups/integrations/` 并写后校验，支持一键 `rollback`。
+3. **官方安全链与第一方统计边界**：`1p` Desktop 的 `device_check_token` 与 Apple App Attest 属于官方安全链，PeaceClaude 坚持零拦截零篡改；如需关闭第一方统计 Cookie，请直接在 `claude.ai` 隐私设置中手动关闭。
+4. **Host 浏览器扩展机制**：现代 Chromium/Arc 禁止软件静默写入未上架商店的扩展；PeaceClaude 在本地生成源码公开的 MV3 扩展并引导您 10 秒开启开发者模式载入，随后只读核验 `Preferences` 确保护航已激活。
+5. **不绕过服务条款**：PeaceClaude 聚焦静态 IP 一致性与浏览器/终端指纹对齐，不绕过任何服务商规则，也无法承诺账号永不受限，请遵守各平台使用政策。
+6. **工作台写入可逆**：对 Orca（SQLite 乐观锁）与 T3 Code（原子写入 `settings.json`）的修改均先备份至 `~/.peaceclaude/backups/integrations/` 并写后校验，支持一键 `rollback`。
 
 ### T3 Code / Orca / iOS 接入安全与风控边界
 

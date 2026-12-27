@@ -29,6 +29,7 @@ var providerPacks = []ProviderPack{
 		Domains: []string{
 			"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com",
 			"auth.openai.com", "auth0.openai.com", "api.openai.com", "chat.openai.com", "ab.chatgpt.com",
+			"chatgpt.site", "chatgpt-team.site",
 		},
 		StreamDomains: []string{"api.openai.com", "chatgpt.com", "chat.openai.com"},
 	},

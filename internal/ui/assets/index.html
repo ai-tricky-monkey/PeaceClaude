@@ -37,7 +37,11 @@
       <div class="sidebar-scroll">
         <div class="nav-group-label">工作台</div>
         <nav class="nav-list" role="tablist">
-          <button class="nav-item active" data-tab="accounts" type="button">
+          <button class="nav-item" data-tab="guide" type="button">
+            <span class="nav-ico" data-icon="compass"></span>
+            <span class="nav-label">总览与引导</span>
+          </button>
+          <button class="nav-item" data-tab="accounts" type="button">
             <span class="nav-ico" data-icon="users"></span>
             <span class="nav-label">多账号中心</span>
             <span class="nav-count" id="nav-account-count">1</span>
@@ -66,6 +70,11 @@
 
         <div class="nav-group-label">系统与连接</div>
         <nav class="nav-list" role="tablist">
+          <button class="nav-item" data-tab="cloud" type="button">
+            <span class="nav-ico" data-icon="cloud"></span>
+            <span class="nav-label">账号与多机同步</span>
+            <span class="nav-count" id="nav-cloud-badge">未连</span>
+          </button>
           <button class="nav-item" data-tab="remote" type="button">
             <span class="nav-ico" data-icon="smartphone"></span>
             <span class="nav-label">远程配对</span>
@@ -112,6 +121,10 @@
               <button class="sheet-tile" id="pop-go-appearance" role="menuitem" type="button">
                 <span class="nav-ico" data-icon="palette"></span>
                 <span>外观工坊</span>
+              </button>
+              <button class="sheet-tile" id="pop-go-cloud" role="menuitem" type="button">
+                <span class="nav-ico" data-icon="cloud"></span>
+                <span>多机同步</span>
               </button>
               <button class="sheet-tile" id="pop-go-remote" role="menuitem" type="button">
                 <span class="nav-ico" data-icon="smartphone"></span>
@@ -188,11 +201,161 @@
         </div>
       </header>
       <div class="gate-alert hidden" id="gate-alert"></div>
+      <div class="inline-notice hidden" id="pac-external-banner" style="margin: -8px 0 var(--sp-4);">
+        <div class="inline-notice-text">
+          <span class="nav-ico" data-icon="alert-triangle"></span>
+          <span id="pac-external-banner-text">检测到系统 PAC 已被外部程序（如飞连/企业安全客户端）关闭；隔离浏览器与 Desktop 仍受保护，如需保护普通浏览器可一键恢复。</span>
+        </div>
+        <div class="btn-row" style="flex-shrink:0;">
+          <button class="btn btn-primary btn-sm" id="btn-restore-external-pac" type="button">一键恢复系统 PAC</button>
+          <button class="btn btn-ghost btn-sm" id="btn-dismiss-external-pac" type="button">暂不提示</button>
+        </div>
+      </div>
+      <div class="inline-notice temp-guard-banner hidden" id="temp-auth-guard-banner" style="margin: -8px 0 var(--sp-4);">
+        <div class="inline-notice-text">
+          <span class="nav-ico" data-icon="shield"></span>
+          <span id="temp-auth-guard-text">正在临时开启系统 PAC 护航 Desktop 重登（剩余 05:00），完成后将自动还原关闭。</span>
+        </div>
+        <div class="btn-row" style="flex-shrink:0;">
+          <button class="btn btn-secondary btn-sm" id="btn-cancel-temp-guard" type="button">立即结束并还原 PAC</button>
+        </div>
+      </div>
 
       <div id="toast" class="toast hidden" role="status"></div>
 
+      <!-- TAB 0: Guided Overview & Onboarding -->
+      <section class="tab-panel" id="tab-guide">
+        <div class="page-head">
+          <div>
+            <h1>总览与引导</h1>
+            <p class="muted">不改官方软件一行代码 · 一眼看懂 PeaceClaude 如何为你守住每个 AI 账号</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
+            <button class="btn btn-primary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
+          </div>
+        </div>
+
+        <div class="card guide-hero-card">
+          <div class="guide-hero-main">
+            <div class="guide-hero-ring">
+              <div class="guide-score-num" id="guide-score-num">--</div>
+              <div class="guide-score-label" id="guide-score-label">安全检测中</div>
+            </div>
+            <div class="guide-hero-copy">
+              <div class="guide-hero-badges">
+                <span class="status-tag pass" id="guide-gate-badge">检测门禁中</span>
+                <span class="status-tag muted-tag" id="guide-sig-badge">零篡改原版签名</span>
+                <span class="status-tag muted-tag" id="guide-privacy-badge">隐私开关同步中</span>
+              </div>
+              <h2>用 ~18 MB 零虚拟机门禁，代替高风险的改包与重签名</h2>
+              <p class="muted">PeaceClaude 不破解 Claude、不注入插件、也不搞 HTTPS 解密抓包。它只在网络层锁死你的静态出口 IP、在环境层隔开多个账号并过滤敏感特征、在体检雷达里帮你盯紧官方会检查的风险项——让你安安心心用原版客户端。</p>
+            </div>
+          </div>
+          <div class="guide-hero-metrics">
+            <div class="guide-mini-stat">
+              <small>静态出口 IP</small>
+              <strong class="mono" id="guide-egress-ip">—</strong>
+            </div>
+            <div class="guide-mini-stat">
+              <small>已关闭敏感开关</small>
+              <strong id="guide-privacy-count">—</strong>
+            </div>
+            <div class="guide-mini-stat">
+              <small>累计拦截遥测</small>
+              <strong class="mono" id="guide-telemetry-blocked">0</strong>
+            </div>
+            <div class="guide-mini-stat">
+              <small>高危端口 7890</small>
+              <strong id="guide-port-status">检测中</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:var(--sp-4);">
+          <div class="card-head">
+            <div>
+              <h2>PeaceClaude 是如何运作的（4 步看懂全链路）</h2>
+              <p class="muted">无需理解复杂网络原理，所有保护都在后台自动完成</p>
+            </div>
+          </div>
+          <div class="guide-flow-grid">
+            <div class="guide-flow-step">
+              <div class="guide-step-idx mono">01</div>
+              <h3>多账号物理隔离</h3>
+              <p class="muted">每个账号分配独立数据目录、浏览器 Cookie 与设备 UUID，切换时互不串号，不必反复登出。</p>
+            </div>
+            <div class="guide-flow-step">
+              <div class="guide-step-idx mono">02</div>
+              <h3>断网即锁 · 绝不裸奔</h3>
+              <p class="muted">Fail-Closed 门禁搭配 macOS 内核 <code>pf</code> 规则：静态 IP 一旦异常立刻阻断请求，绝不偷偷回退本机直连。</p>
+            </div>
+            <div class="guide-flow-step">
+              <div class="guide-step-idx mono">03</div>
+              <h3>智能分流 · 办公零干扰</h3>
+              <p class="muted">只有 AI 接口与遥测规则经过静态出口，飞书、GitHub 与公司内网仍走原速直连，和企业 VPN 和平共存。</p>
+            </div>
+            <div class="guide-flow-step">
+              <div class="guide-step-idx mono">04</div>
+              <h3>零篡改 · 敏感上报关停</h3>
+              <p class="muted">完整保留官方签名与 <code>app.asar</code>，同时自动关闭 Claude Code 遥测、错误上报、满意度弹窗并过滤宿主特征。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:var(--sp-4);">
+          <div class="card-head">
+            <div>
+              <h2>我已经为你做好了这些保护（实时状态）</h2>
+              <p class="muted">以下结果来自本机实时扫描，让你清楚为什么当前环境安全、还需要注意哪些边界</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btn-guide-go-security" type="button">查看完整体检与隐私开关</button>
+          </div>
+          <div class="guide-shield-grid" id="guide-shield-grid">
+            <p class="muted">正在扫描本机保护状态…</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:var(--sp-4);">
+          <div class="card-head">
+            <div>
+              <h2>3 步快速上手</h2>
+              <p class="muted">点击任意卡片即可直达对应功能模块</p>
+            </div>
+          </div>
+          <div class="guide-steps-grid">
+            <button type="button" class="guide-action-card" data-guide-jump="security">
+              <span class="guide-act-step">第 1 步</span>
+              <strong>先看安全体检与隐私开关</strong>
+              <span class="muted">确认 7890 端口、hosts、根证书干净，按需微调 Claude Code 隐私开关并同步到所有档案。</span>
+            </button>
+            <button type="button" class="guide-action-card" data-guide-jump="accounts">
+              <span class="guide-act-step">第 2 步</span>
+              <strong>启动隔离账号或临时护航重登</strong>
+              <span class="muted">三端登录灯一目了然；遇到 Desktop 会话过旧时，点一次临时护航即可完成重登并自动还原 PAC。</span>
+            </button>
+            <button type="button" class="guide-action-card" data-guide-jump="network">
+              <span class="guide-act-step">第 3 步</span>
+              <strong>开启智能浏览器路由（可选）</strong>
+              <span class="muted">AI / OAuth 链接自动进隔离 Chrome，日常网页转交原浏览器；升级 Desktop 请去「AI 产品与工作台」。</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="guide-footer-bar">
+          <label class="switch-label" style="color:var(--text);">
+            <input type="checkbox" id="chk-skip-guide" />
+            <span>下次打开控制台时直接进入「多账号中心」（仍可随时从左侧回到本页）</span>
+          </label>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-guide-go-cloud" type="button">多机同步</button>
+            <button class="btn btn-primary btn-sm" id="btn-guide-enter-accounts" type="button">开始使用多账号中心 →</button>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: Multi-Account Workbench (Hero Stage + Compact Roster) -->
-      <section class="tab-panel active" id="tab-accounts">
+      <section class="tab-panel" id="tab-accounts">
         <div class="page-head">
           <div>
             <h1>多账号中心</h1>
@@ -376,6 +539,82 @@
                 <div class="small-label">也可复制终端执行（与上方一键授权等效）</div>
                 <pre class="code-box" id="pf-install-cmd">sudo bash ~/.peaceclaude/state/pf/install-pf.sh</pre>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="privacy-panel-grid" style="margin-top:var(--sp-4);">
+          <div class="card" id="card-claude-privacy">
+            <div class="card-head">
+              <div>
+                <h2>Claude Code 隐私开关矩阵</h2>
+                <p class="muted">自动同步到全部隔离档案的 <code>settings.json</code> 与 CLI 启动环境；关闭项会直接删除键，绝不写 <code>"0"</code></p>
+              </div>
+              <span class="status-tag pass" id="privacy-matrix-tag">—</span>
+            </div>
+            <div class="privacy-switch-list">
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-disable-telemetry" checked />
+                <div>
+                  <strong>关闭使用统计与遥测（<code>DISABLE_TELEMETRY</code> / <code>DO_NOT_TRACK</code>）</strong>
+                  <small class="muted">停用 CLI 使用事件统计与行为上报</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-disable-error" checked />
+                <div>
+                  <strong>关闭错误崩溃上报（<code>DISABLE_ERROR_REPORTING</code>）</strong>
+                  <small class="muted">防止本地异常堆栈与环境信息上传</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-disable-survey" checked />
+                <div>
+                  <strong>关闭满意度调查弹窗（<code>CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY</code>）</strong>
+                  <small class="muted">静默工作流，不再弹出评分与反馈收集</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-disable-feedback" checked />
+                <div>
+                  <strong>禁用 <code>/feedback</code> 诊断命令（<code>DISABLE_FEEDBACK_COMMAND</code>）</strong>
+                  <small class="muted">避免误触将诊断上下文发送至远端</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-strip-host-fp" checked />
+                <div>
+                  <strong>自动剥离宿主环境特征变量</strong>
+                  <small class="muted">启动隔离 CLI 时过滤 <code>CI</code>、<code>GITHUB_ACTIONS</code>、<code>SSH_CONNECTION</code>、<code>SWE_BENCH_*</code> 等变量</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row warn-row">
+                <input type="checkbox" id="priv-disable-nonessential" />
+                <div>
+                  <strong>停用一切非必要后台联网（<code>CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC</code>）</strong>
+                  <small class="muted">注意：这是总闸，开启后会同时停用 Claude Code CLI 自动更新与远程控制</small>
+                </div>
+              </label>
+            </div>
+            <div class="btn-row" style="margin-top:14px; justify-content:space-between; align-items:center;">
+              <span class="muted" id="privacy-sync-summary" style="font-size:12px;">等待读取档案同步状态…</span>
+              <button class="btn btn-primary btn-sm" id="btn-save-claude-privacy" type="button">保存并同步到全部档案</button>
+            </div>
+          </div>
+
+          <div class="card" id="card-exposure-radar">
+            <div class="card-head">
+              <div>
+                <h2>设备与隐私暴露面透视（只读自检）</h2>
+                <p class="muted">基于公开风控调研做零侵入核查，如实区分「已保护」「需关注」与「诚实边界」</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-refresh-exposure" type="button">重新扫描</button>
+            </div>
+            <div class="exposure-list" id="exposure-items-list">
+              <p class="muted">正在扫描本机暴露面…</p>
+            </div>
+            <div class="exposure-footnote">
+              <strong>提示：</strong>Desktop 第一方统计 Cookie 需在 <code>claude.ai</code> 隐私设置内手动关闭；官方 <code>device_check_token</code> / Apple App Attest 属于正常安全链，PeaceClaude 坚持零拦截零篡改。
             </div>
           </div>
         </div>
@@ -633,7 +872,7 @@
             </button>
             <button type="button" role="tab" aria-selected="false" data-int-sub="cli">
               <span class="nav-ico" data-icon="terminal"></span>
-              <span>CLI 版本与更新</span>
+              <span>版本与更新</span>
               <span class="int-sub-badge" id="int-sub-badge-cli">—</span>
             </button>
           </div>
@@ -700,8 +939,8 @@
           <div class="card int-section" id="cli-tools-card">
             <div class="card-head">
               <div>
-                <h2>本机 AI CLI 版本与更新</h2>
-                <p class="muted">自动识别本机 Claude Code、Codex 与 Gemini CLI 的真实版本与更新；升级 Claude 后自动保持静态 IP 门禁包装，升级 Codex 不破坏本地 wrapper</p>
+                <h2>本机 AI 客户端与 CLI 版本更新</h2>
+                <p class="muted">自动识别本机 Claude Desktop（官方签名校验直装，升级后自动重启原隔离窗口）以及 Claude Code、Codex 与 Gemini CLI 的真实版本与更新；升级 Claude CLI 后自动保持静态 IP 门禁包装，升级 Codex 不破坏本地 wrapper</p>
               </div>
             </div>
             <div class="cli-tools-meta" id="cli-tools-meta">正在读取本机 CLI 版本…</div>
@@ -711,7 +950,225 @@
         </div>
       </section>
 
-      <!-- TAB 6: Remote Pairing (Original 7:5 Channel Topology + Pairing Pass Ticket) -->
+      <!-- TAB 6: Cloud Account & Multi-Device Sync -->
+      <section class="tab-panel" id="tab-cloud">
+        <div class="page-head">
+          <div>
+            <h1>账号与多机同步</h1>
+            <p class="muted" id="cloud-summary-line">使用 GitHub 账号与本人私有仓库零后端加密同步多机 Profile、应用层指纹与静态出口</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm hidden" id="btn-cloud-push" type="button">仅推送</button>
+            <button class="btn btn-secondary btn-sm hidden" id="btn-cloud-pull" type="button">仅拉取</button>
+            <button class="btn btn-primary btn-sm hidden" id="btn-cloud-sync-now" type="button">立即同步</button>
+          </div>
+        </div>
+
+        <div class="inline-notice hidden" id="cloud-error-banner" style="margin-bottom:var(--sp-4);">
+          <div class="inline-notice-text">
+            <span class="nav-ico" data-icon="alert-triangle"></span>
+            <span id="cloud-error-text"></span>
+          </div>
+        </div>
+
+        <div class="cloud-top-grid">
+          <!-- Left: GitHub Account & Private Repo -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>GitHub 账号与私有仓库</h2>
+                <p class="muted">仅允许私有仓库（private），检测到公开仓库将硬拒绝读写</p>
+              </div>
+              <span class="status-tag muted-tag" id="cloud-auth-tag">未登录</span>
+            </div>
+
+            <div id="cloud-login-panel">
+              <div class="cloud-hero-login">
+                <button class="btn btn-primary cloud-oneclick-btn" id="btn-cloud-oneclick-github" type="button">
+                  <span class="nav-ico" data-icon="cloud"></span>
+                  <span>使用 GitHub 账号一键登录</span>
+                </button>
+                <p class="muted" style="font-size:12.5px; margin-top:8px;">
+                  免填 API Key 或 Token：点击后自动复制 8 位授权码并打开 GitHub 授权页，授权完成即自动在本人名下创建私有库 <code class="mono">peaceclaude-sync</code>。
+                </p>
+              </div>
+
+              <div class="cloud-device-box hidden" id="cloud-device-box">
+                <div class="cloud-device-head">
+                  <span class="muted" style="font-size:12px;">请在新打开的 GitHub 页面粘贴以下授权码并点击 Authorize：</span>
+                  <button class="btn btn-ghost btn-sm" id="btn-cloud-device-cancel" type="button">取消</button>
+                </div>
+                <code class="cloud-user-code mono" id="cloud-device-code">----</code>
+                <div class="muted" id="cloud-device-status" style="font-size:12px;">正在等待你在浏览器完成授权确认…</div>
+                <div class="btn-row" style="margin-top:4px; flex-wrap:wrap;">
+                  <button class="btn btn-secondary btn-sm" id="btn-cloud-device-copy" type="button">复制授权码</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-cloud-device-open" type="button">重新打开 GitHub 授权页</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-cloud-device-poll" type="button">立即检查</button>
+                </div>
+              </div>
+
+              <details class="cloud-advanced-details" id="cloud-advanced-box">
+                <summary>高级 / 开发者登录选项（本机 gh CLI · PAT · 自定义仓库）</summary>
+                <div class="cloud-advanced-body">
+                  <div class="settings-grid" style="margin-bottom:12px;">
+                    <div class="field">
+                      <label>本机显示名称</label>
+                      <input type="text" id="cloud-device-name" placeholder="例如 MacBook-Pro-办公" />
+                    </div>
+                    <div class="field">
+                      <label>私有仓库名称（自动创建）</label>
+                      <input type="text" id="cloud-repo-name" value="peaceclaude-sync" placeholder="peaceclaude-sync" />
+                    </div>
+                  </div>
+
+                  <div class="segmented" id="cloud-auth-seg" role="group" style="margin-bottom:10px;">
+                    <button type="button" class="active" data-cauth="gh">本机 gh CLI</button>
+                    <button type="button" data-cauth="pat">PAT 直连</button>
+                    <button type="button" data-cauth="device">自定义 OAuth App</button>
+                  </div>
+
+                  <div id="cloud-auth-gh" class="cloud-auth-pane">
+                    <p class="muted" id="cloud-gh-hint" style="margin-bottom:10px; font-size:12px;">复用本机已登录的 <code>gh auth token</code>，零额外配置自动绑定私有仓库。</p>
+                    <button class="btn btn-secondary btn-sm" id="btn-cloud-login-gh" type="button">一键导入本机 gh 登录</button>
+                  </div>
+
+                  <div id="cloud-auth-pat" class="cloud-auth-pane hidden">
+                    <div class="field" style="margin-bottom:10px;">
+                      <label>GitHub Personal Access Token（需具备 repo 权限，仅本地 0600 存储）</label>
+                      <input type="password" id="cloud-pat-input" autocomplete="off" placeholder="ghp_... 或 github_pat_..." />
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btn-cloud-login-pat" type="button">连接并校验私有仓库</button>
+                  </div>
+
+                  <div id="cloud-auth-device" class="cloud-auth-pane hidden">
+                    <div class="field" style="margin-bottom:10px;">
+                      <label>自定义 GitHub OAuth App Client ID（留空则使用官方内置 ID）</label>
+                      <input type="text" id="cloud-client-id" placeholder="留空使用默认官方 App" />
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btn-cloud-device-start" type="button">使用此 Client ID 发起授权</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div id="cloud-profile-panel" class="hidden">
+              <div class="cloud-user-row">
+                <div class="cloud-avatar" id="cloud-user-avatar">G</div>
+                <div style="min-width:0; flex:1;">
+                  <div class="cloud-user-title">
+                    <strong class="name-ellipsis" id="cloud-user-login">@user</strong>
+                    <span class="status-tag ok-tag" id="cloud-repo-privacy">Private</span>
+                  </div>
+                  <a class="cloud-repo-link mono" id="cloud-repo-link" href="#" target="_blank" rel="noopener noreferrer" title="在浏览器打开 GitHub 私有仓库">—</a>
+                </div>
+                <button class="btn btn-danger-ghost btn-sm" id="btn-cloud-logout" type="button">退出账号</button>
+              </div>
+              <div class="kv-list section-sep" style="margin-top:12px;">
+                <div class="kv-row">
+                  <span>私有仓库</span>
+                  <a class="btn btn-secondary btn-sm cloud-open-repo-btn" id="btn-cloud-open-repo" href="#" target="_blank" rel="noopener noreferrer">打开私有仓库 ↗</a>
+                </div>
+                <div class="kv-row"><span>当前设备</span><code class="mono" id="cloud-local-host">—</code></div>
+                <div class="kv-row"><span>登录方式</span><span id="cloud-auth-method">—</span></div>
+                <div class="kv-row"><span>上次同步</span><span class="mono" id="cloud-last-sync">尚未同步</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: E2EE Vault & Sync Policy -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>E2EE 加密保险箱与同步范围</h2>
+                <p class="muted">PBKDF2-SHA256 (600,000 次) + AES-256-GCM 本地端到端加密</p>
+              </div>
+              <span class="status-tag muted-tag" id="cloud-vault-tag">未解锁</span>
+            </div>
+
+            <div id="cloud-vault-unlock-box">
+              <div class="field" style="margin-bottom:10px;">
+                <label id="cloud-vault-label">主口令（用于加解密上游代理密码与 CLI Token，不会上传云端）</label>
+                <input type="password" id="cloud-vault-pass" autocomplete="off" placeholder="输入或设置主口令" />
+              </div>
+              <div class="btn-row" style="justify-content:space-between; flex-wrap:wrap;">
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cloud-vault-persist" checked />
+                  <span>在本机 0600 配置文件记住派生密钥</span>
+                </label>
+                <button class="btn btn-primary btn-sm" id="btn-cloud-vault-unlock" type="button">解锁保险箱</button>
+              </div>
+            </div>
+
+            <div id="cloud-vault-unlocked-box" class="hidden">
+              <div class="cloud-unlocked-row">
+                <span class="status-dot ok"></span>
+                <span id="cloud-vault-unlocked-text" style="flex:1;">保险箱已解锁，可加密同步代理账密与 CLI 凭据</span>
+                <button class="btn btn-ghost btn-sm" id="btn-cloud-vault-lock" type="button">锁定</button>
+              </div>
+            </div>
+
+            <div class="section-sep" style="margin-top:14px;">
+              <div class="cloud-toggle-list">
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-cloud-auto" checked />
+                  <span>后台自动同步（每 5 分钟及切号时刷新租约）</span>
+                </label>
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-cloud-upstream" checked />
+                  <span>同步上游静态代理配置与账密（E2EE 加密）</span>
+                </label>
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-cloud-cli" checked />
+                  <span>同步 Claude CLI OAuth 凭据（E2EE 加密）</span>
+                </label>
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-cloud-rules" checked />
+                  <span>同步共享规则文本文件（shared-rules/）</span>
+                </label>
+                <label class="switch-label" style="color:var(--text);">
+                  <input type="checkbox" id="cfg-cloud-proxy" checked />
+                  <span>优先复用 PeaceClaude 代理访问 GitHub（不通时直连）</span>
+                </label>
+              </div>
+              <div class="btn-row" style="margin-top:12px; justify-content:space-between;">
+                <span class="muted" style="font-size:12px;">边界：Desktop/浏览器 Cookies 绑定本机钥匙串，绝不上传云端。</span>
+                <button class="btn btn-secondary btn-sm" id="btn-cloud-save-policy" type="button">保存策略</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Multi-Device Environment Radar -->
+        <div class="card" style="margin-top:var(--sp-4);">
+          <div class="card-head">
+            <div>
+              <h2>多设备环境检测雷达</h2>
+              <p class="muted" id="cloud-devices-sub">登录并同步后可汇总所有设备的 OS、出口 IP、飞连/Clash/PAC/pf 与活跃档案状态</p>
+            </div>
+            <span class="status-tag muted-tag" id="cloud-devices-count">0 台</span>
+          </div>
+          <div id="cloud-diffs-list" class="cloud-diffs-list hidden"></div>
+          <div id="cloud-devices-grid" class="cloud-devices-grid">
+            <p class="muted">暂无已同步设备快照。</p>
+          </div>
+        </div>
+
+        <!-- Shared Profiles & Active Device Leases -->
+        <div class="card" style="margin-top:var(--sp-4);">
+          <div class="card-head">
+            <div>
+              <h2>云端共享 Profile 与活跃设备租约</h2>
+              <p class="muted">自动对齐应用层 ID（DeviceUUID / machineID / ant-did）；检测到他机持有租约时可一键接管，避免并发互踢</p>
+            </div>
+            <span class="status-tag muted-tag" id="cloud-profiles-count">0 个</span>
+          </div>
+          <div id="cloud-profiles-list" class="cloud-profiles-list">
+            <p class="muted">暂无已同步共享档案。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: Remote Pairing (Original 7:5 Channel Topology + Pairing Pass Ticket) -->
       <section class="tab-panel" id="tab-remote">
         <div class="page-head">
           <div>
@@ -919,8 +1376,8 @@
                 <div class="field">
                   <label>上游代理模式</label>
                   <select id="cfg-upstream-mode">
-                    <option value="direct-http">direct-http（直连静态 HTTP 代理 + 预热池，推荐高速低延迟）</option>
-                    <option value="direct-socks5">direct-socks5（直连静态 SOCKS5 + 预热池，全协议兼容）</option>
+                    <option value="direct-socks5">direct-socks5（直连静态 SOCKS5 + 预热池，强烈推荐：全协议兼容 OpenAI / Claude 且远端解析 DNS）</option>
+                    <option value="direct-http">direct-http（直连静态 HTTP 代理 + 预热池，部分服务商如 Webshare 会阻断 OpenAI / *.claude.com）</option>
                     <option value="local-proxy">local-proxy（接管本机 Clash Verge / 本地代理）</option>
                   </select>
                 </div>
@@ -963,10 +1420,19 @@
                   <p class="muted">claude.ai · claude.com · anthropic.com · claudeusercontent.com · Anthropic 官方 IP 段 · 已启用的 GPT·Codex / Antigravity / Cursor 安全域包 · 遥测屏蔽</p>
                 </div>
                 <div class="pac-split-col">
-                  <strong>保持本机正常网络直连 (DIRECT)</strong>
-                  <p class="muted">Google 登录 (accounts.google.com) · www.google.com · Chrome 更新与安全浏览 · Apple/Cloudflare · GitHub · 国内/外日常网页与内网</p>
+                  <strong id="pac-fallback-title">保持本机正常网络直连 (DIRECT)</strong>
+                  <p class="muted" id="pac-fallback-desc">Google 登录 (accounts.google.com) · www.google.com · Chrome 更新与安全浏览 · Apple/Cloudflare · GitHub · 国内/外日常网页与内网</p>
                 </div>
               </div>
+
+              <div class="pac-row" style="margin-top:12px; gap:12px; align-items:flex-end;">
+                <div class="field" style="flex:1; min-width:240px;">
+                  <label for="cfg-pac-fallback-proxy">非受护域名 PAC 兜底代理（高级可选项）</label>
+                  <input type="text" id="cfg-pac-fallback-proxy" placeholder="默认留空（推荐：走系统直连 / 公司网络）" />
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-pac-fallback">清空并恢复直连</button>
+              </div>
+              <p class="muted" id="pac-fallback-caution" style="margin-top:6px;">默认留空（推荐：走系统直连 / 公司网络）；仅在无全局专线且确认 Clash 规则不会把 Google 等日常站导进风控节点时再按需填写。</p>
 
               <label class="switch-label" style="margin-top:12px; color:var(--text);">
                 <input type="checkbox" id="cfg-proxy-auth-domains" />
@@ -1050,6 +1516,76 @@
                 </div>
               </div>
               <ol class="nb-guide-steps" id="nb-guide-steps"></ol>
+            </div>
+          </div>
+
+          <div class="card" id="card-browser-router">
+            <div class="card-head">
+              <div>
+                <h2>智能浏览器路由（AI 链接自动进隔离 Chrome）</h2>
+                <p class="muted">可选将 PeaceClaude 设为 macOS 默认浏览器：AI/OAuth 链接自动进入当前隔离 Chrome，其余日常链接显式转交给您指定的原浏览器（防死循环护卫，卸载自动还原）。</p>
+              </div>
+              <span class="status-tag" id="router-default-tag">--</span>
+            </div>
+
+            <div class="pac-row" style="margin-bottom:14px;">
+              <div>
+                <div class="check-title" id="router-default-title">当前系统默认浏览器检测中…</div>
+                <p class="muted" id="router-default-desc">切换为默认浏览器后，Desktop / CLI / 邮件 / 飞书点击的 AI 登录链接将零配置自动进隔离 Chrome。</p>
+              </div>
+              <div class="btn-row" style="flex-shrink:0;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-router-set-default">设为系统默认浏览器</button>
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-router-restore-default">还原原默认浏览器</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-router-open-settings">打开系统设置</button>
+              </div>
+            </div>
+
+            <div class="settings-grid">
+              <div class="field">
+                <label for="cfg-router-fallback">日常链接转交浏览器（硬拒绝设为自身）</label>
+                <select id="cfg-router-fallback">
+                  <option value="">自动选择当前非 PeaceClaude 浏览器</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-router-extra-domains">自定义额外隔离域名（逗号分隔）</label>
+                <input type="text" id="cfg-router-extra-domains" placeholder="如 auth.my-ai.example" />
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+              <label class="switch-label" style="color:var(--text);">
+                <input type="checkbox" id="cfg-router-cli-auto" checked />
+                <span>CLI 启动时自动注入垫片，将 AI OAuth 链接导向隔离 Chrome（日常链接原样透传）</span>
+              </label>
+              <label class="switch-label" style="color:var(--text);">
+                <input type="checkbox" id="cfg-router-auth-domains" checked />
+                <span>识别带受护 AI <code>redirect_uri</code> 的第三方登录回调（Google / Apple / Auth0 等）并导向隔离 Chrome</span>
+              </label>
+            </div>
+
+            <div class="btn-row" style="margin-top:12px; justify-content:space-between;">
+              <span class="muted" style="font-size:12px;">所有路由记录强制剥离 query 与 fragment，绝不记录 OAuth code / state / Token。</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-router-save">保存路由设置</button>
+            </div>
+
+            <div class="section-sep" style="margin-top:16px;">
+              <div class="check-title" style="margin-bottom:8px;">URL 路由测试器</div>
+              <div class="router-test-row">
+                <input type="text" id="router-test-url" placeholder="粘贴任意 http/https 链接测试判定结果（如 https://claude.ai/oauth/authorize 或 https://github.com）" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-router-test">测试路由</button>
+              </div>
+              <div class="router-test-result hidden" id="router-test-result"></div>
+            </div>
+
+            <div class="section-sep" style="margin-top:16px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                <div class="check-title">最近脱敏路由记录</div>
+                <span class="muted" style="font-size:12px;" id="router-history-count">0 条</span>
+              </div>
+              <div class="router-history-list" id="router-history-list">
+                <p class="muted" style="font-size:12px;">暂无路由分发记录</p>
+              </div>
             </div>
           </div>
         </div>
@@ -1171,7 +1707,7 @@
           <span class="nav-ico" data-icon="alert-triangle" style="color:var(--amber); margin-top:2px;"></span>
           <div>
             <strong>登录安全提醒：使用 CLI 唤起 Arc 等系统浏览器时的网络条件</strong>
-            <p>运行 <code>peaceclaude cli</code> 时，CLI 进程内的接口请求 100% 强制经本地代理 (<code id="cli-http-proxy-addr">127.0.0.1:18897</code>) 走静态美国出口；但首次登录由终端自动唤起 <strong>Arc / 系统默认浏览器</strong>时，GUI 浏览器进程不会继承终端环境变量，而是读取 macOS 系统 PAC。<strong>因此必须保持「系统浏览器 PAC」开启（当前守护进程启动已默认自动开启）</strong>；若您手动关闭了 PAC，请勿直接使用系统浏览器完成登录，应点击控制台<strong>「隔离浏览器登录」</strong>或运行 <code>peaceclaude login-browser --profile &lt;ID&gt;</code>。</p>
+            <p>运行 <code>peaceclaude cli</code> 时，CLI 进程内的接口请求 100% 强制经本地代理 (<code id="cli-http-proxy-addr">127.0.0.1:18897</code>) 走静态美国出口；PeaceClaude 已自动为 CLI 注入 <code>BROWSER</code> / <code>open</code> 垫片将 AI OAuth 链接导向隔离 Chrome（日常链接原样透传）。若在其他终端或 Desktop 中唤起系统浏览器，建议保持「系统浏览器 PAC」开启、启用「智能浏览器路由」，或点击控制台<strong>「隔离 Web 浏览器」</strong> / 运行 <code>peaceclaude login-browser --profile &lt;ID&gt;</code>。</p>
           </div>
         </div>
 
@@ -1280,7 +1816,7 @@
       <div class="btn-row modal-quick-actions">
         <button class="btn btn-primary btn-sm" id="det-btn-desktop" type="button">启动隔离 Desktop</button>
         <button class="btn btn-ghost btn-sm hidden" id="det-btn-stop-desktop" type="button">停止此账号 Desktop</button>
-        <button class="btn btn-secondary btn-sm" id="det-btn-browser" type="button">打开隔离浏览器登录</button>
+        <button class="btn btn-secondary btn-sm" id="det-btn-browser" type="button">打开隔离 Web 浏览器</button>
         <button class="btn btn-secondary btn-sm" id="det-btn-copy-cli" type="button">复制 CLI 命令</button>
         <button class="btn btn-ghost btn-sm hidden" id="det-btn-use" type="button">设为当前使用</button>
       </div>
@@ -1362,6 +1898,40 @@
         </div>
         <pre class="code-box" id="det-clean-output">清理与删除需二次确认；清理自动归档至 ~/.peaceclaude/backups/，保留 CLAUDE.md 与 skills</pre>
       </div>
+    </div>
+  </div>
+
+  <!-- Cloud Vault Setup / Unlock Guided Modal -->
+  <div class="modal-backdrop hidden" id="cloud-vault-modal" role="dialog" aria-modal="true" aria-labelledby="cvm-title">
+    <div class="modal-panel modal-panel-sm card">
+      <div class="modal-head">
+        <div>
+          <h2 id="cvm-title">最后一步：设置云端同步密码</h2>
+          <p class="muted" id="cvm-sub">本地 PBKDF2-SHA256 + AES-256-GCM 端到端加密，仅你本人可解密代理账密与 CLI 凭据</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="cvm-btn-close">关闭</button>
+      </div>
+      <form id="form-cloud-vault-modal" class="stack" style="gap:12px;">
+        <div class="field">
+          <label id="cvm-pass-label">设置同步密码（建议保存至系统密码 / 1Password，换新设备时输入同一密码）</label>
+          <div class="cloud-pass-row">
+            <input type="password" id="cvm-pass-input" autocomplete="new-password" placeholder="输入同步密码或点击右侧生成恢复码" required />
+            <button type="button" class="btn btn-ghost btn-sm" id="cvm-btn-toggle-vis">显示</button>
+          </div>
+        </div>
+        <div class="btn-row" id="cvm-gen-row" style="justify-content:space-between; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="cvm-btn-gen-code">生成强恢复码并复制</button>
+          <span class="muted" id="cvm-gen-hint" style="font-size:12px;">无须记复杂密码，生成后请妥善留存</span>
+        </div>
+        <label class="switch-label" style="color:var(--text);">
+          <input type="checkbox" id="cvm-persist" checked />
+          <span>在本机 0600 配置文件记住派生密钥（下次免输入）</span>
+        </label>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-ghost btn-sm" id="cvm-btn-skip">稍后再说（先同步基础状态）</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="cvm-btn-submit">启用加密并立即同步</button>
+        </div>
+      </form>
     </div>
   </div>
 

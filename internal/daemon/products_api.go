@@ -29,6 +29,7 @@ type ProductOverviewItem struct {
 	LaunchCmd     string                        `json:"launch_command"`
 	Traffic       audit.ProductTrafficStats     `json:"traffic"`
 	CLITool       *clitools.ToolStatus          `json:"cli_tool,omitempty"`
+	DesktopTool   *clitools.ToolStatus          `json:"desktop_tool,omitempty"`
 	Profiles      []multiprofile.ProductProfile `json:"profiles"`
 }
 
@@ -98,6 +99,13 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 				cliPtr = &cp
 			}
 		}
+		var desktopPtr *clitools.ToolStatus
+		if spec.ID == "claude" {
+			if st, ok := toolByID[string(clitools.ToolClaudeDesktop)]; ok {
+				cp := st
+				desktopPtr = &cp
+			}
+		}
 		items = append(items, ProductOverviewItem{
 			ProductSpec:   spec,
 			PackEnabled:   enabledPacks[spec.PackID],
@@ -111,6 +119,7 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 			LaunchCmd:     launchCmd,
 			Traffic:       traffic,
 			CLITool:       cliPtr,
+			DesktopTool:   desktopPtr,
 			Profiles:      profs,
 		})
 	}

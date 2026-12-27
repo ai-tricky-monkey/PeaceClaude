@@ -2580,3 +2580,40 @@ func TestRenderMobilePACScopedAndFailClosed(t *testing.T) {
 		t.Fatalf("ProxyAuthDomains=true expected accounts.google.com via PROXY, got %q", got)
 	}
 }
+
+func TestRenderPACWithLoopbackFallbackScopedToHostMode(t *testing.T) {
+	cfg := config.Default()
+	cfg.Shield.EnabledProviderPacks = []string{"claude", "openai"}
+	cfg.Shield.CorporateDomains = []string{".byted.org", "git.byted.org"}
+	cfg.Shield.PACFallbackProxy = "127.0.0.1:7897"
+
+	hostPAC := RenderPAC(cfg, "claude")
+	wantGate := "PROXY 127.0.0.1:18897; SOCKS5 127.0.0.1:18898"
+	for _, h := range []string{"claude.ai", "api.openai.com", "chatgpt.com", "chatgpt.site", "chatgpt-team.site", "160.79.104.10"} {
+		if got := evalPACFindProxy(t, hostPAC, "https://"+h+"/", h); got != wantGate {
+			t.Fatalf("protected target %q got %q, want %q", h, got, wantGate)
+		}
+	}
+	for _, h := range []string{"localhost", "intranet", "mybox.local", "10.20.30.40", "192.168.1.10", "code.byted.org", "git.byted.org"} {
+		if got := evalPACFindProxy(t, hostPAC, "https://"+h+"/", h); got != "DIRECT" {
+			t.Fatalf("local/corporate target %q got %q, want DIRECT", h, got)
+		}
+	}
+	for _, h := range []string{"accounts.google.com", "github.com", "google.com"} {
+		if got := evalPACFindProxy(t, hostPAC, "https://"+h+"/", h); got != "PROXY 127.0.0.1:7897; DIRECT" {
+			t.Fatalf("non-AI external host %q got %q, want Clash fallback", h, got)
+		}
+	}
+
+	// Desktop, login, all, and mobile PAC modes must NEVER leak the host fallback proxy.
+	for _, mode := range []string{"desktop", "login", "all"} {
+		other := RenderPAC(cfg, mode)
+		if strings.Contains(other, "7897") {
+			t.Fatalf("RenderPAC(mode=%q) must not include host pac_fallback_proxy:\n%s", mode, other)
+		}
+	}
+	mob := RenderMobilePAC(cfg, "direct-socks5", "203.0.113.5", 1080, []string{"accounts.google.com"}, false)
+	if strings.Contains(mob, "7897") {
+		t.Fatalf("RenderMobilePAC must not include host pac_fallback_proxy:\n%s", mob)
+	}
+}

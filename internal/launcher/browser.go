@@ -436,10 +436,12 @@ func LaunchLoginBrowserDetailed(ctx context.Context, cfg *config.Config, selfBin
 	navCtx, navCancel := context.WithTimeout(watchCtx, 8*time.Second)
 	if navErr := cdpNavigateFirstPage(navCtx, cdpPort, targetURL); navErr != nil {
 		appendBrowserLog(logPath, fmt.Sprintf("CDP navigate fallback (%s): %v", targetURL, navErr))
-		fallbackArgs := append(append([]string{}, baseArgs...), targetURL)
-		fbCmd := exec.Command(browserBin, fallbackArgs...)
-		fbCmd.Env = BuildIsolatedEnv(cfg, prof, gate, os.Environ())
-		_ = fbCmd.Start()
+		if !isCDPPageNavigationError(navErr) {
+			fallbackArgs := append(append([]string{}, baseArgs...), targetURL)
+			fbCmd := exec.Command(browserBin, fallbackArgs...)
+			fbCmd.Env = BuildIsolatedEnv(cfg, prof, gate, os.Environ())
+			_ = fbCmd.Start()
+		}
 	}
 	navCancel()
 
@@ -769,8 +771,8 @@ func ensureBrowserShieldExtension(browserDir, lang string) (string, error) {
 		"manifest_version": 3,
 		"name":             isolatedShieldExtName,
 		"description":      "Isolated profile identity, font, intl, worker, and privacy shield for PeaceGate.",
-		"version":          "1.1.0",
-		"permissions":      []string{"declarativeNetRequest"},
+		"version":          "1.2.0",
+		"permissions":      []string{"declarativeNetRequest", "webNavigation"},
 		"host_permissions": []string{"<all_urls>"},
 		"icons": map[string]string{
 			"48":  "icon48.png",
@@ -833,9 +835,7 @@ func ensureBrowserShieldExtension(browserDir, lang string) (string, error) {
 		return "", err
 	}
 
-	backgroundJS := `chrome.runtime.onInstalled.addListener(() => {});
-chrome.runtime.onStartup.addListener(() => {});
-`
+	backgroundJS := buildIsolatedShieldBackgroundJS()
 	if err := writeFileIfChanged(filepath.Join(extDir, "background.js"), []byte(backgroundJS), 0o600); err != nil {
 		return "", err
 	}
@@ -863,6 +863,101 @@ chrome.runtime.onStartup.addListener(() => {});
 		}
 	}
 	return extDir, nil
+}
+
+func buildIsolatedShieldBackgroundJS() string {
+	return `const TRANSIENT_NAV_ERRORS = new Set([
+  'net::ERR_NETWORK_CHANGED',
+  'net::ERR_INTERNET_DISCONNECTED',
+  'net::ERR_PROXY_CONNECTION_FAILED',
+  'net::ERR_CONNECTION_RESET',
+  'net::ERR_CONNECTION_CLOSED',
+  'net::ERR_NAME_NOT_RESOLVED',
+]);
+const RECOVERY_ALLOWED_HOSTS = [
+  'claude.ai',
+  'claude.com',
+  'anthropic.com',
+  'chatgpt.com',
+  'openai.com',
+  'accounts.google.com',
+  'appleid.apple.com',
+  'challenges.cloudflare.com',
+  'hcaptcha.com',
+];
+const RETRY_WINDOW_MS = 25000;
+const RETRY_DELAYS_MS = [800, 1800, 3500];
+const tabRecoveryState = new Map();
+
+function isRecoveryTargetURL(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = (u.hostname || '').toLowerCase();
+    return RECOVERY_ALLOWED_HOSTS.some((dom) => host === dom || host.endsWith('.' + dom));
+  } catch (_) {
+    return false;
+  }
+}
+
+function clearTabRecoveryTimer(tabId) {
+  const st = tabRecoveryState.get(tabId);
+  if (st && st.timer) {
+    clearTimeout(st.timer);
+    st.timer = null;
+  }
+  return st;
+}
+
+chrome.runtime.onInstalled.addListener(() => {});
+chrome.runtime.onStartup.addListener(() => {});
+
+if (chrome.webNavigation && chrome.webNavigation.onErrorOccurred) {
+  chrome.webNavigation.onErrorOccurred.addListener((details) => {
+    if (!details || details.frameId !== 0 || details.tabId < 0) return;
+    if (!TRANSIENT_NAV_ERRORS.has(details.error || '')) return;
+    if (!isRecoveryTargetURL(details.url || '')) return;
+
+    const now = Date.now();
+    let st = clearTabRecoveryTimer(details.tabId);
+    if (!st || now - st.windowStart > RETRY_WINDOW_MS) {
+      st = { count: 0, windowStart: now, timer: null };
+    }
+    if (st.count >= RETRY_DELAYS_MS.length) {
+      tabRecoveryState.set(details.tabId, st);
+      return;
+    }
+    const delayMs = RETRY_DELAYS_MS[st.count];
+    st.count += 1;
+    st.timer = setTimeout(() => {
+      const cur = tabRecoveryState.get(details.tabId);
+      if (cur) cur.timer = null;
+      try {
+        chrome.tabs.reload(details.tabId, {}, () => {
+          void chrome.runtime.lastError;
+        });
+      } catch (_) {}
+    }, delayMs);
+    tabRecoveryState.set(details.tabId, st);
+  });
+}
+
+if (chrome.webNavigation && chrome.webNavigation.onCompleted) {
+  chrome.webNavigation.onCompleted.addListener((details) => {
+    if (!details || details.frameId !== 0 || details.tabId < 0) return;
+    if (!isRecoveryTargetURL(details.url || '')) return;
+    clearTabRecoveryTimer(details.tabId);
+    tabRecoveryState.delete(details.tabId);
+  });
+}
+
+if (chrome.tabs && chrome.tabs.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    clearTabRecoveryTimer(tabId);
+    tabRecoveryState.delete(tabId);
+  });
+}
+`
 }
 
 var sharedDNRResourceTypes = []string{

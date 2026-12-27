@@ -3,14 +3,24 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"peaceclaude/internal/clitools"
 	"peaceclaude/internal/config"
+	"peaceclaude/internal/host"
 	"peaceclaude/internal/integrations"
+	"peaceclaude/internal/launcher"
+	"peaceclaude/internal/profile"
 )
+
+type desktopSwapState struct {
+	WasRunning   bool
+	Profile      string
+	StoppedCount int
+}
 
 func (s *Server) effectiveCLIToolsEnv(cfg *config.Config) clitools.EnvOptions {
 	o := s.cliToolsEnv
@@ -22,6 +32,9 @@ func (s *Server) effectiveCLIToolsEnv(cfg *config.Config) clitools.EnvOptions {
 	}
 	if o.ClaudeCLIPath == "" && cfg != nil && strings.TrimSpace(cfg.Binaries.ClaudeCLIPath) != "" {
 		o.ClaudeCLIPath = strings.TrimSpace(cfg.Binaries.ClaudeCLIPath)
+	}
+	if !s.customHome && o.ClaudeDesktopAppPath == "" && cfg != nil && strings.TrimSpace(cfg.Binaries.ClaudeDesktopApp) != "" {
+		o.ClaudeDesktopAppPath = strings.TrimSpace(cfg.Binaries.ClaudeDesktopApp)
 	}
 	if o.HTTPProxyURL == "" && s.httpLn != nil && s.gate != nil && s.gate.Snapshot().Open {
 		o.HTTPProxyURL = "http://" + s.HTTPProxyAddr()
@@ -112,7 +125,7 @@ func (s *Server) handleCLIToolsUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	rawTool := strings.TrimSpace(body.Tool)
 	if rawTool == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少 tool 参数（可选: claude, codex, gemini, all）"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少 tool 参数（可选: claude-desktop, claude, codex, gemini, all）"})
 		return
 	}
 
@@ -172,18 +185,32 @@ func (s *Server) handleCLIToolsUpgrade(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
+			if id == clitools.ToolClaudeDesktop && !s.customHome {
+				c := s.configSnapshot()
+				if rep := host.InspectRunningDesktop(&c); len(rep.Processes) > 0 {
+					results = append(results, clitools.UpgradeResult{
+						ID:          id,
+						Name:        cur.Name,
+						OK:          true,
+						FromVersion: cur.CurrentVersion,
+						ToVersion:   cur.CurrentVersion,
+						Message:     "Claude Desktop 正在运行，为防打断当前会话请单独点击 Claude Desktop 卡片上的「立即升级」",
+					})
+					continue
+				}
+			}
 		}
 
-		var preHook func(clitools.EnvOptions) any
-		var postHook func(clitools.EnvOptions, any, *clitools.UpgradeResult)
-		if id == clitools.ToolClaude {
-			preHook = func(clitools.EnvOptions) any {
+		var hooks clitools.UpgradeHooks
+		switch id {
+		case clitools.ToolClaude:
+			hooks.PreHook = func(clitools.EnvOptions) any {
 				s.integMu.Lock()
 				defer s.integMu.Unlock()
 				c := s.configSnapshot()
 				return integrations.InspectClaudeCLI(&c, s.integrationEnv()).Integrated
 			}
-			postHook = func(_ clitools.EnvOptions, state any, res *clitools.UpgradeResult) {
+			hooks.PostHook = func(_ clitools.EnvOptions, state any, res *clitools.UpgradeResult) {
 				wasIntegrated, _ := state.(bool)
 				if !wasIntegrated {
 					return
@@ -203,9 +230,59 @@ func (s *Server) handleCLIToolsUpgrade(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+		case clitools.ToolClaudeDesktop:
+			hooks.PreSwapHook = func(clitools.EnvOptions) (any, error) {
+				if s.customHome {
+					return desktopSwapState{}, nil
+				}
+				c := s.configSnapshot()
+				rep := host.InspectRunningDesktop(&c)
+				if len(rep.Processes) == 0 {
+					return desktopSwapState{Profile: c.ActiveProfile}, nil
+				}
+				targetProf := c.ActiveProfile
+				profs, _ := profile.List(&c)
+				var pids []string
+				for _, proc := range rep.Processes {
+					pids = append(pids, proc.PID)
+					raw := proc.RawCommand
+					if raw == "" {
+						raw = proc.Command
+					}
+					for _, p := range profs {
+						if p.DesktopDir != "" && strings.Contains(raw, "--user-data-dir="+p.DesktopDir) {
+							targetProf = p.Name
+							break
+						}
+					}
+				}
+				stopped := launcher.TerminatePIDs(pids, 6*time.Second)
+				return desktopSwapState{
+					WasRunning:   true,
+					Profile:      targetProf,
+					StoppedCount: stopped,
+				}, nil
+			}
+			hooks.PostHook = func(_ clitools.EnvOptions, state any, res *clitools.UpgradeResult) {
+				sw, ok := state.(desktopSwapState)
+				if !ok || !sw.WasRunning || !res.OK || s.customHome {
+					return
+				}
+				c := s.configSnapshot()
+				lctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				spec, pid, _, err := launcher.LaunchDesktopWithOptions(lctx, &c, s.selfBin, sw.Profile, launcher.DesktopLaunchOptions{
+					ExclusiveSwitch: c.Identity.SingleActiveDesktop,
+				})
+				if err != nil {
+					res.Message += fmt.Sprintf("（警告：新版本已安装，但自动重拉隔离窗口失败：%v，请手动点击「启动 Desktop」）", err)
+					return
+				}
+				res.Message += fmt.Sprintf("（已自动重启隔离窗口：档案 %s · PID %d）", spec.Profile, pid)
+			}
 		}
 
-		res, err := s.cliTools.Upgrade(r.Context(), env, id, preHook, postHook)
+		res, err := s.cliTools.UpgradeWithHooks(r.Context(), env, id, hooks)
 		if err != nil {
 			if errors.Is(err, clitools.ErrUpgradeInProgress) && !isAll {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

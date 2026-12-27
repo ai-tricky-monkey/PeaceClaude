@@ -25,6 +25,13 @@ type localSnapshot struct {
 	Version   string
 }
 
+// UpgradeHooks customizes pre-flight, pre-swap (for app bundles), and post-upgrade callbacks.
+type UpgradeHooks struct {
+	PreHook     func(EnvOptions) any
+	PreSwapHook func(EnvOptions) (any, error)
+	PostHook    func(EnvOptions, any, *UpgradeResult)
+}
+
 // Manager coordinates cached update checks and serialized per-tool upgrades.
 type Manager struct {
 	mu        sync.RWMutex
@@ -33,6 +40,7 @@ type Manager struct {
 	checking  bool
 	checkedAt string
 	upgrading map[ToolID]bool
+	progress  map[ToolID]string
 	opMu      map[ToolID]*sync.Mutex
 }
 
@@ -45,8 +53,19 @@ func NewManager() *Manager {
 		cache:     make(map[ToolID]cachedMeta, len(AllTools)),
 		local:     make(map[ToolID]localSnapshot, len(AllTools)),
 		upgrading: make(map[ToolID]bool, len(AllTools)),
+		progress:  make(map[ToolID]string, len(AllTools)),
 		opMu:      opMu,
 	}
+}
+
+func (m *Manager) setProgress(id ToolID, text string) {
+	m.mu.Lock()
+	if text == "" {
+		delete(m.progress, id)
+	} else {
+		m.progress[id] = text
+	}
+	m.mu.Unlock()
 }
 
 func (m *Manager) lockFor(id ToolID) *sync.Mutex {
@@ -97,6 +116,7 @@ func (m *Manager) Summary(o EnvOptions) UpdateSummary {
 			LatestVersion:   cm.LatestVersion,
 			UpdateAvailable: upd,
 			Upgrading:       m.upgrading[id],
+			ProgressText:    m.progress[id],
 		})
 	}
 	return UpdateSummary{
@@ -117,6 +137,7 @@ func (m *Manager) CachedList(o EnvOptions) ([]ToolStatus, UpdateSummary) {
 		m.local[id] = localSnapshot{Known: true, Installed: st.Installed, Version: st.CurrentVersion}
 		cm := m.cache[id]
 		upgrading := m.upgrading[id]
+		progressText := m.progress[id]
 		m.mu.Unlock()
 
 		st.LatestVersion = cm.LatestVersion
@@ -124,6 +145,7 @@ func (m *Manager) CachedList(o EnvOptions) ([]ToolStatus, UpdateSummary) {
 		st.CheckedAt = cm.CheckedAt
 		st.CheckError = cm.CheckError
 		st.Upgrading = upgrading
+		st.ProgressText = progressText
 		st.UpdateAvailable = st.Installed && IsUpdateAvailable(st.CurrentVersion, st.LatestVersion)
 		list[i] = st
 	}
@@ -150,6 +172,7 @@ func (m *Manager) summaryFromList(list []ToolStatus) UpdateSummary {
 			LatestVersion:   st.LatestVersion,
 			UpdateAvailable: st.UpdateAvailable,
 			Upgrading:       st.Upgrading,
+			ProgressText:    st.ProgressText,
 		})
 	}
 	return UpdateSummary{
@@ -227,6 +250,19 @@ func (m *Manager) Upgrade(
 	preHook func(EnvOptions) any,
 	postHook func(EnvOptions, any, *UpgradeResult),
 ) (UpgradeResult, error) {
+	return m.UpgradeWithHooks(ctx, o, id, UpgradeHooks{
+		PreHook:  preHook,
+		PostHook: postHook,
+	})
+}
+
+// UpgradeWithHooks runs a serialized upgrade for one tool or desktop app bundle with progress tracking.
+func (m *Manager) UpgradeWithHooks(
+	ctx context.Context,
+	o EnvOptions,
+	id ToolID,
+	hooks UpgradeHooks,
+) (UpgradeResult, error) {
 	opMu := m.lockFor(id)
 	if !opMu.TryLock() {
 		return UpgradeResult{}, ErrUpgradeInProgress
@@ -235,21 +271,33 @@ func (m *Manager) Upgrade(
 
 	m.mu.Lock()
 	m.upgrading[id] = true
+	delete(m.progress, id)
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
 		m.upgrading[id] = false
+		delete(m.progress, id)
 		m.mu.Unlock()
 	}()
 
 	o = o.Resolved()
 	var state any
-	if preHook != nil {
-		state = preHook(o)
+	if hooks.PreHook != nil {
+		state = hooks.PreHook(o)
 	}
-	res := UpgradeTool(ctx, o, id)
-	if postHook != nil {
-		postHook(o, state, &res)
+	var res UpgradeResult
+	if id == ToolClaudeDesktop {
+		progressFn := func(msg string) { m.setProgress(id, msg) }
+		var swapState any
+		res, swapState = upgradeClaudeDesktop(ctx, o, progressFn, hooks.PreSwapHook)
+		if swapState != nil {
+			state = swapState
+		}
+	} else {
+		res = UpgradeTool(ctx, o, id)
+	}
+	if hooks.PostHook != nil {
+		hooks.PostHook(o, state, &res)
 	}
 
 	post := InspectTool(o, id)

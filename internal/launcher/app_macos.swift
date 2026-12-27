@@ -8,28 +8,162 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     private var webView: WKWebView!
     private var controlURL: String = fallbackControlURL
     private var isRestartingGateway = false
+    private var launchedForExternalURL = false
+    private var windowCreated = false
     private var targetURL: URL { URL(string: "\(controlURL)/#accounts")! }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
         controlURL = resolveControlURL()
-        buildMainMenu()
-        buildWindow()
-        showLoadingHTML()
-        ensureDaemonAndLoad()
+        if !launchedForExternalURL {
+            showConsoleWindow()
+        }
+    }
+
+    private func showConsoleWindow() {
+        NSApp.setActivationPolicy(.regular)
+        if !windowCreated {
+            windowCreated = true
+            buildMainMenu()
+            buildWindow()
+            showLoadingHTML()
+            ensureDaemonAndLoad()
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            window.makeKeyAndOrderFront(nil)
-        }
-        NSApp.activate(ignoringOtherApps: true)
+        launchedForExternalURL = false
+        showConsoleWindow()
         return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return true
+    }
+
+    @objc private func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
+        guard let urlStr = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: urlStr) else {
+            return
+        }
+        handleIncomingURL(url)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleIncomingURL(url)
+        }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        let scheme = (url.scheme ?? "").lowercased()
+        if scheme == "peaceclaude" {
+            launchedForExternalURL = false
+            showConsoleWindow()
+            return
+        }
+        if scheme == "http" || scheme == "https" {
+            let host = (url.host ?? "").lowercased()
+            let port = url.port ?? 0
+            if (host == "127.0.0.1" || host == "localhost" || host == "::1"),
+               let ctrl = URL(string: controlURL),
+               port == (ctrl.port ?? 18899) {
+                launchedForExternalURL = false
+                showConsoleWindow()
+                webView.load(URLRequest(url: url))
+                return
+            }
+            if !windowCreated {
+                launchedForExternalURL = true
+            }
+            dispatchExternalURL(url)
+        }
+    }
+
+    private func readFallbackBrowserBundle() -> String? {
+        let envHome = ProcessInfo.processInfo.environment["PEACEGATE_HOME"] ?? ProcessInfo.processInfo.environment["PEACECLAUDE_HOME"] ?? ""
+        let baseDir = envHome.isEmpty ? (NSHomeDirectory() + "/.peaceclaude") : envHome
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: baseDir + "/config.json")),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let br = root["browser_router"] as? [String: Any],
+              let bid = br["fallback_browser_bundle"] as? String else {
+            return nil
+        }
+        let clean = bid.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty || clean.lowercased() == "com.peaceclaude.launcher.app" {
+            return nil
+        }
+        return clean
+    }
+
+    private func openInSafeFallbackBrowser(_ url: URL) {
+        let selfID = "com.peaceclaude.launcher.app"
+        let candidates = [
+            readFallbackBrowserBundle(),
+            "company.thebrowser.dia",
+            "company.thebrowser.Browser",
+            "com.google.Chrome",
+            "com.apple.Safari"
+        ].compactMap { $0 }.filter { $0.lowercased() != selfID }
+        for bid in candidates {
+            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+                let cfg = NSWorkspace.OpenConfiguration()
+                NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: cfg, completionHandler: nil)
+                return
+            }
+        }
+    }
+
+    private func dispatchExternalURL(_ url: URL) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let ctrl = self.resolveControlURL()
+            if let endpoint = URL(string: "\(ctrl)/api/router/dispatch") {
+                var req = URLRequest(url: endpoint)
+                req.httpMethod = "POST"
+                req.timeoutInterval = 3.5
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.setValue(ctrl, forHTTPHeaderField: "Origin")
+                req.httpBody = try? JSONSerialization.data(withJSONObject: ["url": url.absoluteString])
+                let sem = DispatchSemaphore(value: 0)
+                var ok = false
+                URLSession.shared.dataTask(with: req) { _, resp, _ in
+                    if let http = resp as? HTTPURLResponse, http.statusCode >= 200 && http.statusCode < 300 {
+                        ok = true
+                    }
+                    sem.signal()
+                }.resume()
+                _ = sem.wait(timeout: .now() + 4.0)
+                if ok {
+                    return
+                }
+            }
+            if let bin = self.resolveCLIBinary() {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: bin)
+                proc.arguments = ["route-url", url.absoluteString]
+                if (try? proc.run()) != nil {
+                    proc.waitUntilExit()
+                    if proc.terminationStatus == 0 {
+                        return
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                self.openInSafeFallbackBrowser(url)
+            }
+        }
     }
 
     private func resolveControlURL() -> String {
@@ -313,6 +447,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         }
         try? proc.run()
         proc.waitUntilExit()
+    }
+
+    private func isExternalWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        let host = (url.host ?? "").lowercased()
+        return host != "127.0.0.1" && host != "localhost" && host != "::1"
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, isExternalWebURL(url) {
+            dispatchExternalURL(url)
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let url = navigationAction.request.url, isExternalWebURL(url) {
+            dispatchExternalURL(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
     }
 
     // Standard JS alert/confirm handlers

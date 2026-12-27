@@ -143,6 +143,8 @@ func RenderPAC(cfg *config.Config, mode string) string {
 		cidrChecks = append(cidrChecks, fmt.Sprintf(`    if (isInNet(host, "%s", "%s")) return PROXY;`, ipNet.IP.String(), mask))
 	}
 
+	bypassChecks := renderCorporateBypassJS(cfg)
+
 	modeTrim := strings.TrimSpace(mode)
 	if strings.EqualFold(modeTrim, "all") {
 		seenProtected := make(map[string]struct{})
@@ -157,21 +159,6 @@ func RenderPAC(cfg *config.Config, mode string) string {
 			}
 			seenProtected[clean] = struct{}{}
 			protectedChecks = append(protectedChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return PROXY;`, clean, clean))
-		}
-
-		var bypassChecks []string
-		seenBypass := make(map[string]struct{})
-		for _, rule := range policy.SafeCorporateDomains(cfg) {
-			key := fmt.Sprintf("%s|%t", rule.Domain, rule.IsSuffix)
-			if _, dup := seenBypass[key]; dup {
-				continue
-			}
-			seenBypass[key] = struct{}{}
-			if rule.IsSuffix {
-				bypassChecks = append(bypassChecks, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return "DIRECT";`, rule.Domain, rule.Domain))
-			} else {
-				bypassChecks = append(bypassChecks, fmt.Sprintf(`  if (host === "%s") return "DIRECT";`, rule.Domain))
-			}
 		}
 
 		return fmt.Sprintf(`// PeaceClaude PAC (mode=all) — routes all non-local traffic via PeaceClaude Fail-Closed Gateway
@@ -191,13 +178,10 @@ function FindProxyForURL(url, host) {
 %s
   }
   if (_pcIsAnthropicV6(v6)) return PROXY;
-  if (normV4 && _pcIsLocalOrPrivateIPv4(normV4)) return "DIRECT";
-  if (v6 && !mapped4 && _pcIsLocalOrPrivateIPv6(v6)) return "DIRECT";
-  if ((host.indexOf(":") === -1 && !normV4 && isPlainHostName(host)) || host === "localhost" || dnsDomainIs(host, ".localhost") || dnsDomainIs(host, ".local")) return "DIRECT";
 %s
   return PROXY;
 }
-`, pacIPHelpersJS, proxyLine, strings.Join(protectedChecks, "\n"), strings.Join(cidrChecks, "\n"), strings.Join(bypassChecks, "\n"))
+`, pacIPHelpersJS, proxyLine, strings.Join(protectedChecks, "\n"), strings.Join(cidrChecks, "\n"), bypassChecks)
 	}
 
 	seen := make(map[string]struct{})
@@ -265,7 +249,18 @@ function FindProxyForURL(url, host) {
 		modeLabel = "desktop"
 	}
 
-	return fmt.Sprintf(`// PeaceClaude PAC (mode=%s) — fail-closed Claude/Anthropic routing, everything else DIRECT
+	fallbackReturn := `return "DIRECT";`
+	fallbackBypass := ""
+	fallbackComment := "everything else DIRECT"
+	if modeLabel == "claude" {
+		if fb, err := config.NormalizeLoopbackProxyAddr(cfg.Shield.PACFallbackProxy); err == nil && fb != "" {
+			fallbackReturn = fmt.Sprintf(`return "PROXY %s; DIRECT";`, fb)
+			fallbackBypass = "\n" + bypassChecks
+			fallbackComment = "private/corporate DIRECT, other hosts fallback via " + fb
+		}
+	}
+
+	return fmt.Sprintf(`// PeaceClaude PAC (mode=%s) — fail-closed AI routing, %s
 %s
 function FindProxyForURL(url, host) {
   var PROXY = "%s";
@@ -281,10 +276,32 @@ function FindProxyForURL(url, host) {
   if (normV4) {
 %s
   }
-  if (_pcIsAnthropicV6(v6)) return PROXY;
-  return "DIRECT";
+  if (_pcIsAnthropicV6(v6)) return PROXY;%s
+  %s
 }
-`, modeLabel, pacIPHelpersJS, proxyLine, strings.Join(domainChecks, "\n"), strings.Join(cidrChecks, "\n"))
+`, modeLabel, fallbackComment, pacIPHelpersJS, proxyLine, strings.Join(domainChecks, "\n"), strings.Join(cidrChecks, "\n"), fallbackBypass, fallbackReturn)
+}
+
+func renderCorporateBypassJS(cfg *config.Config) string {
+	lines := []string{
+		`  if (normV4 && _pcIsLocalOrPrivateIPv4(normV4)) return "DIRECT";`,
+		`  if (v6 && !mapped4 && _pcIsLocalOrPrivateIPv6(v6)) return "DIRECT";`,
+		`  if ((host.indexOf(":") === -1 && !normV4 && isPlainHostName(host)) || host === "localhost" || dnsDomainIs(host, ".localhost") || dnsDomainIs(host, ".local")) return "DIRECT";`,
+	}
+	seen := make(map[string]struct{})
+	for _, rule := range policy.SafeCorporateDomains(cfg) {
+		key := fmt.Sprintf("%s|%t", rule.Domain, rule.IsSuffix)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		if rule.IsSuffix {
+			lines = append(lines, fmt.Sprintf(`  if (dnsDomainIs(host, ".%s") || host === "%s") return "DIRECT";`, rule.Domain, rule.Domain))
+		} else {
+			lines = append(lines, fmt.Sprintf(`  if (host === "%s") return "DIRECT";`, rule.Domain))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // RenderMobilePAC generates an iOS NEProxySettings-compatible PAC script that routes only

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"peaceclaude/internal/cloudsync"
 	"peaceclaude/internal/config"
 	"peaceclaude/internal/egress"
 	"peaceclaude/internal/host"
@@ -71,6 +72,16 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/launch/desktop", s.withCSRF(s.handleLaunchDesktop))
 	mux.HandleFunc("/api/launch/browser", s.withCSRF(s.handleLaunchBrowser))
 	mux.HandleFunc("/api/browser-pac", s.withCSRF(s.handleBrowserPAC))
+	mux.HandleFunc("/api/router/status", s.handleRouterStatus)
+	mux.HandleFunc("/api/router/config", s.withCSRF(s.handleRouterConfig))
+	mux.HandleFunc("/api/router/test", s.withCSRF(s.handleRouterTest))
+	mux.HandleFunc("/api/router/dispatch", s.withCSRF(s.handleRouterDispatch))
+	mux.HandleFunc("/api/router/default-browser", s.withCSRF(s.handleRouterDefaultBrowser))
+	mux.HandleFunc("/api/auth/desktop-relogin/start", s.withCSRF(s.handleDesktopReloginStart))
+	mux.HandleFunc("/api/auth/desktop-relogin/cancel", s.withCSRF(s.handleDesktopReloginCancel))
+	mux.HandleFunc("/api/auth/open-clipboard-oauth", s.withCSRF(s.handleOpenClipboardOAuth))
+	mux.HandleFunc("/api/privacy/exposure", s.handlePrivacyExposure)
+	mux.HandleFunc("/api/privacy/claude-code", s.withCSRF(s.handlePrivacyClaudeCodeUpdate))
 	mux.HandleFunc("/api/native-browsers", s.handleNativeBrowsers)
 	mux.HandleFunc("/api/native-browsers/protect", s.withCSRF(s.handleNativeBrowsersProtect))
 	mux.HandleFunc("/api/native-browsers/guide", s.withCSRF(s.handleNativeBrowserGuide))
@@ -98,6 +109,20 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/cli-tools", s.handleCLIToolsGet)
 	mux.HandleFunc("/api/cli-tools/check", s.withCSRF(s.handleCLIToolsCheck))
 	mux.HandleFunc("/api/cli-tools/upgrade", s.withCSRF(s.handleCLIToolsUpgrade))
+	mux.HandleFunc("/api/cloud/status", s.handleCloudStatus)
+	mux.HandleFunc("/api/cloud/auth/device/start", s.withCSRF(s.handleCloudDeviceStart))
+	mux.HandleFunc("/api/cloud/auth/device/poll", s.withCSRF(s.handleCloudDevicePoll))
+	mux.HandleFunc("/api/cloud/auth/device/cancel", s.withCSRF(s.handleCloudDeviceCancel))
+	mux.HandleFunc("/api/cloud/open-device-url", s.withCSRF(s.handleCloudOpenDeviceURL))
+	mux.HandleFunc("/api/cloud/auth/gh-cli", s.withCSRF(s.handleCloudLoginGHCLI))
+	mux.HandleFunc("/api/cloud/auth/pat", s.withCSRF(s.handleCloudLoginPAT))
+	mux.HandleFunc("/api/cloud/auth/logout", s.withCSRF(s.handleCloudLogout))
+	mux.HandleFunc("/api/cloud/repo/setup", s.withCSRF(s.handleCloudRepoSetup))
+	mux.HandleFunc("/api/cloud/vault/unlock", s.withCSRF(s.handleCloudVaultUnlock))
+	mux.HandleFunc("/api/cloud/vault/lock", s.withCSRF(s.handleCloudVaultLock))
+	mux.HandleFunc("/api/cloud/sync", s.withCSRF(s.handleCloudSync))
+	mux.HandleFunc("/api/cloud/lease/claim", s.withCSRF(s.handleCloudLeaseClaim))
+	mux.HandleFunc("/api/cloud/device/remove", s.withCSRF(s.handleCloudDeviceRemove))
 	mux.HandleFunc("/mobile", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := ui.MobileHTML()
 		if err != nil {
@@ -343,11 +368,15 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"rules":               profile.GetRulesStatus(&cfg),
 		"direct_leaks_count":  len(directHits),
 		"browser_pac":         host.InspectBrowserPAC(&cfg),
+		"temp_auth_guard":     s.tempAuthGuardSnapshot(),
+		"browser_router":      s.browserRouterSummary(),
 		"service":             launcher.InspectLaunchAgentStatus(&cfg, true, os.Getpid()),
 		"upstream_route":      s.gateway.UpstreamRouteStatus(),
 		"storage":             s.collectStorageSummary(),
 		"remote":              remoteSt,
 		"cli_updates":         s.cliTools.Summary(s.effectiveCLIToolsEnv(&cfg)),
+		"cloud_sync":          s.cloudSync.Summary(),
+		"privacy_summary":     s.privacySummary(&cfg),
 	})
 }
 
@@ -592,8 +621,9 @@ type accountView struct {
 	profile.Profile
 	Usage             profile.UsageSnapshot `json:"usage"`
 	RunningDesktopPID string                `json:"running_desktop_pid,omitempty"`
-	CLICommand        string                `json:"cli_command"`
-	Security          AccountSecurity       `json:"security"`
+	CLICommand        string                  `json:"cli_command"`
+	Security          AccountSecurity         `json:"security"`
+	RemoteLease       *cloudsync.ProfileLease `json:"remote_lease,omitempty"`
 }
 
 func computeAccountSecurity(cfg *config.Config, prof profile.Profile, runningPID string, gate egress.GateSnapshot, rep host.DesktopInspectReport, pac host.BrowserPACStatus, vm host.VMProxyStatus, directLeaks int) AccountSecurity {
@@ -631,6 +661,9 @@ func computeAccountSecurity(cfg *config.Config, prof profile.Profile, runningPID
 	}
 	if !cfg.Identity.StripHostAnthropicEnv {
 		deduct(5, "未剥离宿主机 Anthropic 环境变量")
+	}
+	if prof.AuthHealth.DesktopStaleLatch {
+		deduct(10, "Desktop 内置 Claude Code 会话过旧（需在 Desktop 内重登）")
 	}
 	if score < 0 {
 		score = 0
@@ -712,12 +745,22 @@ func (s *Server) buildAccountView(cfg *config.Config, p profile.Profile, rep hos
 	if p.Name == cfg.ActiveProfile {
 		cliCmd = "peaceclaude cli"
 	}
+	var lease *cloudsync.ProfileLease
+	if s.cloudSync != nil {
+		if leases := s.cloudSync.RemoteLeasesMap(); leases != nil {
+			if l, ok := leases[p.Name]; ok {
+				cp := l
+				lease = &cp
+			}
+		}
+	}
 	return accountView{
 		Profile:           p,
 		Usage:             usage,
 		RunningDesktopPID: runningPID,
 		CLICommand:        cliCmd,
 		Security:          computeAccountSecurity(cfg, p, runningPID, gateSnap, rep, pacSt, vmSt, directLeaks),
+		RemoteLease:       lease,
 	}
 }
 
@@ -1023,6 +1066,14 @@ func (s *Server) handleProfileUse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	if s.cloudSync != nil && next.CloudSync.ShouldAutoSync() && s.cloudSync.Summary().LoggedIn {
+		s.goBG(func(bgCtx context.Context) {
+			cfgCopy := s.configSnapshot()
+			cctx, cancel := context.WithTimeout(bgCtx, 25*time.Second)
+			defer cancel()
+			_, _ = s.cloudSync.ClaimLease(cctx, &cfgCopy, name, s.gate.Snapshot().LastGood.EgressIP)
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"active": name, "sync_results": s.syncWorkbenchesAfterSwitch()})
 }
 
@@ -1119,6 +1170,12 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 			next.Identity.DisableDesktopQUIC = true
 			next.Identity.BlockDesktopLocalDNS = true
 			next.Identity.AutoPeaceDesktop = true
+			tTrue := true
+			next.Shield.ClaudeCodePrivacy.DisableTelemetry = &tTrue
+			next.Shield.ClaudeCodePrivacy.DisableErrorReporting = &tTrue
+			next.Shield.ClaudeCodePrivacy.DisableFeedbackSurvey = &tTrue
+			next.Shield.ClaudeCodePrivacy.DisableFeedbackCommand = &tTrue
+			next.Shield.ClaudeCodePrivacy.StripHostFingerprints = &tTrue
 			if strings.TrimSpace(next.Identity.Language) == "" {
 				next.Identity.Language = "en-US"
 			}
@@ -1134,7 +1191,9 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 			} else {
 				s.swapConfigLocked(next)
 				_ = os.Chmod(s.effectiveConfigPath(), 0o600)
-				actions = append(actions, "已一键开启 Fail-Closed 门禁、遥测护盾、时区同步、env 剥离与防 QUIC/UDP 泄漏加固")
+				_, _ = profile.ApplyClaudeCodePrivacySettings(&next)
+				s.invalidateExposureCache()
+				actions = append(actions, "已一键开启 Fail-Closed 门禁、遥测护盾、Claude Code 隐私开关、时区同步、env 剥离与防 QUIC/UDP 泄漏加固")
 			}
 			s.mu.Unlock()
 		case "enable_pac":
@@ -1227,6 +1286,24 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 			_, _ = profile.Ensure(&cfg, cfg.ActiveProfile, "")
 			_, _, _, _ = host.WritePFArtifacts(&cfg)
 			actions = append(actions, "已补齐隔离目录与 pf 脚本产物（若缺 CLI 或 Claude.app 请确认系统安装路径）")
+		case "switch_upstream_socks5":
+			s.mu.Lock()
+			next := *s.cfg
+			next.Upstream.Mode = "direct-socks5"
+			if err := s.saveConfig(&next); err != nil {
+				errorsList = append(errorsList, "切换 direct-socks5 失败: "+err.Error())
+				s.mu.Unlock()
+				return
+			}
+			s.swapConfigLocked(next)
+			s.mu.Unlock()
+			s.gate.SetManualLock(false, "")
+			res := s.gate.Check(ctx, false)
+			if res.OK {
+				actions = append(actions, fmt.Sprintf("已切换上游协议为 direct-socks5 并重检出口通过 (%s · %dms)", res.EgressIP, res.LatencyMs))
+			} else {
+				actions = append(actions, "已切换上游协议为 direct-socks5，请确认静态节点连通性: "+res.FailureReason)
+			}
 		default:
 			if act != "" {
 				errorsList = append(errorsList, "未知修复动作: "+act)
@@ -1672,6 +1749,7 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 		ExtraClaudeDomains    *[]string `json:"extra_claude_domains"`
 		EnabledProviderPacks  *[]string `json:"enabled_provider_packs"`
 		ExtraBlockedDomains   *[]string `json:"extra_blocked_domains"`
+		PACFallbackProxy      *string   `json:"pac_fallback_proxy"`
 		VMProxyEnabled        *bool     `json:"vm_proxy_enabled"`
 		AutoPeaceDesktop      *bool     `json:"auto_peace_desktop"`
 		SingleActiveDesktop   *bool     `json:"single_active_desktop"`
@@ -1752,6 +1830,9 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	if body.ExtraBlockedDomains != nil {
 		next.Shield.ExtraBlockedDomains = sanitizeDomainList(*body.ExtraBlockedDomains)
 	}
+	if body.PACFallbackProxy != nil {
+		next.Shield.PACFallbackProxy = strings.TrimSpace(*body.PACFallbackProxy)
+	}
 	if body.VMProxyEnabled != nil {
 		next.Listen.VMProxyEnabled = *body.VMProxyEnabled
 	}
@@ -1774,6 +1855,7 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	res := s.gate.Check(ctx, false)
 	cancel()
 	s.goBG(s.syncNativeBrowserShield)
+	s.goBG(func(context.Context) { s.refreshSystemBrowserPAC() })
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":             true,
 		"config":         next.Redacted(),
@@ -1936,7 +2018,8 @@ func (s *Server) handlePAC(w http.ResponseWriter, r *http.Request) {
 	mode := r.URL.Query().Get("mode")
 	pac := proxy.RenderPAC(&cfg, mode)
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+	w.Header().Set("Pragma", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, pac)
 }

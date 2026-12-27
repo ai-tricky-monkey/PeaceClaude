@@ -11,7 +11,7 @@ trim_ws() {
   printf '%s' "$v"
 }
 
-RAW_VER="v0.3.1"
+RAW_VER="v0.4.0"
 if [[ -n "${PEACECLAUDE_VERSION+x}" ]]; then
   RAW_VER="$(trim_ws "$PEACECLAUDE_VERSION")"
   if [[ -z "$RAW_VER" ]]; then

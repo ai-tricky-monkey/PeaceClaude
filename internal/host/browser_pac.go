@@ -1,6 +1,8 @@
 package host
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os/exec"
 	"runtime"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"peaceclaude/internal/config"
+	"peaceclaude/internal/proxy"
 )
 
 const activeServicesCacheTTL = 15 * time.Second
@@ -20,12 +23,13 @@ var (
 )
 
 type BrowserPACStatus struct {
-	PACURL          string   `json:"pac_url"`
-	SystemPACEnable bool     `json:"system_pac_enabled"`
-	CurrentPACURL   string   `json:"current_pac_url,omitempty"`
-	ActiveServices  []string `json:"active_services,omitempty"`
-	MatchesPeace    bool     `json:"matches_peaceclaude"`
-	Note            string   `json:"note"`
+	PACURL             string   `json:"pac_url"`
+	SystemPACEnable    bool     `json:"system_pac_enabled"`
+	CurrentPACURL      string   `json:"current_pac_url,omitempty"`
+	ActiveServices     []string `json:"active_services,omitempty"`
+	MatchesPeace       bool     `json:"matches_peaceclaude"`
+	ExternallyDisabled bool     `json:"externally_disabled,omitempty"`
+	Note               string   `json:"note"`
 }
 
 func PeacePACURL(cfg *config.Config) string {
@@ -33,6 +37,16 @@ func PeacePACURL(cfg *config.Config) string {
 		cfg = config.Default()
 	}
 	return cfg.ControlURL() + "/peaceclaude.pac"
+}
+
+// PeaceVersionedPACURL returns the PeaceGate PAC URL tagged with a deterministic
+// content hash query parameter so OS proxy reconfiguration broadcasts cache-busting reloads.
+func PeaceVersionedPACURL(cfg *config.Config) string {
+	if cfg == nil {
+		cfg = config.Default()
+	}
+	sum := sha256.Sum256([]byte(proxy.RenderPAC(cfg, "")))
+	return PeacePACURL(cfg) + "?v=" + hex.EncodeToString(sum[:5])
 }
 
 // PeacePACURLs returns all supported PeaceGate PAC endpoint URLs (primary + alias).
@@ -65,6 +79,7 @@ func evaluateBrowserPACStatus(cfg *config.Config, st BrowserPACStatus) BrowserPA
 		st.PACURL = PeacePACURL(cfg)
 	}
 	st.MatchesPeace = st.SystemPACEnable && isPeacePACURL(cfg, st.CurrentPACURL)
+	st.ExternallyDisabled = !st.MatchesPeace && cfg != nil && cfg.ShouldAutoEnableBrowserPAC()
 	if st.Note != "" {
 		return st
 	}
@@ -73,6 +88,12 @@ func evaluateBrowserPACStatus(cfg *config.Config, st BrowserPACStatus) BrowserPA
 			st.Note = "系统 PAC 已指向 PeaceClaude：Claude 与 Google/Apple 登录辅助域将走静态 IP 网关，其余网站保持本机正常网络直连。"
 		} else {
 			st.Note = "系统 PAC 已指向 PeaceClaude（严格仅 Claude 模式）：仅 Claude/Anthropic 域名与官方 IP 走静态 IP 网关，Google 登录与一切其余网站均走本机正常直连。"
+		}
+	} else if st.ExternallyDisabled {
+		if st.SystemPACEnable && strings.TrimSpace(st.CurrentPACURL) != "" {
+			st.Note = "检测到系统 PAC 已被外部程序（如飞连/代理软件）覆盖为 " + strings.TrimSpace(st.CurrentPACURL) + "；隔离浏览器与 Desktop 仍受保护，如需保护普通浏览器可一键恢复。"
+		} else {
+			st.Note = "检测到系统 PAC 已被外部程序（如飞连/企业安全客户端）关闭；隔离浏览器与 Desktop 仍受保护，如需保护普通浏览器可一键恢复。"
 		}
 	} else {
 		st.Note = "普通浏览器目前未绑定 PeaceClaude PAC；默认严格仅将 Claude 相关域名路由至静态 IP，可在「网络与策略」或此处一键恢复开启。"
@@ -225,7 +246,7 @@ func listActiveNetworkServicesFresh() []string {
 }
 
 func SetSystemBrowserPAC(cfg *config.Config, enabled bool, dryRun bool) (BrowserPACStatus, []string, error) {
-	pacURL := PeacePACURL(cfg)
+	pacURL := PeaceVersionedPACURL(cfg)
 	switch runtime.GOOS {
 	case "windows":
 		var cmds []string
@@ -304,4 +325,19 @@ func SetSystemBrowserPAC(cfg *config.Config, enabled bool, dryRun bool) (Browser
 		}
 	}
 	return InspectBrowserPAC(cfg), cmds, nil
+}
+
+// RefreshSystemBrowserPAC updates the active system PAC URL to the latest content-hashed
+// version when PeaceClaude PAC is currently enabled and the active URL differs.
+func RefreshSystemBrowserPAC(cfg *config.Config) (bool, BrowserPACStatus, error) {
+	st := InspectBrowserPAC(cfg)
+	if !st.MatchesPeace {
+		return false, st, nil
+	}
+	wantURL := PeaceVersionedPACURL(cfg)
+	if st.CurrentPACURL == wantURL {
+		return false, st, nil
+	}
+	nextSt, _, err := SetSystemBrowserPAC(cfg, true, false)
+	return true, nextSt, err
 }

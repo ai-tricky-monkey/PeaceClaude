@@ -698,6 +698,19 @@ func InstallDesktopLauncherAppTo(binPath, targetDir string) (string, error) {
   <string>%s</string>
   <key>CFBundleVersion</key>
   <string>%s</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>PeaceClaude Smart Browser Router</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>http</string>
+        <string>https</string>
+        <string>peaceclaude</string>
+      </array>
+    </dict>
+  </array>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSAppTransportSecurity</key>

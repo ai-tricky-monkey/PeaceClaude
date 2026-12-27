@@ -270,24 +270,66 @@ func KeychainServiceName(cliConfigDir string) string {
 // LookupOAuthAccessToken strictly inspects ONLY this isolated profile's credential file
 // or its hashed Keychain entry (never reading host ~/.claude credentials).
 func LookupOAuthAccessToken(cliConfigDir string) (token string, subType string) {
+	raw, err := ExportCLICredentialsJSON(cliConfigDir)
+	if err != nil || len(raw) == 0 {
+		return "", ""
+	}
+	t, s, _ := parseOAuthCredJSON(raw)
+	return t, s
+}
+
+// ExportCLICredentialsJSON reads this isolated profile's standardized Claude CLI OAuth
+// credentials JSON from .credentials.json or its hashed macOS Keychain entry.
+// Never reads host ~/.claude credentials.
+func ExportCLICredentialsJSON(cliConfigDir string) ([]byte, error) {
 	credFile := filepath.Join(cliConfigDir, ".credentials.json")
-	if raw, err := os.ReadFile(credFile); err == nil && len(raw) > 0 {
-		if t, s, _ := parseOAuthCredJSON(raw); t != "" {
-			return t, s
+	if raw, err := os.ReadFile(credFile); err == nil && len(strings.TrimSpace(string(raw))) > 0 {
+		if !json.Valid(raw) {
+			return nil, fmt.Errorf("invalid JSON in %s", credFile)
 		}
+		return append([]byte(nil), raw...), nil
 	}
 	if runtime.GOOS == "darwin" && os.Getenv("PEACECLAUDE_DISABLE_KEYCHAIN") != "1" {
 		svc := KeychainServiceName(cliConfigDir)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		out, err := exec.CommandContext(ctx, "security", "find-generic-password", "-s", svc, "-w").Output()
-		if err == nil && len(out) > 0 {
-			if t, s, _ := parseOAuthCredJSON(out); t != "" {
-				return t, s
-			}
+		trimmed := strings.TrimSpace(string(out))
+		if err == nil && trimmed != "" && json.Valid([]byte(trimmed)) {
+			return []byte(trimmed), nil
 		}
 	}
-	return "", ""
+	return nil, os.ErrNotExist
+}
+
+// ImportCLICredentialsJSON validates and atomically stores standardized Claude CLI OAuth
+// credentials JSON into this isolated profile's .credentials.json (0600).
+// On macOS (unless PEACECLAUDE_DISABLE_KEYCHAIN=1), it also updates the hashed Keychain
+// entry on a best-effort basis without failing file persistence if Keychain is unavailable.
+func ImportCLICredentialsJSON(cliConfigDir string, raw []byte) error {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+		return fmt.Errorf("invalid CLI credentials JSON payload")
+	}
+	if err := os.MkdirAll(cliConfigDir, 0o700); err != nil {
+		return err
+	}
+	credFile := filepath.Join(cliConfigDir, ".credentials.json")
+	payload := append([]byte(trimmed), '\n')
+	if err := writeFileAtomic0600(credFile, payload); err != nil {
+		return err
+	}
+	if runtime.GOOS == "darwin" && os.Getenv("PEACECLAUDE_DISABLE_KEYCHAIN") != "1" {
+		svc := KeychainServiceName(cliConfigDir)
+		acct := os.Getenv("USER")
+		if acct == "" {
+			acct = "peaceclaude"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(ctx, "security", "add-generic-password", "-U", "-a", acct, "-s", svc, "-w", trimmed).Run()
+	}
+	return nil
 }
 
 func lookupCredentialPlanMetadata(cliConfigDir string) (subType string, rateTier string) {
@@ -323,6 +365,46 @@ func parseOAuthCredJSON(raw []byte) (accessToken, subscriptionType, rateLimitTie
 	return strings.TrimSpace(doc.ClaudeAiOauth.AccessToken),
 		strings.TrimSpace(doc.ClaudeAiOauth.SubscriptionType),
 		strings.TrimSpace(doc.ClaudeAiOauth.RateLimitTier)
+}
+
+// InspectCLICredentialExpiry inspects ONLY this isolated profile's CLI OAuth token state
+// without returning any secret token values.
+func InspectCLICredentialExpiry(cliConfigDir string, now time.Time) (state string, expiresAt *time.Time, expireInText string) {
+	raw, err := ExportCLICredentialsJSON(cliConfigDir)
+	if err != nil || len(raw) == 0 {
+		return "signed_out", nil, ""
+	}
+	var doc struct {
+		ClaudeAiOauth *struct {
+			AccessToken  string `json:"accessToken"`
+			RefreshToken string `json:"refreshToken"`
+			ExpiresAt    int64  `json:"expiresAt"`
+		} `json:"claudeAiOauth"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.ClaudeAiOauth == nil {
+		return "signed_out", nil, ""
+	}
+	hasAccess := strings.TrimSpace(doc.ClaudeAiOauth.AccessToken) != ""
+	hasRefresh := strings.TrimSpace(doc.ClaudeAiOauth.RefreshToken) != ""
+	if !hasAccess && !hasRefresh {
+		return "signed_out", nil, ""
+	}
+	if doc.ClaudeAiOauth.ExpiresAt > 0 {
+		// Claude Code stores expiresAt in epoch milliseconds; tolerate seconds defensively.
+		ms := doc.ClaudeAiOauth.ExpiresAt
+		var exp time.Time
+		if ms < 1_000_000_000_000 {
+			exp = time.Unix(ms, 0).UTC()
+		} else {
+			exp = time.UnixMilli(ms).UTC()
+		}
+		expCopy := exp
+		if now.After(exp) {
+			return "expired", &expCopy, "已过期"
+		}
+		return "ok", &expCopy, FormatResetCountdown(&expCopy, now)
+	}
+	return "ok", nil, ""
 }
 
 var usageEndpointBase = "https://api.anthropic.com"

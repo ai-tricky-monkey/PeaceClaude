@@ -12,8 +12,8 @@
       nav_faq: 'FAQ',
       nav_download: 'Download',
       cta_download_short: 'Download',
-      hero_pill_tag: 'New · v0.3.1',
-      hero_pill_text: 'Direct Claude Chat & Static-IP Shield on PeaceClaude iOS →',
+      hero_pill_tag: 'New · v0.4.0',
+      hero_pill_text: 'Zero-Patch Exposure Radar, Guided Onboarding & Smart Browser Router →',
       hero_title: 'Started for Claude.<br/>One gate for every AI.',
       hero_lead: 'Run Claude Desktop, Claude Code CLI, GPT·Codex, Antigravity, Cursor, Gemini, Orca, and T3 Code at native speed (~18 MB RAM, 0 VMs) behind one Fail-Closed static IP — and steer live Claude sessions right from your iPhone.',
       hero_dl_btn: 'Download for macOS',
@@ -80,8 +80,8 @@
       dk_kernel: 'Kernel / Drop Safety',
 
       ins_grid_kicker: 'END-TO-END ISOLATION SUITE',
-      ins_grid_title: 'Twelve engineered capabilities. Click any to inspect.',
-      ins_grid_desc: 'Zero external frontend dependencies. Click any card below to inspect real sanitized captures and runnable commands across macOS, browsers, workbenches, and PeaceClaude iOS.',
+      ins_grid_title: 'Fifteen engineered capabilities. Click any to inspect.',
+      ins_grid_desc: 'Zero external frontend dependencies. Click any card below to inspect real sanitized captures and runnable commands across guided onboarding, exposure radar, smart browser routing, workbenches, and PeaceClaude iOS.',
       click_inspect: 'Click to inspect →',
 
       mai_kicker: 'MULTI-AI PROVIDER PACKS · WORKBENCH INTEGRATION',
@@ -143,11 +143,11 @@
 
       bnd_kicker: 'HONEST ENGINEERING',
       bnd_title: "Transparent about what Zero-VM covers — and doesn't.",
-      bnd_1: '<strong>Network &amp; Fingerprint Guarantee:</strong> Fail-Closed static-IP routing, kernel <code>pf</code> IPv4/IPv6/UDP killswitch, isolated profile paths, host env scrubbing, and domain-scoped timezone/locale/CJK-font alignment.',
+      bnd_1: '<strong>Network &amp; Fingerprint Guarantee:</strong> Fail-Closed static-IP routing, kernel <code>pf</code> IPv4/IPv6/UDP killswitch, isolated profile paths, host env scrubbing (<code>ANTHROPIC_BASE_URL</code>, <code>CI</code>, <code>SSH_CONNECTION</code>, <code>SWE_BENCH_*</code>), Claude Code privacy switches (keys deleted when off, never <code>"0"</code>), exposure auditing (<code>7890</code> / <code>hosts</code> / MITM CA / official <code>Q6L2SF6YDW</code> signature), and domain-scoped timezone/locale/CJK-font alignment.',
       bnd_2: '<strong>Same OS UID Boundary:</strong> Unlike a hardware hypervisor VM, processes run under your user account and share normal workspace file permissions — pair with OS permissions or containers if executing untrusted code.',
-      bnd_3: '<strong>Native Browser Opt-In:</strong> Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 folder locally and guides a 10-second developer-mode load.',
+      bnd_3: '<strong>Native Checks &amp; Browser Opt-In:</strong> Official <code>device_check_token</code> and Apple App Attest stay untouched (zero <code>app.asar</code> patching). Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 folder locally and guides a 10-second developer-mode load.',
       bnd_4: '<strong>No Compliance Bypass:</strong> PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service\'s terms and cannot guarantee an account will never be restricted — follow each provider\'s usage policy.',
-      ins_kicker: '4-PLATFORM RELEASES · v0.3.1',
+      ins_kicker: '4-PLATFORM RELEASES · v0.4.0',
       ins_title: 'Deploy everywhere your AI workflow runs.',
       ins_compat: 'Zero-migration design: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay unified. Recommended command <code>peaceclaude</code>; aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> are identical.',
       ins_dl_btn: 'Download',
@@ -177,8 +177,8 @@
       nav_faq: '常见问答',
       nav_download: '多端下载',
       cta_download_short: '立即下载',
-      hero_pill_tag: '新能力 · v0.3.1',
-      hero_pill_text: 'PeaceClaude iOS 上线直连本机 Claude 对话与随身静态 IP 护盾 →',
+      hero_pill_tag: '新能力 · v0.4.0',
+      hero_pill_text: '零改包暴露面雷达 · 开箱总览引导页 · macOS 智能浏览器路由 →',
       hero_title: '始于守护 Claude，<br/>一站守护所有 AI。',
       hero_lead: '告别 6 GB 桌面虚拟机：以 ~18 MB 原生 Go Fail-Closed 静态 IP 门禁同时守护 Claude Desktop、Claude Code CLI、GPT·Codex、Antigravity、Cursor、Gemini、Orca 与 T3 Code，浏览器实测 2/100 LOW RISK，并在 iPhone 上直连操控本机 Claude 会话。',
       hero_dl_btn: '下载 macOS 通用版',
@@ -244,9 +244,9 @@
       dk_locale: '语言与字体',
       dk_kernel: '内核熔断防线',
 
-      ins_grid_kicker: '全链路 12 项核心能力矩阵',
+      ins_grid_kicker: '全链路 15 项核心能力矩阵',
       ins_grid_title: '每一个细节都可点开实景核验。',
-      ins_grid_desc: '纯原厂零构建依赖控制台与 SwiftUI 客户端。点击下方任意功能卡片，查看高清脱敏实景截图与可复制的终端命令。',
+      ins_grid_desc: '纯原厂零构建依赖控制台与 SwiftUI 客户端。点击下方任意功能卡片，查看高清脱敏实景截图与可复制的终端命令（含 v0.4.0 引导总览、暴露面雷达与智能路由）。',
       click_inspect: '点击预览大图 →',
 
       mai_kicker: '多 AI 安全域包 · 工作台一键接入',
@@ -308,11 +308,11 @@
 
       bnd_kicker: '诚实工程边界',
       bnd_title: '明确零虚拟机能保什么，以及边界在哪里。',
-      bnd_1: '<strong>网络与指纹层保障：</strong>Fail-Closed 静态 IP 路由、内核防火墙防直连、独立档案目录、宿主变量剥离，以及域名定向时区/语言/中文字体对齐。',
+      bnd_1: '<strong>网络与指纹层保障：</strong>Fail-Closed 静态 IP 路由、内核防火墙防直连、独立档案目录、宿主变量剥离（含 <code>CI</code> / <code>SSH_CONNECTION</code> / <code>SWE_BENCH_*</code>）、Claude Code 隐私开关（关闭项删除键、绝不写 <code>"0"</code>）、只读暴露面自检（<code>7890</code> / <code>hosts</code> / MITM CA / 官方 <code>Q6L2SF6YDW</code> 签名），以及域名定向时区/语言/中文字体对齐。',
       bnd_2: '<strong>同操作系统用户权限边界：</strong>进程与您处于同一操作系统 UID 空间下；若运行不可信代码需文件系统强沙盒，请搭配系统用户/容器边界。',
-      bnd_3: '<strong>原生浏览器扩展机制：</strong>现代 Chromium/Arc 禁止静默注入未上架扩展；PeaceClaude 在本地生成可审计扩展并引导您 10 秒开启加载。',
+      bnd_3: '<strong>官方安全链与原生浏览器机制：</strong>官方 <code>device_check_token</code> 与 Apple App Attest 保持零拦截零篡改（零改包 <code>app.asar</code>）；现代 Chromium/Arc 禁止静默注入未上架扩展，PeaceClaude 在本地生成可审计扩展并引导您 10 秒开启加载。',
       bnd_4: '<strong>不绕过任何服务条款：</strong>PeaceClaude 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，不绕过任何服务的使用条款，也无法保证账号永不受限。',
-      ins_kicker: '四端同步发布 · v0.3.1',
+      ins_kicker: '四端同步发布 · v0.4.0',
       ins_title: '覆盖您的每一台主力电脑与随身 iPhone。',
       ins_compat: '零迁移成本：<code>~/.peaceclaude/</code>、端口 18897/18898/18899 与 LaunchAgent <code>com.peaceclaude.daemon</code> 保持统一；推荐使用主命令 <code>peaceclaude</code>，别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效。',
       ins_dl_btn: '下载',
@@ -336,40 +336,88 @@
 
   const INSPECT_ITEMS = [
     {
-      id: 'cockpit',
+      id: 'guide-onboarding',
       num: '01',
+      shot: 'guide-onboarding.png',
+      cmd: 'peaceclaude open',
+      en: {
+        title: 'Guided Onboarding Overview',
+        desc: 'Plain-language 4-step walkthrough of how PeaceClaude works, live protection status cards (gate, 7890, hosts, CA, official signature, privacy switches), and a 3-step quickstart.',
+        tag: 'NEW v0.4.0 · ONBOARDING',
+      },
+      zh: {
+        title: '开箱「总览与引导」起始页',
+        desc: '用大白话 4 步讲清软件运作原理，实时卡片展示静态门禁、7890、hosts、根证书、官方签名与隐私开关状态，附 3 步快速上手引导。',
+        tag: '新上线 v0.4.0 · 总览引导',
+      },
+    },
+    {
+      id: 'privacy-exposure',
+      num: '02',
+      shot: 'privacy-exposure-shield.png',
+      cmd: 'peaceclaude doctor --fix',
+      en: {
+        title: 'Exposure Radar & Official Privacy Switches',
+        desc: 'Zero-patch client risk radar (7890 ports, /etc/hosts, MITM CA, Claude.app Q6L2SF6YDW signature) plus Claude Code settings.json switches (keys deleted when off, never "0") and host env scrubbing.',
+        tag: 'NEW v0.4.0 · ZERO PATCHING',
+      },
+      zh: {
+        title: '暴露面体检雷达与官方隐私开关',
+        desc: '零改包只读自检（7890 端口 / hosts / MITM CA / Claude.app 官方签名），同步隐私开关至全档案 settings.json（关闭删除键绝不写 "0"）并剥离宿主指纹变量。',
+        tag: '新上线 v0.4.0 · 零改包护航',
+      },
+    },
+    {
+      id: 'browser-router',
+      num: '03',
+      shot: 'browser-router-shield.png',
+      cmd: 'peaceclaude browser-pac on',
+      en: {
+        title: 'Smart Browser Router & URL Redaction',
+        desc: 'Optional macOS default browser routing: AI/OAuth links enter isolated Chrome while everyday links hand off to your original browser (Dia/Arc/Chrome/Safari) with loop guards and stripped query logs.',
+        tag: 'NEW v0.4.0 · SMART ROUTER',
+      },
+      zh: {
+        title: '智能浏览器路由与脱敏记录',
+        desc: '可选设为 macOS 默认智能路由浏览器：AI 与 OAuth 链接自动进隔离 Chrome，日常网页转交原浏览器，内置防死循环护卫并强制剥离 query 绝不存 code/token。',
+        tag: '新上线 v0.4.0 · 智能路由',
+      },
+    },
+    {
+      id: 'cockpit',
+      num: '04',
       shot: 'accounts-overview.png',
       cmd: 'peaceclaude status && peaceclaude cli',
       en: {
         title: 'Multi-Account Isolated Cockpit',
-        desc: 'Separate CLAUDE_CONFIG_DIR, Desktop user-data-dir, cookies, and UUID per account with live 5-hour / Weekly quota telemetry.',
-        tag: 'ISOLATION · QUOTA',
+        desc: 'Separate CLAUDE_CONFIG_DIR, Desktop user-data-dir, cookies, and UUID per account with 3-surface auth micro-lamps, 5-min temporary PAC re-login guard, and 5-hour / Weekly quota telemetry.',
+        tag: 'ISOLATION · AUTH HEALTH',
       },
       zh: {
-        title: '多账号物理隔离工作台',
-        desc: '按账号独立划分配置、Desktop 目录、Cookie 与设备 UUID，实时同屏展示 5-Hour / Weekly 双配额与单活回调路由。',
-        tag: '多账号隔离 · 配额',
+        title: '多账号物理隔离工作台与三端状态',
+        desc: '按账号独立划分配置、Desktop 目录、Cookie 与设备 UUID，实时同屏展示三端登录微状态灯、Desktop 过旧重登融合条与 5h/Weekly 配额。',
+        tag: '多账号隔离 · 三端健康',
       },
     },
     {
       id: 'ios-chat',
-      num: '02',
+      num: '05',
       shot: 'ios-chat-suite.png',
       cmd: 'peaceclaude remote enable --mode lan',
       en: {
         title: 'iOS Direct Claude Chat & Streaming',
         desc: 'Steer Mac isolated Claude sessions from iPhone with SSE streaming, Stop button, Thinking/Tool cards, tables, code copy, and authed PNG/video.',
-        tag: 'NEW · IPHONE CHAT',
+        tag: 'IPHONE CHAT · SSE',
       },
       zh: {
         title: 'iOS 直连本机 Claude 对话中心',
         desc: '在 iPhone 上实时查看与续聊 Mac Claude 会话：SSE 流式输出与停止生成，原生渲染 Markdown 表格、代码块、思考过程与鉴权图/视频。',
-        tag: '新功能 · 手机直连对话',
+        tag: '手机直连对话 · SSE',
       },
     },
     {
       id: 'ios-new',
-      num: '03',
+      num: '06',
       shot: 'ios-chat-new.png',
       cmd: 'claude -p --output-format stream-json --permission-mode plan',
       en: {
@@ -385,7 +433,7 @@
     },
     {
       id: 'ios-shield',
-      num: '04',
+      num: '07',
       shot: 'ios-mobile-shield.png',
       cmd: 'peaceclaude status --json',
       en: {
@@ -401,7 +449,7 @@
     },
     {
       id: 'ios-fleet',
-      num: '05',
+      num: '08',
       shot: 'ios-fleet-conflict.png',
       cmd: 'peaceclaude integrate sync',
       en: {
@@ -417,7 +465,7 @@
     },
     {
       id: 'ios-guard',
-      num: '06',
+      num: '09',
       shot: 'ios-guard-faceid.png',
       cmd: 'peaceclaude lock "maintenance"',
       en: {
@@ -433,23 +481,23 @@
     },
     {
       id: 'integrations',
-      num: '07',
+      num: '10',
       shot: 'integrations-workbench.png',
       cmd: 'peaceclaude integrate all --providers claude,antigravity,cursor,codex',
       en: {
-        title: '5 AI Packs & Workbench One-Click Integration',
-        desc: 'Hot-toggle Claude, Codex, Antigravity, Cursor & Gemini packs; back up and wire Orca, T3 Code, and system claude CLI cleanly.',
-        tag: 'ORCA · T3 CODE · 5 PACKS',
+        title: '5 AI Packs, Workbenches & Desktop Updater',
+        desc: 'Hot-toggle Claude, Codex, Antigravity, Cursor & Gemini packs; back up and wire Orca, T3 Code & CLI cleanly; upgrade Claude Desktop with official Q6L2SF6YDW signature verification.',
+        tag: 'ORCA · T3 · DESKTOP UPDATE',
       },
       zh: {
-        title: '五大 AI 域包与 Orca / T3 一键接入',
-        desc: '免重启热启闭五款 AI 域包，先备份再以优雅重启接入 Orca、T3 Code 与全机 CLI，支持随时回滚与版本一键升级。',
-        tag: '工作台接入 · CLI 升级',
+        title: '五大 AI 域包、工作台与 Desktop 升级',
+        desc: '免重启热启闭五款 AI 域包，无损接入 Orca、T3 Code 与全机 CLI；内置官方签名校验 Claude Desktop 一键直装升级。',
+        tag: '工作台接入 · 官方直装',
       },
     },
     {
       id: 'browser-shield',
-      num: '08',
+      num: '11',
       shot: 'native-browser-shield.png',
       cmd: 'peaceclaude browser-pac on && peaceclaude browser-shield open --browser arc',
       en: {
@@ -465,7 +513,7 @@
     },
     {
       id: 'doctor',
-      num: '09',
+      num: '12',
       shot: 'security-doctor.png',
       cmd: 'peaceclaude doctor --fix && peaceclaude diagnose',
       en: {
@@ -481,7 +529,7 @@
     },
     {
       id: 'appearance',
-      num: '10',
+      num: '13',
       shot: 'appearance-studio.png',
       cmd: 'peaceclaude open',
       en: {
@@ -497,7 +545,7 @@
     },
     {
       id: 'pairing',
-      num: '11',
+      num: '14',
       shot: 'remote-pair.png',
       cmd: 'peaceclaude remote pair --host 127.0.0.1',
       en: {
@@ -513,7 +561,7 @@
     },
     {
       id: 'cli-guide',
-      num: '12',
+      num: '15',
       shot: 'cli-guide.png',
       cmd: 'peaceclaude help',
       en: {
@@ -572,14 +620,14 @@ peaceclaude integrate status  # optional: then peaceclaude integrate all for Orc
       },
       windows: {
         cmdLabel: 'Windows PowerShell Direct Setup (Copy & Run)',
-        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.3.1-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.0-windows-amd64"
 peaceclaude.exe service install
 peaceclaude.exe config set-upstream --mode direct-socks5 --addr <HOST>:<PORT> --expected-ip <STATIC_IP>
 peaceclaude.exe status --check`,
         steps: [
-          { num: 'STEP 01', title: 'Fetch & Extract Release Zip', desc: 'Downloads <code>PeaceClaude-v0.3.1-windows-amd64.zip</code> cleanly to temp, extracts to <code>$HOME\\peaceclaude</code>, and adds it to PATH.' },
+          { num: 'STEP 01', title: 'Fetch & Extract Release Zip', desc: 'Downloads <code>PeaceClaude-v0.4.0-windows-amd64.zip</code> cleanly to temp, extracts to <code>$HOME\\peaceclaude</code>, and adds it to PATH.' },
           { num: 'STEP 02', title: 'Register HKCU Run Autostart', desc: 'Run <code>peaceclaude.exe service install</code> to write the HKCU Run entry cleanly without UAC admin elevation.' },
           { num: 'STEP 03', title: 'Configure System Scoped PAC', desc: 'Toggle Browser PAC in console or CLI: updates Windows <code>Internet Settings\\AutoConfigURL</code> strictly for Claude and enabled AI pack domains.' },
           { num: 'STEP 04', title: 'Verify Gate & Run CLI / App', desc: 'Confirm <code>OPEN</code> static IP with <code>peaceclaude.exe status --check</code>, then launch isolated Claude CLI or Desktop.' },
@@ -587,7 +635,7 @@ peaceclaude.exe status --check`,
       },
       ubuntu: {
         cmdLabel: 'Ubuntu / Debian Direct Setup (Copy & Run)',
-        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install
 peaceclaude config set-upstream --mode direct-socks5 \\
@@ -632,14 +680,14 @@ peaceclaude integrate status  # 可选：随后执行 peaceclaude integrate all 
       },
       windows: {
         cmdLabel: 'Windows PowerShell 一键复制部署命令',
-        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.3.1-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.0-windows-amd64"
 peaceclaude.exe service install
 peaceclaude.exe config set-upstream --mode direct-socks5 --addr <HOST>:<PORT> --expected-ip <STATIC_IP>
 peaceclaude.exe status --check`,
         steps: [
-          { num: 'STEP 01', title: '拉取并解压 Windows 发行包', desc: '自动下载 <code>PeaceClaude-v0.3.1-windows-amd64.zip</code> 到临时目录并解压至 <code>$HOME\\peaceclaude</code>，随即加入当前会话 PATH。' },
+          { num: 'STEP 01', title: '拉取并解压 Windows 发行包', desc: '自动下载 <code>PeaceClaude-v0.4.0-windows-amd64.zip</code> 到临时目录并解压至 <code>$HOME\\peaceclaude</code>，随即加入当前会话 PATH。' },
           { num: 'STEP 02', title: '免管理员权限开机自启动', desc: '运行 <code>peaceclaude.exe service install</code> 自动写入当前用户注册表 <code>HKCU\\...\\Run</code> 静默自启项。' },
           { num: 'STEP 03', title: '自动切换域内系统 PAC', desc: '开启 PAC 护航后自动写入 Windows <code>Internet Settings\\AutoConfigURL</code>，严格只接管 Claude 及已启用 AI 域包域名。' },
           { num: 'STEP 04', title: '门禁复检并启动 CLI / 桌面端', desc: '运行 <code>peaceclaude.exe status --check</code> 确认显示 <code>OPEN</code> 后，打开隔离版 CLI 或浏览器工作台。' },
@@ -647,7 +695,7 @@ peaceclaude.exe status --check`,
       },
       ubuntu: {
         cmdLabel: 'Ubuntu / Debian 一键复制安装命令',
-        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install
 peaceclaude config set-upstream --mode direct-socks5 \\
@@ -721,24 +769,24 @@ peaceclaude tools check && peaceclaude tools upgrade claude`,
 
   const RELEASE_DOWNLOADS = {
     macos: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-macos-universal.dmg',
-      title: 'PeaceClaude-v0.3.1-macos-universal.dmg',
+      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-macos-universal.dmg',
+      title: 'PeaceClaude-v0.4.0-macos-universal.dmg',
       en: 'Download .dmg',
       zh: '下载 macOS (.dmg)',
       heroEn: 'Download for macOS',
       heroZh: '下载 macOS 通用版',
     },
     windows: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip',
-      title: 'PeaceClaude-v0.3.1-windows-amd64.zip',
+      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip',
+      title: 'PeaceClaude-v0.4.0-windows-amd64.zip',
       en: 'Download .zip',
       zh: '下载 Windows (.zip)',
       heroEn: 'Download for Windows',
       heroZh: '下载 Windows 版',
     },
     ubuntu: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-amd64.deb',
-      title: 'PeaceClaude-v0.3.1-ubuntu-amd64.deb',
+      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-amd64.deb',
+      title: 'PeaceClaude-v0.4.0-ubuntu-amd64.deb',
       en: 'Download .deb',
       zh: '下载 Ubuntu (.deb)',
       heroEn: 'Download for Linux (.deb)',
@@ -758,12 +806,12 @@ peaceclaude tools check && peaceclaude tools upgrade claude`,
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
 peaceclaude status --check`,
       windows: `# Windows 10 / 11 (amd64) PowerShell — Run directly
-Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.3.1-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.0-windows-amd64"
 peaceclaude.exe service install && peaceclaude.exe status --check`,
       ubuntu: `# Ubuntu / Debian (auto amd64 / arm64) — Run directly
-curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install && peaceclaude status --check`,
       ios: `# iOS App (PeaceClaude iOS · Pure SwiftUI)
@@ -776,12 +824,12 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
 peaceclaude status --check`,
       windows: `# Windows 10 / 11 (amd64) PowerShell — 复制即装
-Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.3.1-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.0-windows-amd64"
 peaceclaude.exe service install && peaceclaude.exe status --check`,
       ubuntu: `# Ubuntu / Debian（自动识别 amd64 / arm64）— 复制即装
-curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install && peaceclaude status --check`,
       ios: `# iOS 应用（PeaceClaude iOS · Pure SwiftUI 原生）

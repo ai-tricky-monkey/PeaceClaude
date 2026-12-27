@@ -353,6 +353,35 @@ func cdpOpenNewTab(ctx context.Context, port int, targetURL string) error {
 	return err
 }
 
+type cdpPageNavigationError struct {
+	ErrorText string
+}
+
+func (e *cdpPageNavigationError) Error() string {
+	return fmt.Sprintf("CDP Page.navigate failed: %s", e.ErrorText)
+}
+
+func isCDPPageNavigationError(err error) bool {
+	var navErr *cdpPageNavigationError
+	return errors.As(err, &navErr)
+}
+
+func isTransientBrowserNavError(errText string) bool {
+	up := strings.ToUpper(strings.TrimSpace(errText))
+	for _, token := range []string{
+		"ERR_NETWORK_CHANGED",
+		"ERR_INTERNET_DISCONNECTED",
+		"ERR_ABORTED",
+		"ERR_CONNECTION_RESET",
+		"ERR_PROXY_CONNECTION_FAILED",
+	} {
+		if strings.Contains(up, token) {
+			return true
+		}
+	}
+	return false
+}
+
 // cdpNavigateFirstPage finds the first page target on loopback port and executes Page.navigate
 // without calling Runtime.enable so navigator.webdriver remains false and no runtime hook leaks.
 func cdpNavigateFirstPage(ctx context.Context, port int, targetURL string) error {
@@ -385,19 +414,31 @@ func cdpNavigateFirstPage(ctx context.Context, port int, targetURL string) error
 				}
 			}
 			if wsURL != "" {
-				resRaw, cerr := cdpCall(ctx, wsURL, "Page.navigate", map[string]any{
-					"url": targetURL,
-				})
-				if cerr != nil {
-					return cerr
+				const maxNavAttempts = 3
+				for attempt := 0; attempt < maxNavAttempts; attempt++ {
+					resRaw, cerr := cdpCall(ctx, wsURL, "Page.navigate", map[string]any{
+						"url": targetURL,
+					})
+					if cerr != nil {
+						return cerr
+					}
+					var navOut struct {
+						ErrorText string `json:"errorText"`
+					}
+					if json.Unmarshal(resRaw, &navOut) != nil || navOut.ErrorText == "" {
+						return nil
+					}
+					if !isTransientBrowserNavError(navOut.ErrorText) || attempt == maxNavAttempts-1 {
+						return &cdpPageNavigationError{ErrorText: navOut.ErrorText}
+					}
+					t := time.NewTimer(600 * time.Millisecond)
+					select {
+					case <-ctx.Done():
+						t.Stop()
+						return &cdpPageNavigationError{ErrorText: navOut.ErrorText}
+					case <-t.C:
+					}
 				}
-				var navOut struct {
-					ErrorText string `json:"errorText"`
-				}
-				if json.Unmarshal(resRaw, &navOut) == nil && navOut.ErrorText != "" {
-					return fmt.Errorf("CDP Page.navigate failed: %s", navOut.ErrorText)
-				}
-				return nil
 			}
 		} else {
 			lastErr = err

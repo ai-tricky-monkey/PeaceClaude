@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -90,6 +91,55 @@ type IdentityConfig struct {
 	SingleActiveDesktop   bool   `json:"single_active_desktop"`
 }
 
+// ClaudeCodePrivacyConfig controls official Claude Code CLI privacy/telemetry env switches
+// and stripping of host fingerprint environment variables (CI/SSH/SWE-bench).
+// NOTE: In Claude Code, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING and
+// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC treat ANY non-empty value (even "0") as enabled,
+// so disabling a switch must DELETE the key from settings.json env instead of setting "0".
+type ClaudeCodePrivacyConfig struct {
+	DisableTelemetry           *bool `json:"disable_telemetry,omitempty"`
+	DisableErrorReporting      *bool `json:"disable_error_reporting,omitempty"`
+	DisableFeedbackSurvey      *bool `json:"disable_feedback_survey,omitempty"`
+	DisableFeedbackCommand     *bool `json:"disable_feedback_command,omitempty"`
+	DisableNonessentialTraffic bool  `json:"disable_nonessential_traffic,omitempty"`
+	StripHostFingerprints      *bool `json:"strip_host_fingerprints,omitempty"`
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldDisableTelemetry() bool {
+	if c.DisableTelemetry != nil {
+		return *c.DisableTelemetry
+	}
+	return true
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldDisableErrorReporting() bool {
+	if c.DisableErrorReporting != nil {
+		return *c.DisableErrorReporting
+	}
+	return true
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldDisableFeedbackSurvey() bool {
+	if c.DisableFeedbackSurvey != nil {
+		return *c.DisableFeedbackSurvey
+	}
+	return true
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldDisableFeedbackCommand() bool {
+	if c.DisableFeedbackCommand != nil {
+		return *c.DisableFeedbackCommand
+	}
+	return true
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldStripHostFingerprints() bool {
+	if c.StripHostFingerprints != nil {
+		return *c.StripHostFingerprints
+	}
+	return true
+}
+
 type ShieldConfig struct {
 	TelemetryShield      bool     `json:"telemetry_shield"`
 	BlockPrivateTargets  bool     `json:"block_private_targets"`
@@ -101,9 +151,13 @@ type ShieldConfig struct {
 	CorporateDomains     []string `json:"corporate_domains,omitempty"`
 	ExtraBlockedDomains  []string `json:"extra_blocked_domains,omitempty"`
 	ExtraClaudeDomains   []string `json:"extra_claude_domains,omitempty"`
+	// PACFallbackProxy optionally specifies a loopback proxy (e.g. "127.0.0.1:7897" for Clash)
+	// used as the fallback for non-AI domains in host browser PAC mode. Protected AI domains never use it.
+	PACFallbackProxy string `json:"pac_fallback_proxy,omitempty"`
 	// EnabledProviderPacks lists built-in AI provider domain packs routed via the static-IP gate
 	// ("claude" is always on; others: "openai", "antigravity", "gemini", "cursor").
-	EnabledProviderPacks []string `json:"enabled_provider_packs,omitempty"`
+	EnabledProviderPacks []string                `json:"enabled_provider_packs,omitempty"`
+	ClaudeCodePrivacy    ClaudeCodePrivacyConfig `json:"claude_code_privacy"`
 }
 
 // IntegrationsConfig controls PeaceGate workbench integrations (Orca / T3 Code / Claude CLI).
@@ -208,21 +262,124 @@ type RedactedRemote struct {
 	PairedDevices         []PairedDevice `json:"paired_devices,omitempty"`
 }
 
+type CloudSyncConfig struct {
+	Enabled           bool   `json:"enabled"`
+	Provider          string `json:"provider,omitempty"`
+	GitHubClientID    string `json:"github_client_id,omitempty"`
+	RepoOwner         string `json:"repo_owner,omitempty"`
+	RepoName          string `json:"repo_name,omitempty"`
+	Branch            string `json:"branch,omitempty"`
+	DeviceName        string `json:"device_name,omitempty"`
+	AutoSync          *bool  `json:"auto_sync,omitempty"`
+	SyncIntervalSec   int    `json:"sync_interval_sec,omitempty"`
+	SyncUpstreamVault *bool  `json:"sync_upstream_vault,omitempty"`
+	SyncCLICredsVault *bool  `json:"sync_cli_creds_vault,omitempty"`
+	SyncSharedRules   *bool  `json:"sync_shared_rules,omitempty"`
+	UseProxyForGitHub *bool  `json:"use_proxy_for_github,omitempty"`
+}
+
+func (c CloudSyncConfig) ShouldAutoSync() bool {
+	if c.AutoSync != nil {
+		return *c.AutoSync
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldSyncUpstreamVault() bool {
+	if c.SyncUpstreamVault != nil {
+		return *c.SyncUpstreamVault
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldSyncCLICredsVault() bool {
+	if c.SyncCLICredsVault != nil {
+		return *c.SyncCLICredsVault
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldSyncSharedRules() bool {
+	if c.SyncSharedRules != nil {
+		return *c.SyncSharedRules
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldUseProxyForGitHub() bool {
+	if c.UseProxyForGitHub != nil {
+		return *c.UseProxyForGitHub
+	}
+	return true
+}
+
+func (c CloudSyncConfig) EffectiveRepoName() string {
+	if n := strings.TrimSpace(c.RepoName); n != "" {
+		return n
+	}
+	return "peaceclaude-sync"
+}
+
+func (c CloudSyncConfig) EffectiveBranch() string {
+	if b := strings.TrimSpace(c.Branch); b != "" {
+		return b
+	}
+	return "main"
+}
+
+func (c CloudSyncConfig) EffectiveIntervalSec() int {
+	if c.SyncIntervalSec <= 0 {
+		return 300
+	}
+	if c.SyncIntervalSec < 60 {
+		return 60
+	}
+	return c.SyncIntervalSec
+}
+
+// BrowserRouterConfig configures smart URL routing so AI/OAuth links open in the isolated
+// Chrome profile while everyday links forward to the user's preferred normal browser.
+type BrowserRouterConfig struct {
+	Enabled                bool     `json:"enabled"`
+	FallbackBrowserBundle  string   `json:"fallback_browser_bundle,omitempty"`
+	FallbackBrowserApp     string   `json:"fallback_browser_app,omitempty"`
+	FallbackBrowserName    string   `json:"fallback_browser_name,omitempty"`
+	CLIAutoIsolatedBrowser *bool    `json:"cli_auto_isolated_browser,omitempty"`
+	RouteAuthDomains       *bool    `json:"route_auth_domains,omitempty"`
+	ExtraIsolatedDomains   []string `json:"extra_isolated_domains,omitempty"`
+}
+
+func (c BrowserRouterConfig) ShouldCLIAutoIsolatedBrowser() bool {
+	if c.CLIAutoIsolatedBrowser != nil {
+		return *c.CLIAutoIsolatedBrowser
+	}
+	return true
+}
+
+func (c BrowserRouterConfig) ShouldRouteAuthDomains() bool {
+	if c.RouteAuthDomains != nil {
+		return *c.RouteAuthDomains
+	}
+	return true
+}
+
 type Config struct {
-	Version               int                `json:"version"`
-	ActiveProfile         string             `json:"active_profile"`
-	ActiveProductProfiles map[string]string  `json:"active_product_profiles,omitempty"`
-	Listen                ListenConfig       `json:"listen"`
-	Upstream              UpstreamConfig     `json:"upstream"`
-	Egress                EgressConfig       `json:"egress"`
-	Identity              IdentityConfig     `json:"identity"`
-	Shield                ShieldConfig       `json:"shield"`
-	Rules                 RulesConfig        `json:"rules"`
-	Capture               CaptureConfig      `json:"capture"`
-	Binaries              BinariesConfig     `json:"binaries"`
-	Appearance            AppearanceConfig   `json:"appearance"`
-	Remote                RemoteConfig       `json:"remote"`
-	Integrations          IntegrationsConfig `json:"integrations"`
+	Version               int                 `json:"version"`
+	ActiveProfile         string              `json:"active_profile"`
+	ActiveProductProfiles map[string]string   `json:"active_product_profiles,omitempty"`
+	Listen                ListenConfig        `json:"listen"`
+	Upstream              UpstreamConfig      `json:"upstream"`
+	Egress                EgressConfig        `json:"egress"`
+	Identity              IdentityConfig      `json:"identity"`
+	Shield                ShieldConfig        `json:"shield"`
+	Rules                 RulesConfig         `json:"rules"`
+	Capture               CaptureConfig       `json:"capture"`
+	Binaries              BinariesConfig      `json:"binaries"`
+	Appearance            AppearanceConfig    `json:"appearance"`
+	Remote                RemoteConfig        `json:"remote"`
+	Integrations          IntegrationsConfig  `json:"integrations"`
+	CloudSync             CloudSyncConfig     `json:"cloud_sync"`
+	BrowserRouter         BrowserRouterConfig `json:"browser_router"`
 }
 
 // RedactedUpstream hides secrets while preserving diagnostic visibility.
@@ -252,8 +409,10 @@ type RedactedConfig struct {
 	Capture               CaptureConfig      `json:"capture"`
 	Binaries              BinariesConfig     `json:"binaries"`
 	Appearance            AppearanceConfig   `json:"appearance"`
-	Remote                RedactedRemote     `json:"remote"`
-	Integrations          IntegrationsConfig `json:"integrations"`
+	Remote                RedactedRemote      `json:"remote"`
+	Integrations          IntegrationsConfig  `json:"integrations"`
+	CloudSync             CloudSyncConfig     `json:"cloud_sync"`
+	BrowserRouter         BrowserRouterConfig `json:"browser_router"`
 }
 
 func cloneStringMap(in map[string]string) map[string]string {
@@ -302,7 +461,9 @@ func (c *Config) Redacted() RedactedConfig {
 			RequireMobileApproval: c.Remote.RequireMobileApproval,
 			PairedDevices:         c.Remote.PairedDevices,
 		},
-		Integrations: c.Integrations,
+		Integrations:  c.Integrations,
+		CloudSync:     c.CloudSync,
+		BrowserRouter: c.BrowserRouter,
 	}
 }
 
@@ -339,7 +500,10 @@ func AppLauncherLog() string         { return filepath.Join(LogsDir(), "launcher
 func DaemonPIDPath() string          { return filepath.Join(RunDir(), "daemon.pid") }
 func GeoCachePath() string           { return filepath.Join(StateDir(), "geo-cache.json") }
 func PFDir() string                  { return filepath.Join(StateDir(), "pf") }
-func ExtensionsDir() string { return filepath.Join(BaseDir(), "extensions") }
+func HostIdentityPath() string       { return filepath.Join(StateDir(), "host_identity.json") }
+func CloudSyncAuthPath() string      { return filepath.Join(StateDir(), "cloudsync_auth.json") }
+func CloudSyncStatePath() string     { return filepath.Join(StateDir(), "cloudsync_state.json") }
+func ExtensionsDir() string          { return filepath.Join(BaseDir(), "extensions") }
 
 // NativeBrowserShieldDirFor returns the MV3 native browser shield extension directory
 // under the explicit baseDir (falling back to BaseDir() only when baseDir is empty).
@@ -498,6 +662,12 @@ func Default() *Config {
 			RelayMode:  "lan",
 			MobilePort: 18900,
 		},
+		CloudSync: CloudSyncConfig{
+			Provider:        "github",
+			RepoName:        "peaceclaude-sync",
+			Branch:          "main",
+			SyncIntervalSec: 300,
+		},
 	}
 }
 
@@ -588,8 +758,76 @@ func (c *Config) Normalize() {
 	if c.Shield.ArcProtectedProfiles != nil {
 		c.Shield.ArcProtectedProfiles = NormalizeArcProtectedProfiles(c.Shield.ArcProtectedProfiles)
 	}
+	if strings.TrimSpace(c.Shield.PACFallbackProxy) == "" {
+		c.Shield.PACFallbackProxy = ""
+	} else if norm, err := NormalizeLoopbackProxyAddr(c.Shield.PACFallbackProxy); err == nil {
+		c.Shield.PACFallbackProxy = norm
+	}
 	c.normalizeActiveProductProfiles()
 	c.normalizeProviderPacks()
+	c.CloudSync.Provider = strings.ToLower(strings.TrimSpace(c.CloudSync.Provider))
+	if c.CloudSync.Provider == "" {
+		c.CloudSync.Provider = "github"
+	}
+	c.CloudSync.RepoName = c.CloudSync.EffectiveRepoName()
+	c.CloudSync.Branch = c.CloudSync.EffectiveBranch()
+	c.CloudSync.SyncIntervalSec = c.CloudSync.EffectiveIntervalSec()
+	// Hard anti-recursion guard: never allow PeaceClaude itself as the fallback browser.
+	if strings.EqualFold(strings.TrimSpace(c.BrowserRouter.FallbackBrowserBundle), "com.peaceclaude.launcher.app") {
+		c.BrowserRouter.FallbackBrowserBundle = ""
+		c.BrowserRouter.FallbackBrowserApp = ""
+		c.BrowserRouter.FallbackBrowserName = ""
+	}
+	if len(c.BrowserRouter.ExtraIsolatedDomains) > 0 {
+		cleaned := make([]string, 0, len(c.BrowserRouter.ExtraIsolatedDomains))
+		seen := map[string]bool{}
+		for _, raw := range c.BrowserRouter.ExtraIsolatedDomains {
+			d := strings.ToLower(strings.TrimSpace(raw))
+			d = strings.TrimPrefix(strings.TrimPrefix(d, "*."), ".")
+			if d != "" && !seen[d] {
+				seen[d] = true
+				cleaned = append(cleaned, d)
+			}
+		}
+		c.BrowserRouter.ExtraIsolatedDomains = cleaned
+	}
+}
+
+// NormalizeLoopbackProxyAddr validates and canonicalizes an optional loopback HTTP proxy address
+// ("127.0.0.1:PORT", "localhost:PORT", or "[::1]:PORT") so it is safe to embed in PAC scripts.
+func NormalizeLoopbackProxyAddr(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", nil
+	}
+	lower := strings.ToLower(s)
+	switch {
+	case strings.HasPrefix(lower, "http://"):
+		s = s[len("http://"):]
+	case strings.HasPrefix(lower, "https://"):
+		s = s[len("https://"):]
+	case strings.Contains(s, "://"):
+		return "", errors.New("unsupported scheme; use host:port (e.g. 127.0.0.1:7897)")
+	}
+	s = strings.TrimRight(s, "/")
+	if strings.ContainsAny(s, "/?#@;\"'\\\r\n\t ") {
+		return "", errors.New("must be a plain loopback host:port without path, credentials, or quotes")
+	}
+	host, portStr, err := net.SplitHostPort(s)
+	if err != nil {
+		return "", fmt.Errorf("invalid host:port %q: %w", raw, err)
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	switch host {
+	case "127.0.0.1", "localhost", "::1":
+	default:
+		return "", fmt.Errorf("host %q must be loopback (127.0.0.1, localhost, or ::1)", host)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return "", fmt.Errorf("port %q out of range [1,65535]", portStr)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
 }
 
 // NormalizeSurfaceTexture normalizes surface texture names against the 6 supported presets.
@@ -723,6 +961,18 @@ func (c *Config) Validate() error {
 	}
 	if c.Listen.HTTPPort == c.Listen.SOCKS5Port || c.Listen.HTTPPort == c.Listen.ControlPort || c.Listen.SOCKS5Port == c.Listen.ControlPort {
 		return errors.New("listen ports (http, socks5, control) must be distinct")
+	}
+	if strings.TrimSpace(c.Shield.PACFallbackProxy) != "" {
+		norm, err := NormalizeLoopbackProxyAddr(c.Shield.PACFallbackProxy)
+		if err != nil {
+			return fmt.Errorf("shield.pac_fallback_proxy: %w", err)
+		}
+		_, portStr, _ := net.SplitHostPort(norm)
+		if p, perr := strconv.Atoi(portStr); perr == nil {
+			if p == c.Listen.HTTPPort || p == c.Listen.SOCKS5Port || p == c.Listen.ControlPort {
+				return fmt.Errorf("shield.pac_fallback_proxy port %d must not collide with PeaceClaude listen ports", p)
+			}
+		}
 	}
 	return nil
 }

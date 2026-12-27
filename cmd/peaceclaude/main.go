@@ -71,6 +71,10 @@ func run(args []string) error {
 		return cmdApp(rest)
 	case "login-browser", "browser":
 		return cmdLoginBrowser(rest)
+	case "route-url":
+		return cmdRouteURL(rest)
+	case "router", "browser-router":
+		return cmdRouter(rest)
 	case "browser-pac", "pac":
 		return cmdBrowserPAC(rest)
 	case "browser-shield", "shield":
@@ -107,6 +111,8 @@ func run(args []string) error {
 		return cmdTools(rest)
 	case "remote":
 		return cmdRemote(rest)
+	case "account", "sync", "cloud":
+		return cmdAccount(rest)
 	case "config":
 		return cmdConfig(rest)
 	case "lock":
@@ -136,6 +142,8 @@ func usageText() string {
                                                  按选定隔离档案与静态 IP 门禁启动任意 AI CLI
   app [run|takeover|reset|install] [--profile P] 启动隔离版 Claude Desktop / 自动接管原生窗口 / 管理启动器
   login-browser [--profile P] [url]              打开隔离登录浏览器（独立 Cookie + 静态 IP + 美区时区/语言）
+  router [status|test|dispatch|set-default|restore-default|open-settings|set-fallback]
+                                                 macOS 智能浏览器路由（AI/OAuth 进隔离 Chrome，日常网页转交原浏览器）
   browser-pac [status|on|off] [--dry-run]        让普通浏览器 (Chrome/Safari/Arc/Edge) 访问 Claude 自动走静态 IP 门禁
   browser-shield [status|sync|open]              生成/检查原生浏览器定向 MV3 护航扩展（仅护 Claude & 测试域）
   ui                                             打开本地可视化控制台 (http://127.0.0.1:18899)
@@ -158,6 +166,7 @@ func usageText() string {
 守护服务与安全门禁:
   service [start|stop|restart|status|install|ensure-autostart|run]  管理后台 Fail-Closed 本地安全网关 (HTTP/SOCKS5/PAC/自启)
   remote [status|enable|disable|pair]            管理手机端 PeaceClaude 配对监听与一次性 QR 凭证
+  account [status|login|unlock|sync|devices|claim] GitHub 账号与私有仓库多机加密同步（含环境检测与租约接管）
   lock [reason]                                  立即紧急熔断（阻断一切出站并切断活跃连接）
   unlock                                         解除手动熔断并立即重检静态 IP 出口
   config [show|set-upstream|import-clash|gateway|set]  管理 Webshare / Clash 静态 IP 上游与测速
@@ -1718,6 +1727,25 @@ func runSetup(
 	return nil
 }
 
+func restoreDefaultBrowserOnUninstall(cfg *config.Config) {
+	if config.HasCustomHomeEnv() {
+		return
+	}
+	cur := host.DetectSystemDefaultBrowser()
+	if !strings.EqualFold(cur, host.PeaceClaudeBundleID) {
+		return
+	}
+	fb := host.ResolveFallbackBrowser(cfg, host.DiscoverInstalledBrowsers(), cur)
+	if fb.BundleID == "" || strings.EqualFold(fb.BundleID, host.PeaceClaudeBundleID) {
+		fb = host.InstalledBrowser{BundleID: "com.apple.Safari", Name: "Safari"}
+	}
+	if err := host.SetMacOSDefaultBrowser(fb.BundleID); err != nil {
+		fmt.Fprintf(os.Stderr, "⚠ 自动还原默认浏览器失败（请在系统设置手动切回 %s）: %v\n", fb.Name, err)
+		return
+	}
+	fmt.Printf("✔ 已自动将系统默认浏览器还原为: %s (%s)\n", fb.Name, fb.BundleID)
+}
+
 func cmdUninstall(args []string) error {
 	return runUninstall(args, launcher.DefaultLauncherAppDirs(), launcher.UninstallLaunchAgent)
 }
@@ -1760,6 +1788,7 @@ func runUninstall(args []string, appDirs []string, uninstallService func(*config
 	var removedApps []string
 	var rmErr error
 	if !skipApp {
+		restoreDefaultBrowserOnUninstall(cfg)
 		removedApps, rmErr = launcher.RemoveLauncherAppsInDirs(appDirs)
 		for _, appPath := range removedApps {
 			fmt.Printf("✔ 已移除启动器: %s\n", appPath)

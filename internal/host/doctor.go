@@ -70,9 +70,10 @@ type DoctorReport struct {
 	CLIBinary      string               `json:"cli_binary"`
 	DesktopApp     string               `json:"desktop_app"`
 	LauncherApp    string               `json:"launcher_app"`
-	HostTimezone   string               `json:"host_timezone"`
+	HostTimezone    string               `json:"host_timezone"`
 	PeaceTimezone   string               `json:"peace_timezone"`
 	PeaceLanguage   string               `json:"peace_language"`
+	Exposure        ExposureReport       `json:"exposure"`
 }
 
 // FindRealClaudeCLI locates the latest native Claude Code CLI binary, skipping broken symlinks/wrappers.
@@ -243,12 +244,17 @@ func InspectRunningDesktop(cfg *config.Config) DesktopInspectReport {
 
 func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gateSnap egress.GateSnapshot) DoctorReport {
 	var (
-		directLeaks   []DirectSocketHit
-		directBlocked bool
-		directErr     string
-		v6Blocked     bool
-		v6Err         string
+		directLeaks     []DirectSocketHit
+		directBlocked   bool
+		directErr       string
+		v6Blocked       bool
+		v6Err           string
+		openaiChecked   bool
+		openaiOK        bool
+		openaiSocksFix  bool
+		openaiDetail    string
 	)
+	checkOpenAI := daemonRunning && cfg != nil && policy.EnabledPackSet(cfg)["openai"] && strings.TrimSpace(cfg.Upstream.Address) != ""
 	var preWG sync.WaitGroup
 	preWG.Add(3)
 	go func() {
@@ -263,6 +269,14 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		defer preWG.Done()
 		v6Blocked, v6Err = testDirectBlocked(ctx, "[2607:6bc0::10]:443", 2*time.Second)
 	}()
+	if checkOpenAI {
+		openaiChecked = true
+		preWG.Add(1)
+		go func() {
+			defer preWG.Done()
+			openaiOK, openaiSocksFix, openaiDetail = checkOpenAIUpstreamReachable(ctx, cfg)
+		}()
+	}
 
 	clash := InspectClash(cfg.Upstream.ClashSocket)
 	vmProxy := InspectVMProxy(cfg)
@@ -273,17 +287,18 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	preWG.Wait()
 
 	rep := DoctorReport{
-		GeneratedAt:  time.Now().UTC(),
-		Clash:        clash,
-		VMProxy:      vmProxy,
-		DirectLeaks:  directLeaks,
-		DesktopAudit: desktopAudit,
-		CLIBinary:    cliBin,
-		DesktopApp:   cfg.Binaries.ClaudeDesktopApp,
-		LauncherApp:  launcherApp,
-		HostTimezone: hostTZ,
+		GeneratedAt:   time.Now().UTC(),
+		Clash:         clash,
+		VMProxy:       vmProxy,
+		DirectLeaks:   directLeaks,
+		DesktopAudit:  desktopAudit,
+		CLIBinary:     cliBin,
+		DesktopApp:    cfg.Binaries.ClaudeDesktopApp,
+		LauncherApp:   launcherApp,
+		HostTimezone:  hostTZ,
 		PeaceTimezone: gateSnap.EffectiveTimezone,
 		PeaceLanguage: gateSnap.EffectiveLanguage,
+		Exposure:      InspectExposure(cfg),
 	}
 
 	var checks []CheckItem
@@ -504,15 +519,101 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	// Supplementary Host Diagnostics (Telemetry / Clash TUN / Binaries)
 	// =========================================================================
 	if cfg.Shield.TelemetryShield {
-		add("telemetry", "补充 · 遥测与错误上报屏蔽盾", "pass",
-			"网关拦截 sentry.io / statsig / segment + CLI 注入 DISABLE_TELEMETRY=1", "", 0, false)
+		p := cfg.Shield.ClaudeCodePrivacy
+		var enabledNames []string
+		if p.ShouldDisableTelemetry() {
+			enabledNames = append(enabledNames, "DISABLE_TELEMETRY/DO_NOT_TRACK")
+		}
+		if p.ShouldDisableErrorReporting() {
+			enabledNames = append(enabledNames, "DISABLE_ERROR_REPORTING")
+		}
+		if p.ShouldDisableFeedbackSurvey() {
+			enabledNames = append(enabledNames, "FEEDBACK_SURVEY")
+		}
+		if p.ShouldDisableFeedbackCommand() {
+			enabledNames = append(enabledNames, "DISABLE_FEEDBACK_COMMAND")
+		}
+		if p.DisableNonessentialTraffic {
+			enabledNames = append(enabledNames, "NONESSENTIAL_TRAFFIC")
+		}
+		if p.ShouldStripHostFingerprints() {
+			enabledNames = append(enabledNames, "剥离 CI/SSH/SWE_BENCH")
+		}
+		detail := "网关拦截 sentry.io / statsig / segment"
+		if len(enabledNames) > 0 {
+			detail += " · CLI 已启用: " + strings.Join(enabledNames, ", ")
+		}
+		add("telemetry", "补充 · 遥测与错误上报屏蔽盾", "pass", detail, "", 0, false)
 	} else {
 		add("telemetry", "补充 · 遥测与错误上报屏蔽盾", "warn", "遥测屏蔽盾未开启", "建议开启 telemetry_shield", 0, false)
+	}
+
+	// Empirical risk-surface checks inspired by public desktop/CLI security analyses.
+	exp := rep.Exposure
+	if exp.Port7890Exposed {
+		add("risk_proxy_port_7890", "补充 · 高危代理监听端口 (7890)", "fail",
+			"检测到本机监听 7890 端口！Desktop 设备检查会直接按端口 ^7890$ 打上 clash 代理标签",
+			"请修改 Clash / NekoBox 等软件监听端口为非 7890 的高位端口", 0, false)
+	} else if len(exp.RiskProxyPorts) > 0 {
+		var ports []string
+		for _, h := range exp.RiskProxyPorts {
+			ports = append(ports, fmt.Sprintf("%d(%s)", h.Port, h.Process))
+		}
+		add("risk_proxy_port_7890", "补充 · 高危代理监听端口 (7890)", "warn",
+			"未监听 7890，但发现常见代理默认端口: "+strings.Join(ports, ", "),
+			"建议调整为高位自定义端口", 0, false)
+	} else {
+		add("risk_proxy_port_7890", "补充 · 高危代理监听端口 (7890)", "pass",
+			"未暴露 7890 及常见代理特征端口（PeaceClaude 自身使用 18897–18899）", "", 0, false)
+	}
+
+	if exp.HostsPolluted {
+		var doms []string
+		for _, h := range exp.HostsHits {
+			doms = append(doms, h.Domain)
+		}
+		add("hosts_pollution", "补充 · /etc/hosts 污染检查", "warn",
+			"检测到 /etc/hosts 改写了 AI/遥测域名: "+strings.Join(doms, ", "),
+			"建议恢复 /etc/hosts 原状，统一由 PeaceClaude 代理层管理拦截与路由", 0, false)
+	} else {
+		add("hosts_pollution", "补充 · /etc/hosts 污染检查", "pass",
+			"/etc/hosts 未改写 Anthropic / Claude / Cloudflare / Sentry / Datadog / Stripe 等域名", "", 0, false)
+	}
+
+	if len(exp.CustomRootCAs) > 0 {
+		add("custom_root_ca", "补充 · 自定义抓包根证书 (TLS 异常)", "warn",
+			"系统钥匙串检测到疑似抓包/MITM CA: "+strings.Join(exp.CustomRootCAs, ", "),
+			"避免对 Claude 开启 HTTPS 解密抓包，以免触发 TLS 非公共根证书标记", 0, false)
+	} else {
+		add("custom_root_ca", "补充 · 自定义抓包根证书 (TLS 异常)", "pass",
+			"未检出 Charles / Proxyman / mitmproxy 等高危抓包根证书（零 MITM 解密）", "", 0, false)
+	}
+
+	if exp.DesktopSignature.Supported {
+		if exp.DesktopSignature.Verified {
+			add("desktop_official_signature", "补充 · Claude Desktop 官方签名完整度", "pass",
+				"已校验为 Anthropic PBC 原版签名（TeamID Q6L2SF6YDW），零改包零注入", "", 0, false)
+		} else if exp.DesktopSignature.Exists {
+			add("desktop_official_signature", "补充 · Claude Desktop 官方签名完整度", "warn",
+				exp.DesktopSignature.Detail, "建议通过 PeaceClaude「版本与更新」重新安装官方签名版本", 0, false)
+		}
 	}
 
 	if cfg.Upstream.Mode == "local-proxy" && clash.Available && clash.TUNEnabled {
 		add("clash_tun", "补充 · Clash TUN 冲突检查", "fail",
 			"检测到 Clash TUN 已开启！极易与企业飞连 VPN 冲突断网", "在 Clash Verge 中关闭 TUN 模式", 0, false)
+	}
+
+	if openaiChecked {
+		if openaiOK {
+			add("openai_upstream_compat", "补充 · GPT · Codex 上游协议兼容", "pass", openaiDetail, "", 0, false)
+		} else {
+			fixHint := "检查上游静态 IP 对 api.openai.com / chatgpt.com 的连通性"
+			if openaiSocksFix || cfg.Upstream.Mode == "direct-http" {
+				fixHint = "一键将上游代理模式从 direct-http 切换为同节点 direct-socks5"
+			}
+			add("openai_upstream_compat", "补充 · GPT · Codex 上游协议兼容", "fail", openaiDetail, fixHint, 0, false)
+		}
 	}
 
 	binDetail := fmt.Sprintf("CLI=%s (%s) · 隔离启动器=%s",
@@ -660,6 +761,43 @@ func nonEmptyStr(s, fb string) string {
 	return s
 }
 
+func probeOpenAIViaUpstream(ctx context.Context, uc config.UpstreamConfig, timeout time.Duration) (bool, int, int64, error) {
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client := upstream.FromConfig(uc).NewHTTPClient(timeout)
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://api.openai.com/v1/models", nil)
+	if err != nil {
+		return false, 0, 0, err
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		return false, 0, ms, err
+	}
+	_ = resp.Body.Close()
+	return true, resp.StatusCode, ms, nil
+}
+
+func checkOpenAIUpstreamReachable(ctx context.Context, cfg *config.Config) (ok bool, socks5CanFix bool, detail string) {
+	ok, code, ms, err := probeOpenAIViaUpstream(ctx, cfg.Upstream, 8*time.Second)
+	if ok {
+		return true, false, fmt.Sprintf("经当前上游 (%s) 访问 api.openai.com 畅通 (HTTP %d · %dms)", cfg.Upstream.Mode, code, ms)
+	}
+	if cfg.Upstream.Mode == "direct-http" {
+		uc := cfg.Upstream
+		uc.Mode = "direct-socks5"
+		if sOK, sCode, sMs, _ := probeOpenAIViaUpstream(ctx, uc, 6*time.Second); sOK {
+			return false, true, fmt.Sprintf("当前 direct-http 被上游断开 (%v)，但同节点 direct-socks5 实测畅通 (HTTP %d · %dms)", err, sCode, sMs)
+		}
+		return false, false, fmt.Sprintf("当前 direct-http 连接 api.openai.com 失败 (%v)；建议切换 direct-socks5 或核对静态节点", err)
+	}
+	return false, false, fmt.Sprintf("经当前上游 (%s) 连接 api.openai.com 失败: %v", cfg.Upstream.Mode, err)
+}
+
 func checkOAuthReachable(ctx context.Context, cfg *config.Config) (bool, string) {
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -704,6 +842,11 @@ func fixMetadataForCheck(id, status, detail string) (fixable bool, label, action
 		return true, "一键启用安全防护配置", "enable_hardening"
 	case "binaries":
 		return true, "打开安装与设置指引", "repair_binaries"
+	case "openai_upstream_compat":
+		if strings.Contains(detail, "direct-http") {
+			return true, "一键切换为 direct-socks5", "switch_upstream_socks5"
+		}
+		return false, "", ""
 	default:
 		return false, "", ""
 	}

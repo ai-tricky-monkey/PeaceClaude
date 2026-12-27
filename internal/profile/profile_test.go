@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -495,5 +496,58 @@ func TestBuildNoProxyCorporateGuard(t *testing.T) {
 	}
 	if parsed.Env["NO_PROXY"] != want {
 		t.Fatalf("settings.json NO_PROXY = %q, want %q", parsed.Env["NO_PROXY"], want)
+	}
+}
+
+func TestAuthHealthDetectsDesktopStaleSessionLatchAndCLIExpiry(t *testing.T) {
+	t.Setenv("PEACEGATE_HOME", t.TempDir())
+	t.Setenv("PEACECLAUDE_DISABLE_KEYCHAIN", "1")
+	cfg := config.Default()
+
+	p, err := Ensure(cfg, "auth-health", "")
+	if err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if p.AuthHealth.DesktopState != "signed_out" || p.AuthHealth.CLIState != "signed_out" || p.AuthHealth.BrowserState != "empty" {
+		t.Fatalf("expected clean signed_out health, got %+v", p.AuthHealth)
+	}
+
+	deskCfg := filepath.Join(p.DesktopDir, "config.json")
+	if err := os.WriteFile(deskCfg, []byte(`{"oauth:tokenCacheV2":"opaque","oauth:staleSessionLatch":"latched"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pastMs := time.Now().Add(-1 * time.Hour).UnixMilli()
+	credJSON := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"tok","refreshToken":"ref","expiresAt":%d}}`, pastMs)
+	if err := ImportCLICredentialsJSON(p.CLIConfigDir, []byte(credJSON)); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(cfg, "auth-health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.AuthHealth.DesktopStaleLatch || loaded.AuthHealth.DesktopState != "stale_relogin" {
+		t.Fatalf("expected Desktop stale_relogin, got %+v", loaded.AuthHealth)
+	}
+	if loaded.AuthHealth.CLIState != "expired" {
+		t.Fatalf("expected CLI expired, got %+v", loaded.AuthHealth)
+	}
+
+	_ = os.WriteFile(deskCfg, []byte(`{"oauth:tokenCacheV2":"opaque"}`), 0o600)
+	futureMs := time.Now().Add(3 * time.Hour).UnixMilli()
+	credJSON = fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"tok","refreshToken":"ref","expiresAt":%d}}`, futureMs)
+	_ = ImportCLICredentialsJSON(p.CLIConfigDir, []byte(credJSON))
+	cookiePath := filepath.Join(p.BrowserDir, "Default", "Cookies")
+	_ = os.MkdirAll(filepath.Dir(cookiePath), 0o700)
+	_ = os.WriteFile(cookiePath, make([]byte, 8192), 0o600)
+
+	loaded2, err := Load(cfg, "auth-health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded2.AuthHealth.DesktopStaleLatch || loaded2.AuthHealth.DesktopState != "ok" {
+		t.Fatalf("expected Desktop ok after clearing latch, got %+v", loaded2.AuthHealth)
+	}
+	if loaded2.AuthHealth.CLIState != "ok" || loaded2.AuthHealth.BrowserState != "present" {
+		t.Fatalf("expected CLI ok and Browser present, got %+v", loaded2.AuthHealth)
 	}
 }

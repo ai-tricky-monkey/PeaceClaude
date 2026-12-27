@@ -67,29 +67,32 @@ type GateSnapshot struct {
 type ProbeFunc func(ctx context.Context, cfg *config.Config) ProbeResult
 
 type Gate struct {
-	mu               sync.RWMutex
-	cfg              *config.Config
-	open             bool
-	manualLock       bool
-	lockReason       string
-	lastProbe        ProbeResult
-	lastGood         ProbeResult
-	consecutiveFails int
-	activeStreams    atomic.Int64
-	geoCache         map[string]GeoInfo
-	probeFn          ProbeFunc
-	onStateChange    func(open bool, reason string, res ProbeResult)
-	initialDone      chan struct{}
-	initialOnce      sync.Once
+	mu                    sync.RWMutex
+	cfg                   *config.Config
+	open                  bool
+	manualLock            bool
+	lockReason            string
+	lastProbe             ProbeResult
+	lastGood              ProbeResult
+	consecutiveFails      int
+	activeStreams         atomic.Int64
+	geoCache              map[string]GeoInfo
+	probeFn               ProbeFunc
+	onStateChange         func(open bool, reason string, res ProbeResult)
+	initialDone           chan struct{}
+	initialOnce           sync.Once
+	transientConfirmDelay time.Duration
+	confirmDelayExplicit  bool
 }
 
 func NewGate(cfg *config.Config) *Gate {
 	g := &Gate{
-		cfg:         cfg,
-		open:        false,
-		lockReason:  "initializing egress check",
-		geoCache:    loadGeoCache(),
-		initialDone: make(chan struct{}),
+		cfg:                   cfg,
+		open:                  false,
+		lockReason:            "initializing egress check",
+		geoCache:              loadGeoCache(),
+		initialDone:           make(chan struct{}),
+		transientConfirmDelay: 1500 * time.Millisecond,
 	}
 	g.probeFn = g.defaultProbe
 	return g
@@ -107,6 +110,21 @@ func (g *Gate) SetProbeFunc(fn ProbeFunc) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.probeFn = fn
+	if !g.confirmDelayExplicit {
+		g.transientConfirmDelay = 0
+	}
+}
+
+// SetTransientConfirmDelay overrides the confirmation re-probe delay before failing closed
+// on repeated transient probe errors.
+func (g *Gate) SetTransientConfirmDelay(d time.Duration) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if d < 0 {
+		d = 0
+	}
+	g.transientConfirmDelay = d
+	g.confirmDelayExplicit = true
 }
 
 func (g *Gate) SetOnStateChange(fn func(open bool, reason string, res ProbeResult)) {
@@ -254,6 +272,13 @@ func countryDefaultTimezone(cc string) string {
 	}
 }
 
+func isProbePolicyViolation(failureReason string) bool {
+	return strings.Contains(failureReason, "mismatch") ||
+		strings.Contains(failureReason, "country") ||
+		strings.Contains(failureReason, "non-public") ||
+		strings.Contains(failureReason, "invalid egress IP")
+}
+
 // Check runs an egress probe and updates the Fail-Closed Gate state.
 // If respectSSE is true and a Claude stream is active while the gate is already open,
 // it preserves the healthy state without hitting the residential proxy with extra handshakes.
@@ -264,6 +289,8 @@ func (g *Gate) Check(ctx context.Context, respectSSE bool) ProbeResult {
 	currentlyOpen := g.open
 	manualLock := g.manualLock
 	lastGood := g.lastGood
+	prevConsecFails := g.consecutiveFails
+	confirmDelay := g.transientConfirmDelay
 	g.mu.RUnlock()
 
 	if respectSSE && cfg != nil && cfg.Egress.SkipProbeDuringSSE && currentlyOpen && !manualLock && g.activeStreams.Load() > 0 {
@@ -291,6 +318,37 @@ func (g *Gate) Check(ctx context.Context, respectSSE bool) ProbeResult {
 		}
 	}
 
+	// Before fail-closed locking an already-open gate on a pure transient timeout (threshold=2),
+	// invalidate stale interface caches and perform one quick confirmation re-probe so VPN/network switches recover smoothly.
+	if !res.OK && !isProbePolicyViolation(res.FailureReason) && currentlyOpen && !manualLock && prevConsecFails+1 >= 2 && ctx.Err() == nil {
+		upstream.InvalidatePhysicalInterfaceCache()
+		waitProceed := true
+		if confirmDelay > 0 {
+			timer := time.NewTimer(confirmDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				waitProceed = false
+			case <-timer.C:
+			}
+		}
+		if waitProceed && ctx.Err() == nil {
+			confirmCtx, confirmCancel := context.WithTimeout(ctx, 6*time.Second)
+			confirmRes := probeFn(confirmCtx, cfg)
+			confirmCancel()
+			if confirmRes.CheckedAt.IsZero() {
+				confirmRes.CheckedAt = time.Now().UTC()
+			}
+			if confirmRes.OK {
+				if errMsg := ValidateEgressPolicy(cfg, confirmRes); errMsg != "" {
+					confirmRes.OK = false
+					confirmRes.FailureReason = errMsg
+				}
+			}
+			res = confirmRes
+		}
+	}
+
 	g.mu.Lock()
 	prevOpen := g.open && !g.manualLock
 	g.lastProbe = res
@@ -305,13 +363,8 @@ func (g *Gate) Check(ctx context.Context, respectSSE bool) ProbeResult {
 		g.consecutiveFails++
 		// Any proven IP, country, or non-public egress violation MUST lock immediately (0-tolerance).
 		// On pure transient network timeouts when the gate is already OPEN, require 2 consecutive failures
-		// so momentary residential/SOCKS5 jitter does not drop in-flight auth/SSE sessions; the probe loop
-		// automatically switches to BadIntervalSec whenever ConsecutiveFails > 0.
-		policyViolation := strings.Contains(res.FailureReason, "mismatch") ||
-			strings.Contains(res.FailureReason, "country") ||
-			strings.Contains(res.FailureReason, "non-public") ||
-			strings.Contains(res.FailureReason, "invalid egress IP")
-		if policyViolation || !g.open || g.consecutiveFails >= 2 {
+		// (plus the confirmation re-probe above) so momentary VPN/Wi-Fi jitter does not drop in-flight auth/SSE sessions.
+		if isProbePolicyViolation(res.FailureReason) || !g.open || g.consecutiveFails >= 2 {
 			g.open = false
 			g.lockReason = res.FailureReason
 		}

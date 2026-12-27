@@ -32,6 +32,9 @@
     plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
     layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     'refresh-cw': '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    laptop: '<rect width="18" height="12" x="3" y="4" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/>',
+    compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
   };
 
   function hydrateIcons(root = document) {
@@ -498,7 +501,7 @@
       tab = 'network';
       switchNetSub('proxy');
     }
-    const valid = ['accounts', 'integrations', 'security', 'leaks', 'capture', 'remote', 'appearance', 'network', 'storage', 'cli'];
+    const valid = ['guide', 'accounts', 'integrations', 'security', 'leaks', 'capture', 'cloud', 'remote', 'appearance', 'network', 'storage', 'cli'];
     if (!valid.includes(tab)) tab = 'accounts';
     currentTab = tab;
 
@@ -514,13 +517,15 @@
     const hashTarget = tab === 'integrations' ? `${tab}/${currentIntSub}` : tab;
     history.replaceState(null, '', '#' + hashTarget);
 
+    if (tab === 'guide') { loadGuideOverview(); }
     if (tab === 'accounts') { loadAccounts(false); loadProductsOverview(true); }
     if (tab === 'integrations') loadIntegrationsPage(false);
-    if (tab === 'security') { loadDoctor(); checkBrowserFingerprint(); }
+    if (tab === 'security') { loadDoctor(); checkBrowserFingerprint(); loadPrivacyExposure(false); }
     if (tab === 'leaks') loadLeaks();
     if (tab === 'capture') loadCaptures();
+    if (tab === 'cloud') loadCloud();
     if (tab === 'remote') loadRemote();
-    if (tab === 'network') loadNativeBrowsers();
+    if (tab === 'network') { loadNativeBrowsers(); loadBrowserRouter(); }
     if (tab === 'appearance') renderAppearanceUI();
     if (tab === 'storage') loadProductsOverview(false);
   }
@@ -551,6 +556,18 @@
       }
     }
 
+    if (s.cloud_sync && $('nav-cloud-badge')) {
+      const cs = s.cloud_sync;
+      if (!cs.logged_in) {
+        $('nav-cloud-badge').textContent = '未连';
+      } else if ((cs.devices_count || 0) === 0) {
+        $('nav-cloud-badge').textContent = '待同步';
+      } else if (cs.conflicts > 0) {
+        $('nav-cloud-badge').textContent = `${cs.devices_count}机·${cs.conflicts}!`;
+      } else {
+        $('nav-cloud-badge').textContent = `${cs.devices_count}机`;
+      }
+    }
     const alertEl = $('gate-alert');
     if (!g.open && g.lock_reason) {
       alertEl.textContent = '已阻断 Claude 请求 · ' + g.lock_reason;
@@ -582,6 +599,10 @@
     $('sb-active-summary').textContent = `本地隔离 · @${s.active_profile || 'default'}`;
 
     if ($('nav-account-count')) $('nav-account-count').textContent = String(s.profiles_count || 1);
+    latestRouterSummary = s.browser_router || null;
+    latestPrivacySummary = s.privacy_summary || null;
+    renderTempAuthGuard(s.temp_auth_guard || null);
+    renderGuideHeroFromStatus(s);
 
     const stats = s.stats || {};
     const fc = Number(stats.blocked_failclosed || 0);
@@ -601,6 +622,7 @@
     renderVMProxy(s.vm_proxy);
     renderRules(s.rules);
     renderPACStatus(s.browser_pac);
+    renderClashFallbackHint(s.clash, s.config);
     renderServiceAutostart(s.service);
     renderUpstreamRoute(s.upstream_route);
     renderStorageInfo(s.storage);
@@ -621,12 +643,94 @@
     prevGateOpen = nowOpen;
   }
 
+  let latestRouterSummary = null;
+  let latestPrivacySummary = null;
+  let latestExposureData = null;
+  let latestTempGuard = null;
+  let tempGuardTimer = null;
+  let routerStatusData = null;
+
+  function fmtMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function renderTempAuthGuard(guard) {
+    latestTempGuard = guard && guard.active ? guard : null;
+    const banner = $('temp-auth-guard-banner');
+    const txt = $('temp-auth-guard-text');
+    if (tempGuardTimer) {
+      clearInterval(tempGuardTimer);
+      tempGuardTimer = null;
+    }
+    if (!banner || !txt || !latestTempGuard) {
+      banner?.classList.add('hidden');
+      return;
+    }
+    banner.classList.remove('hidden');
+    const expiresMs = latestTempGuard.expires_at ? new Date(latestTempGuard.expires_at).getTime() : (Date.now() + (latestTempGuard.remaining_sec || 0) * 1000);
+    const updateText = () => {
+      const rem = Math.max(0, Math.round((expiresMs - Date.now()) / 1000));
+      const prof = latestTempGuard?.profile || 'default';
+      const pacNote = latestTempGuard?.previous_pac_enable ? '（系统 PAC 原先已开启）' : '，完成重登或倒计时归零后自动关闭 PAC';
+      txt.textContent = `正在临时护航 ${prof} 的 Desktop 重登（剩余 ${fmtMMSS(rem)}）${pacNote}。`;
+      if (rem <= 0 && tempGuardTimer) {
+        clearInterval(tempGuardTimer);
+        tempGuardTimer = null;
+        setTimeout(() => { refreshAll(); loadAccounts(false); }, 1200);
+      }
+    };
+    updateText();
+    tempGuardTimer = setInterval(updateText, 1000);
+  }
+
+  function renderAuthTriStripHTML(acc, compact) {
+    const h = acc?.auth_health || {};
+    const deskState = h.desktop_state || (acc?.has_desktop_auth ? 'ok' : 'signed_out');
+    const cliState = h.cli_state || (acc?.has_cli_creds ? 'ok' : 'signed_out');
+    const webState = h.browser_state || 'empty';
+
+    let deskCls = 'muted', deskLbl = compact ? 'Desktop 未登' : 'Desktop · 未登录';
+    if (deskState === 'stale_relogin' || h.desktop_stale_latch) {
+      deskCls = 'warn';
+      deskLbl = compact ? 'Desktop 需重登' : 'Desktop · Code 需重登';
+    } else if (deskState === 'ok') {
+      deskCls = 'ok';
+      deskLbl = compact ? 'Desktop 正常' : 'Desktop · 正常';
+    }
+
+    let cliCls = 'muted', cliLbl = compact ? 'CLI 未登' : 'CLI · 未登录';
+    const cliTitle = h.cli_expire_in_text ? `CLI 凭据剩余有效期：${h.cli_expire_in_text}` : '';
+    if (cliState === 'ok') {
+      cliCls = 'ok';
+      cliLbl = compact ? 'CLI 有效' : `CLI · 有效${h.cli_expire_in_text ? ' (' + h.cli_expire_in_text + ')' : ''}`;
+    } else if (cliState === 'expired') {
+      cliCls = 'bad';
+      cliLbl = compact ? 'CLI 过期' : 'CLI · 已过期';
+    }
+
+    const webCls = webState === 'present' ? 'ok' : 'muted';
+    const webLbl = webState === 'present'
+      ? (compact ? 'Web 有会话' : '隔离 Web · 有会话')
+      : (compact ? 'Web 空' : '隔离 Web · 空');
+
+    return `<div class="auth-tri-strip ${compact ? 'compact' : ''}">
+      <span class="auth-pill ${deskCls}" title="${esc(h.desktop_detail || '')}"><span class="dot"></span>${esc(deskLbl)}</span>
+      <span class="auth-pill ${cliCls}" title="${esc(cliTitle)}"><span class="dot"></span>${esc(cliLbl)}</span>
+      <span class="auth-pill ${webCls}" title="隔离 Chrome 会话 Cookie 与 Desktop/CLI 相互独立"><span class="dot"></span>${esc(webLbl)}</span>
+    </div>`;
+  }
+
+  let pacExternalDismissed = false;
   function renderPACStatus(pac) {
     if (!pac) return;
     pacEnabled = !!pac.matches_peaceclaude;
     const tag = $('pac-status-tag');
     const btn = $('btn-toggle-pac');
     if (pacEnabled) {
+      pacExternalDismissed = false;
       tag.className = 'status-tag pass';
       tag.textContent = '已开启 PAC';
       btn.textContent = '关闭浏览器 PAC';
@@ -636,7 +740,38 @@
       btn.textContent = '开启浏览器 PAC';
     }
     $('pac-status-desc').textContent = pac.note || '';
-    $('account-pac-warn')?.classList.toggle('hidden', pacEnabled);
+    const extDisabled = !pacEnabled && !!pac.externally_disabled;
+    const extBanner = $('pac-external-banner');
+    if (extBanner) {
+      if (extDisabled && !pacExternalDismissed) {
+        if ($('pac-external-banner-text') && pac.note) {
+          $('pac-external-banner-text').textContent = pac.note;
+        }
+        extBanner.classList.remove('hidden');
+      } else {
+        extBanner.classList.add('hidden');
+      }
+    }
+    $('account-pac-warn')?.classList.toggle('hidden', pacEnabled || (extDisabled && !pacExternalDismissed));
+  }
+
+  function renderClashFallbackHint(clash, cfg) {
+    const fb = cfg && cfg.shield && cfg.shield.pac_fallback_proxy ? cfg.shield.pac_fallback_proxy.trim() : '';
+    const clearBtn = $('btn-clear-pac-fallback');
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !fb);
+    }
+    const titleEl = $('pac-fallback-title');
+    const descEl = $('pac-fallback-desc');
+    if (titleEl && descEl) {
+      if (fb) {
+        titleEl.textContent = `未受护站点经兜底代理 (${fb}; DIRECT)`;
+        descEl.textContent = `企业内网与私有 IP 严格保持 DIRECT 直连；其余未受护站点经 ${fb} 转发（请确认其规则不会将 Google 等日常站点误导至静态 IP）。`;
+      } else {
+        titleEl.textContent = '保持本机正常网络直连 (DIRECT)';
+        descEl.textContent = 'Google 登录 (accounts.google.com) · www.google.com · Chrome 更新与安全浏览 · Apple/Cloudflare · GitHub · 国内/外日常网页与内网';
+      }
+    }
   }
 
   let autostartPolicyEnabled = true;
@@ -879,20 +1014,33 @@
                   <span class="plan-badge ${planTierClass(plan)}">${esc(plan)}</span>
                   ${hero.active ? '<span class="active-use-badge">当前使用</span>' : '<span class="mono-tag">待选</span>'}
                   ${secBadgeHTML(hero)}
+                  ${leaseBadgeHTML(hero)}
                   <span class="state-dot-label ${activated ? 'ok' : ''}">
                     <span class="status-dot ${activated ? 'ok' : ''}"></span>
                     ${activated ? '已激活' : '未登录'}
                   </span>
                 </div>
                 <div class="account-sub">${esc(subText)}</div>
+                ${renderAuthTriStripHTML(hero, false)}
               </div>
             </div>
             <div class="hero-primary-actions">
               <button class="btn ${hero.running_desktop_pid || !otherRunning ? 'btn-primary' : 'btn-accent'} btn-sm" data-acc-desktop="${esc(hero.name)}" type="button">${esc(deskLabel)}</button>
               ${hero.running_desktop_pid ? `<button class="btn btn-ghost btn-sm" data-acc-stop="${esc(hero.name)}" type="button">停止</button>` : ''}
-              <button class="btn btn-secondary btn-sm" data-acc-browser="${esc(hero.name)}" type="button">隔离浏览器登录</button>
+              <button class="btn btn-secondary btn-sm" data-acc-browser="${esc(hero.name)}" type="button">隔离 Web 浏览器</button>
             </div>
           </div>
+
+          ${hero.auth_health?.desktop_stale_latch ? `
+          <div class="stale-relogin-bar">
+            <div class="stale-relogin-copy">
+              <strong>Desktop 内置 Claude Code 需重登</strong>（<code>session_stale_relogin</code>）：隔离 Web 浏览器的登录态不与 Desktop 共享，请直接在 Desktop 窗口内点击 Sign in again 完成重登。
+            </div>
+            <div class="btn-row" style="flex-shrink:0;">
+              <button class="btn btn-primary btn-sm" data-relogin-desktop="${esc(hero.name)}" type="button">${latestRouterSummary?.is_system_default ? '聚焦 Desktop 直接重登' : '临时护航重登 Desktop（5 分钟自动关 PAC）'}</button>
+              <button class="btn btn-secondary btn-sm" data-clip-oauth="${esc(hero.name)}" type="button">用隔离浏览器打开剪贴板 OAuth 链接</button>
+            </div>
+          </div>` : ''}
 
           <div class="hero-quota-band">
             ${isFree ? freeUsageNoticeHTML(hero) : `<div class="usage-bars-grid">${usageBarHTML(usage.five_hour, '5-Hour Limit')}${usageBarHTML(usage.weekly, 'Weekly · All Models')}</div>`}
@@ -944,9 +1092,11 @@
                     <span class="plan-badge ${planTierClass(plan)}">${esc(plan)}</span>
                     ${a.active ? '<span class="active-use-badge">当前使用</span>' : ''}
                     ${secBadgeHTML(a)}
+                    ${leaseBadgeHTML(a)}
                   </span>
                 </div>
                 <div class="roster-sub" title="${esc(subText)}">${esc(subText)}</div>
+                ${renderAuthTriStripHTML(a, true)}
               </div>
             </div>
 
@@ -975,7 +1125,7 @@
             <div class="btn-row">
               <button class="btn ${otherRunning ? 'btn-accent' : 'btn-secondary'} btn-sm" data-acc-desktop="${esc(a.name)}" type="button">${esc(deskLabel)}</button>
               ${a.running_desktop_pid ? `<button class="btn btn-ghost btn-sm" data-acc-stop="${esc(a.name)}" type="button">停止</button>` : ''}
-              <button class="btn btn-secondary btn-sm" data-acc-browser="${esc(a.name)}" type="button">浏览器</button>
+              <button class="btn btn-secondary btn-sm" data-acc-browser="${esc(a.name)}" type="button" title="打开该账号的隔离 Web 浏览器">Web</button>
               <button class="btn btn-secondary btn-sm" data-acc-detail="${esc(a.name)}" type="button">详情</button>
               <button class="btn btn-ghost btn-sm" data-acc-use="${esc(a.name)}" type="button">设为使用</button>
               ${canDelete ? `<button class="btn btn-danger-ghost btn-sm" data-acc-delete="${esc(a.name)}" type="button">删除</button>` : ''}
@@ -1185,6 +1335,7 @@
     if ($('cfg-extra-claude-domains')) $('cfg-extra-claude-domains').value = (cfg.shield.extra_claude_domains || []).join(', ');
     if ($('cfg-corporate-domains')) $('cfg-corporate-domains').value = (cfg.shield.corporate_domains || []).join(', ');
     if ($('cfg-extra-blocked-domains')) $('cfg-extra-blocked-domains').value = (cfg.shield.extra_blocked_domains || []).join(', ');
+    if ($('cfg-pac-fallback-proxy')) $('cfg-pac-fallback-proxy').value = cfg.shield.pac_fallback_proxy || '';
     if ($('cfg-bypass-vpn')) $('cfg-bypass-vpn').checked = cfg.upstream.bypass_vpn !== false;
     $('cfg-vm-proxy').checked = !!cfg.listen.vm_proxy_enabled;
     $('cfg-cred-hint').textContent = cfg.upstream.has_credentials ? '上游账密已加密存盘（界面不回显）' : '当前上游无认证凭据';
@@ -1506,6 +1657,79 @@
     try { renderNativeBrowsers(await api('/api/native-browsers')); } catch (e) { toast('读取原生浏览器状态失败: ' + e.message); }
   }
 
+  function renderBrowserRouter(st) {
+    if (!st) return;
+    routerStatusData = st;
+    latestRouterSummary = {
+      supported: st.supported,
+      is_system_default: st.is_system_default,
+      current_default_bundle: st.current_default_bundle,
+      current_default_name: st.current_default_name,
+      fallback_browser_bundle: st.fallback?.bundle_id || '',
+      fallback_browser_name: st.fallback?.name || '',
+      cli_auto_isolated_browser: st.cli_auto_isolated_browser,
+      route_auth_domains: st.route_auth_domains,
+    };
+    const tag = $('router-default-tag');
+    const title = $('router-default-title');
+    const desc = $('router-default-desc');
+    const btnSet = $('btn-router-set-default');
+    const btnRestore = $('btn-router-restore-default');
+    const defName = st.current_default_name || st.current_default_bundle || '未识别';
+    if (tag) {
+      tag.className = st.is_system_default ? 'status-tag pass' : 'status-tag';
+      tag.textContent = st.is_system_default ? '已设为系统默认' : `当前默认：${defName}`;
+    }
+    if (title) {
+      title.textContent = st.is_system_default
+        ? 'PeaceClaude 正在担任系统默认智能路由浏览器'
+        : `当前系统默认浏览器：${defName}`;
+    }
+    if (desc) {
+      desc.textContent = st.is_system_default
+        ? `AI/OAuth 链接将自动进隔离 Chrome；日常网页通过显式 -b 转交给 ${st.fallback?.name || '原浏览器'}。`
+        : '切换为默认浏览器后，Desktop / CLI / 邮件 / 飞书点击的 AI 登录链接将自动进隔离 Chrome，其余网页无感转交原浏览器。';
+    }
+    btnSet?.classList.toggle('hidden', !!st.is_system_default);
+    btnRestore?.classList.toggle('hidden', !st.is_system_default);
+
+    const sel = $('cfg-router-fallback');
+    if (sel) {
+      const browsers = st.installed_browsers || [];
+      const curVal = st.fallback?.bundle_id || '';
+      sel.innerHTML = `<option value="">自动选择当前非 PeaceClaude 浏览器</option>` +
+        browsers.map((b) => `<option value="${esc(b.bundle_id)}">${esc(b.name)}${b.is_current_default ? '（当前默认）' : ''} · ${esc(b.bundle_id)}</option>`).join('');
+      if (curVal && Array.from(sel.options).some((o) => o.value === curVal)) {
+        sel.value = curVal;
+      }
+    }
+    if ($('cfg-router-cli-auto')) $('cfg-router-cli-auto').checked = st.cli_auto_isolated_browser !== false;
+    if ($('cfg-router-auth-domains')) $('cfg-router-auth-domains').checked = st.route_auth_domains !== false;
+    if ($('cfg-router-extra-domains')) $('cfg-router-extra-domains').value = (st.extra_isolated_domains || []).join(', ');
+
+    const hist = st.recent_routes || [];
+    if ($('router-history-count')) $('router-history-count').textContent = `${hist.length} 条`;
+    const listEl = $('router-history-list');
+    if (listEl) {
+      if (!hist.length) {
+        listEl.innerHTML = '<p class="muted" style="font-size:12px;">暂无路由分发记录</p>';
+      } else {
+        listEl.innerHTML = hist.map((r) => {
+          const cls = r.target === 'isolated_browser' ? 'pass' : (r.target === 'reject' ? 'fail' : '');
+          return `<div class="router-history-row">
+            <span class="muted mono" style="flex-shrink:0;">${esc(fmtTime(r.timestamp))}</span>
+            <span class="router-history-url" title="${esc(r.sanitized_url)}">${esc(r.sanitized_url)}</span>
+            <span class="status-tag ${cls}" style="flex-shrink:0;">${esc(r.target_label || r.target)}</span>
+          </div>`;
+        }).join('');
+      }
+    }
+  }
+
+  async function loadBrowserRouter() {
+    try { renderBrowserRouter(await api('/api/router/status')); } catch (e) { toast('读取智能浏览器路由状态失败: ' + e.message); }
+  }
+
   async function refreshAll() {
     if (gatewayRestarting) return;
     try { renderStatus(await api('/api/status')); } catch (e) { if (!gatewayRestarting) toast('连接守护进程失败: ' + e.message); }
@@ -1809,6 +2033,7 @@
     saveAppearanceDebounced();
   });
   $('pop-go-appearance').addEventListener('click', () => { closeCommandSheet(); switchTab('appearance'); });
+  $('pop-go-cloud')?.addEventListener('click', () => { closeCommandSheet(); switchTab('cloud'); });
   $('pop-go-remote').addEventListener('click', () => { closeCommandSheet(); switchTab('remote'); });
   $('pop-go-settings').addEventListener('click', () => { closeCommandSheet(); switchTab('network'); });
   $('pop-go-storage').addEventListener('click', () => { closeCommandSheet(); switchTab('storage'); });
@@ -1983,7 +2208,7 @@
         currentTab === 'leaks' ? loadLeaks() : Promise.resolve(),
         currentTab === 'capture' ? loadCaptures() : Promise.resolve(),
         currentTab === 'remote' ? loadRemote() : Promise.resolve(),
-        currentTab === 'network' ? loadNativeBrowsers() : Promise.resolve(),
+        currentTab === 'network' ? Promise.all([loadNativeBrowsers(), loadBrowserRouter()]) : Promise.resolve(),
       ]);
       toast(`安全网关已重启就绪（PID ${oldPid || '—'} → ${newHealth.pid}）`, 'ok');
     } catch (e) {
@@ -2068,17 +2293,30 @@
     notifyBrowserLaunch(r, `已为档案 ${r.profile || 'default'} 打开独立隔离浏览器（${bName}${pidHint}），Cookie 与时区完全隔离`);
   }));
 
-  // Inline PAC Quick Enable Banner on Accounts Tab
-  $('btn-enable-pac-inline')?.addEventListener('click', () => withBtnBusy($('btn-enable-pac-inline'), '开启中…', async () => {
+  // Inline & Global External-PAC Quick Restore Banners
+  async function restoreSystemPAC(failPrefix) {
     const res = await api('/api/browser-pac', { method: 'POST', body: JSON.stringify({ enabled: true }) });
     const pac = res.status || res;
     renderPACStatus(pac);
     await refreshAll();
     if (pac.matches_peaceclaude) {
-      toast('已为系统浏览器开启 PeaceClaude PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走直连）', 'ok');
+      toast('已为系统浏览器恢复 PeaceClaude PAC（仅分流 Claude 及已启用的 AI 安全域包，Google 登录与日常网页仍走直连）', 'ok');
     } else {
-      toast('PAC 未能绑定到系统网络：' + (pac.note || '请检查系统网络设置权限'), 'err');
+      toast((failPrefix || 'PAC 未能绑定到系统网络：') + (pac.note || '请检查系统网络设置权限'), 'err');
     }
+  }
+  $('btn-enable-pac-inline')?.addEventListener('click', () => withBtnBusy($('btn-enable-pac-inline'), '开启中…', () => restoreSystemPAC('PAC 未能绑定到系统网络：')));
+  $('btn-restore-external-pac')?.addEventListener('click', () => withBtnBusy($('btn-restore-external-pac'), '恢复中…', () => restoreSystemPAC('恢复系统 PAC 失败：')));
+  $('btn-dismiss-external-pac')?.addEventListener('click', () => {
+    pacExternalDismissed = true;
+    $('pac-external-banner')?.classList.add('hidden');
+    $('account-pac-warn')?.classList.toggle('hidden', pacEnabled);
+  });
+  $('btn-cancel-temp-guard')?.addEventListener('click', () => withBtnBusy($('btn-cancel-temp-guard'), '还原中…', async () => {
+    const r = await api('/api/auth/desktop-relogin/cancel', { method: 'POST', body: '{}' });
+    toast(r.message || '已结束临时护航', 'ok');
+    await refreshAll();
+    await loadAccounts(false);
   }));
 
   // Accounts Actions
@@ -2149,13 +2387,26 @@
     const deskBtn = ev.target.closest('[data-acc-desktop]');
     const stopBtn = ev.target.closest('[data-acc-stop]');
     const browBtn = ev.target.closest('[data-acc-browser]');
+    const reloginBtn = ev.target.closest('[data-relogin-desktop]');
+    const clipBtn = ev.target.closest('[data-clip-oauth]');
     const detBtn = ev.target.closest('[data-acc-detail]');
     const cliBtn = ev.target.closest('[data-acc-cli]');
     const useBtn = ev.target.closest('[data-acc-use]');
     const delBtn = ev.target.closest('[data-acc-delete]');
-    if (!deskBtn && !stopBtn && !browBtn && !detBtn && !cliBtn && !useBtn && !delBtn) return;
+    if (!deskBtn && !stopBtn && !browBtn && !reloginBtn && !clipBtn && !detBtn && !cliBtn && !useBtn && !delBtn) return;
     try {
-      if (deskBtn) {
+      if (reloginBtn) {
+        const name = reloginBtn.dataset.reloginDesktop;
+        const r = await api('/api/auth/desktop-relogin/start', { method: 'POST', body: JSON.stringify({ profile: name, duration_sec: 300 }) });
+        toast(r.message || '已启动 Desktop 重登临时护航', 'ok');
+        await refreshAll();
+        await loadAccounts(false);
+      } else if (clipBtn) {
+        const name = clipBtn.dataset.clipOauth;
+        const r = await api('/api/auth/open-clipboard-oauth', { method: 'POST', body: JSON.stringify({ profile: name }) });
+        toast(`已用隔离浏览器打开：${r.sanitized_url}（档案 ${r.profile}）`, 'ok');
+        if (currentTab === 'network') loadBrowserRouter();
+      } else if (deskBtn) {
         const name = deskBtn.dataset.accDesktop;
         const r = await api('/api/launch/desktop', { method: 'POST', body: JSON.stringify({ profile: name, set_active: true }) });
         const sw = r.stopped_others && r.stopped_others.length ? '（已关闭旧实例以防回调串号）' : '';
@@ -2566,6 +2817,7 @@
     corporate_domains: $('cfg-corporate-domains') ? parseDomainInputList($('cfg-corporate-domains').value) : [],
     extra_claude_domains: $('cfg-extra-claude-domains') ? parseDomainInputList($('cfg-extra-claude-domains').value) : [],
     extra_blocked_domains: $('cfg-extra-blocked-domains') ? parseDomainInputList($('cfg-extra-blocked-domains').value) : [],
+    pac_fallback_proxy: $('cfg-pac-fallback-proxy') ? $('cfg-pac-fallback-proxy').value.trim() : '',
     bypass_vpn: $('cfg-bypass-vpn') ? $('cfg-bypass-vpn').checked : true,
     vm_proxy_enabled: $('cfg-vm-proxy').checked,
   });
@@ -2583,6 +2835,10 @@
     saveConfigPayload(gatherAllSettings(), $('cfg-bypass-vpn').checked
       ? '已开启直连物理网卡绕开 VPN，并立即重测静态出口链路'
       : '已切换为走系统默认路由（不再跳过公司 VPN）');
+  });
+  $('btn-clear-pac-fallback')?.addEventListener('click', () => {
+    if ($('cfg-pac-fallback-proxy')) $('cfg-pac-fallback-proxy').value = '';
+    saveConfigPayload(gatherAllSettings(), '已清空 PAC 兜底代理，非受护域名已恢复本机直连 (DIRECT)');
   });
   $('form-network').addEventListener('input', () => { populateSettings._dirty = true; });
   $('form-general').addEventListener('input', () => { populateSettings._dirty = true; });
@@ -2712,6 +2968,60 @@
     } else {
       toast('所选原生浏览器及 Arc Space 均已处于全链路护航状态！', 'ok');
     }
+  }));
+
+  // Smart Browser Router controls
+  $('btn-router-save')?.addEventListener('click', () => withBtnBusy($('btn-router-save'), '保存中…', async () => {
+    const extras = ($('cfg-router-extra-domains')?.value || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const st = await api('/api/router/config', {
+      method: 'POST',
+      body: JSON.stringify({
+        fallback_browser_bundle: $('cfg-router-fallback')?.value || '',
+        cli_auto_isolated_browser: !!$('cfg-router-cli-auto')?.checked,
+        route_auth_domains: !!$('cfg-router-auth-domains')?.checked,
+        extra_isolated_domains: extras,
+      }),
+    });
+    renderBrowserRouter(st);
+    await refreshAll();
+    toast('智能浏览器路由设置已保存', 'ok');
+  }));
+  $('btn-router-set-default')?.addEventListener('click', () => withBtnBusy($('btn-router-set-default'), '切换中…', async () => {
+    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'set_peaceclaude' }) });
+    if (r.status) renderBrowserRouter(r.status);
+    toast(r.message || '已发起系统默认浏览器切换请求', 'ok');
+    await refreshAll();
+  }));
+  $('btn-router-restore-default')?.addEventListener('click', () => withBtnBusy($('btn-router-restore-default'), '还原中…', async () => {
+    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'restore_fallback' }) });
+    if (r.status) renderBrowserRouter(r.status);
+    toast(r.message || '已还原系统默认浏览器', 'ok');
+    await refreshAll();
+  }));
+  $('btn-router-open-settings')?.addEventListener('click', () => withBtnBusy($('btn-router-open-settings'), '打开中…', async () => {
+    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'open_settings' }) });
+    toast(r.message || '已打开 macOS 系统设置', 'ok');
+  }));
+  $('btn-router-test')?.addEventListener('click', () => withBtnBusy($('btn-router-test'), '判定中…', async () => {
+    const url = ($('router-test-url')?.value || '').trim();
+    if (!url) { toast('请先输入测试链接', 'warn'); return; }
+    const box = $('router-test-result');
+    const dec = await api('/api/router/test', { method: 'POST', body: JSON.stringify({ url }) });
+    if (!box) return;
+    const cls = dec.target === 'isolated_browser' ? 'isolated' : (dec.target === 'reject' ? 'reject' : 'fallback');
+    const targetTxt = dec.target === 'isolated_browser'
+      ? `隔离 Chrome（档案 ${dec.profile || 'default'}）`
+      : dec.target === 'fallback_browser'
+      ? `日常浏览器（${dec.fallback_name || dec.fallback_bundle || '原浏览器'}）`
+      : dec.target === 'peaceclaude_ui'
+      ? 'PeaceClaude 本地控制台'
+      : '已拒绝';
+    box.className = `router-test-result ${cls}`;
+    box.innerHTML = `<strong>判定目标：${esc(targetTxt)}</strong><br/><span class="muted">脱敏地址：</span><code>${esc(dec.sanitized_url || '')}</code> · <span class="muted">${esc(dec.reason || '')}</span>`;
+    box.classList.remove('hidden');
   }));
 
   // Appearance Studio Events
@@ -2953,8 +3263,10 @@
       homeGrid.innerHTML = products.map((p) => {
         const t = p.traffic || {};
         const cli = p.cli_tool;
+        const desktop = p.desktop_tool;
+        const deskUpdMark = desktop && desktop.installed && desktop.update_available ? ' ↑' : '';
         const verPart = cli && cli.installed
-          ? `${cli.current_version || '已装'}${cli.update_available ? ' ↑' : ''}`
+          ? `${cli.current_version || '已装'}${cli.update_available || deskUpdMark ? ' ↑' : ''}`
           : (p.isolation_mode === 'isolated_home' ? 'HOME 沙盒' : '原生目录');
         const stDot = p.pack_enabled ? 'ok' : 'warn';
         const stText = p.pack_enabled ? '已护航' : '未开启';
@@ -2986,6 +3298,17 @@
           if (!cli.installed) cliBadge = '<span class="status-tag muted-tag">CLI 未安装</span>';
           else if (cli.update_available) cliBadge = `<span class="status-tag warn">CLI ${esc(cli.current_version)} → ${esc(cli.latest_version)}</span>`;
           else cliBadge = `<span class="status-tag pass">CLI ${esc(cli.current_version || '已安装')}</span>`;
+        }
+        const desktop = p.desktop_tool;
+        let desktopBadge = '';
+        if (desktop && desktop.installed) {
+          if (desktop.upgrading) {
+            desktopBadge = `<button type="button" class="status-tag warn prod-desktop-badge-btn" data-prod-act="go-updates" title="正在升级 Claude Desktop，点击查看进度"><span class="btn-spinner btn-spinner-xs" aria-hidden="true"></span><span>Desktop 升级中…</span></button>`;
+          } else if (desktop.update_available) {
+            desktopBadge = `<button type="button" class="status-tag warn prod-desktop-badge-btn" data-prod-act="upgrade-desktop" title="点击从官方源下载校验签名，自动重启原隔离窗口并升级 Claude Desktop">Desktop ${esc(desktop.current_version)} → ${esc(desktop.latest_version)} · 升级</button>`;
+          } else if (desktop.current_version) {
+            desktopBadge = `<span class="status-tag pass">Desktop ${esc(desktop.current_version)}</span>`;
+          }
         }
         const isoLabel = ISOLATION_MODE_LABELS[p.isolation_mode] || p.isolation_mode || '隔离模式';
         const isCreating = prodExpandedCreate === p.id;
@@ -3068,6 +3391,7 @@
                   <h3>${esc(p.name)}</h3>
                   <span class="status-tag muted-tag">${esc(isoLabel)}</span>
                   ${p.pack_required ? '<span class="status-tag pass">核心必选</span>' : ''}
+                  ${desktopBadge}
                   ${cliBadge}
                 </div>
                 <p class="muted" style="font-size:12px;">${esc(p.pack_desc || p.isolation_note || '')}</p>
@@ -3407,6 +3731,18 @@
       switchTab('accounts');
       return;
     }
+    if (act === 'go-updates') {
+      switchTab('integrations', 'cli');
+      return;
+    }
+    if (act === 'upgrade-desktop') {
+      switchTab('integrations', 'cli');
+      requestAnimationFrame(() => {
+        $('int-subnav-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      runCLIToolUpgrade('claude-desktop');
+      return;
+    }
     const prod = btn.dataset.product || '';
     if (act === 'toggle-profiles') {
       if (prodExpandedProfiles.has(prod)) prodExpandedProfiles.delete(prod);
@@ -3651,6 +3987,7 @@
   let cliToolsChecking = false;
 
   const CLI_METHOD_LABELS = {
+    app_bundle: 'macOS 应用',
     native: '官方原生',
     npm: 'npm',
     homebrew: 'Homebrew',
@@ -3729,7 +4066,7 @@
     const availItems = (cliUpdatesSummary?.items || []).filter((x) => x.update_available);
     if (availItems.length > 0) {
       const desc = availItems.map((x) => `${x.name} (${x.current_version} → ${x.latest_version})`).join('、');
-      txt.textContent = `检测到 ${availItems.length} 个本机 AI CLI 有可用更新：${desc}`;
+      txt.textContent = `检测到 ${availItems.length} 个本机 AI 客户端 / CLI 有可用更新：${desc}`;
       banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');
@@ -3784,11 +4121,16 @@
     const noteLine = t.note ? `<p class="cli-tool-note">${esc(t.note)}</p>` : '';
     const errLine = t.check_error ? `<p class="cli-tool-err">更新检查异常：${esc(t.check_error)}</p>` : '';
 
+    const iconName = t.id === 'claude-desktop' ? 'monitor' : 'terminal';
+    const progressLine = upgrading
+      ? `<div class="cli-tool-progress"><span class="btn-spinner btn-spinner-xs" aria-hidden="true"></span><span>${esc(t.progress_text || '正在准备升级…')}</span></div>`
+      : '';
+
     return `
       <article class="cli-tool-card${hasUpd ? ' has-update' : ''}${upgrading ? ' is-upgrading' : ''}${t.installed ? '' : ' st-missing'}" data-cli-tool="${esc(t.id)}">
         <div class="cli-tool-head">
           <div class="cli-tool-title">
-            <span class="int-ico nav-ico" data-icon="terminal"></span>
+            <span class="int-ico nav-ico" data-icon="${iconName}"></span>
             <div class="cli-tool-title-meta">
               <div class="cli-tool-name-row">
                 <h3 title="${esc(t.name)}">${esc(t.name)}</h3>
@@ -3801,7 +4143,7 @@
           </div>
         </div>
         <div class="cli-ver-row"><span class="cli-ver-pair">${verLine}</span>${statusBadge}</div>
-        ${pathLine}${wrapLine}${noteLine}${errLine}
+        ${progressLine}${pathLine}${wrapLine}${noteLine}${errLine}
       </article>`;
   }
 
@@ -3820,7 +4162,7 @@
     const metaEl = $('cli-tools-meta');
     if (metaEl) {
       const checkedStr = cliToolsData.checked_at ? `最近检查 ${fmtTime(cliToolsData.checked_at)}` : '尚未检查远端最新版本（点击右侧检查更新）';
-      const availStr = avail > 0 ? ` · 发现 ${avail} 个更新待升级` : (cliToolsData.checked_at ? ' · 本机已安装 CLI 均为最新' : '');
+      const availStr = avail > 0 ? ` · 发现 ${avail} 个更新待升级` : (cliToolsData.checked_at ? ' · 本机已安装客户端与 CLI 均为最新' : '');
       metaEl.textContent = `${checkedStr}${availStr}`;
     }
 
@@ -3867,7 +4209,7 @@
     if (resBox) {
       if (cliToolsResults.length) {
         resBox.classList.remove('hidden');
-        resBox.innerHTML = `<div class="int-results-head"><span class="muted">最近一次 CLI 升级输出（已自动脱敏）</span></div>` + cliToolsResults.map((r) => {
+        resBox.innerHTML = `<div class="int-results-head"><span class="muted">最近一次升级输出（已自动脱敏）</span></div>` + cliToolsResults.map((r) => {
           const cls = !r.ok ? 'err' : '';
           const tail = r.output_tail ? `<details class="cli-tool-log"><summary>查看命令输出 (${r.duration_ms || 0}ms)</summary><pre>${esc(r.output_tail)}</pre></details>` : '';
           return `<div class="line ${cls}"><div class="msg"><strong>${esc(r.name || r.id)}</strong>：${esc(r.message)}${tail}</div></div>`;
@@ -3932,6 +4274,17 @@
     cliToolsBusy += 1;
     renderCLITools(null, true);
 
+    const progressTimer = setInterval(async () => {
+      try {
+        const snap = await api('/api/cli-tools');
+        if (snap && Array.isArray(snap.tools)) {
+          renderCLITools(snap, true);
+        }
+      } catch {
+        // Ignore transient poll errors while upgrade runs.
+      }
+    }, 1200);
+
     let resp = null;
     try {
       resp = await api('/api/cli-tools/upgrade', {
@@ -3939,9 +4292,10 @@
         body: JSON.stringify({ tool: toolTarget }),
       });
     } catch (e) {
-      toast('CLI 升级失败: ' + e.message, 'err');
+      toast('升级失败: ' + e.message, 'err');
       return;
     } finally {
+      clearInterval(progressTimer);
       cliToolsUpgradingIDs.clear();
       cliToolsUpgradingAll = false;
       cliToolsBusy = Math.max(0, cliToolsBusy - 1);
@@ -3954,14 +4308,14 @@
     const failCount = results.filter((r) => !r.ok).length;
     const upgraded = results.filter((r) => r.upgraded).length;
     if (failCount > 0) {
-      toast(`部分 CLI 升级失败（${failCount} 项），详情见卡片下方日志`, 'err');
+      toast(`部分升级失败（${failCount} 项），详情见卡片下方日志`, 'err');
     } else if (upgraded > 0) {
-      toast(`升级完成：${upgraded} 个 CLI 已更新到最新版本`, 'ok');
+      toast(`升级完成：${upgraded} 项已更新到最新版本`, 'ok');
     } else {
-      toast(results[0]?.message || 'CLI 检查升级完成', 'ok');
+      toast(results[0]?.message || '检查升级完成', 'ok');
     }
-    // 同一轮强制重拉 CLI、工作台接入（含包装器恢复状态）与顶部全局状态
-    await Promise.all([loadCLITools(false, false), loadIntegrations(false), refreshAll()]);
+    // 同一轮强制重拉客户端/CLI、产品矩阵、工作台接入、账号进程 PID 与顶部全局状态
+    await Promise.all([loadCLITools(false, false), loadProductsOverview(true), loadIntegrations(false), loadAccounts(false), refreshAll()]);
   }
 
   $('btn-cli-tools-upgrade-all')?.addEventListener('click', () => runCLIToolUpgrade('all'));
@@ -3989,6 +4343,855 @@
     try { await navigator.clipboard.writeText(cmd); toast('已复制当前使用账号命令: ' + cmd, 'ok'); } catch { toast(cmd); }
   });
 
+  // --- Cloud Account & Multi-Device Sync (GitHub Private Repo + E2EE) ---
+  let cloudData = null;
+  let cloudAuthMode = 'gh';
+  let cloudPollTimer = null;
+  let cloudPollTargetMs = 0;
+  let cloudPollInFlight = false;
+  let cloudBusy = false;
+  let cloudDeviceDismissed = false;
+  let cloudVaultModalNew = true;
+
+  function generateRecoveryCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      throw new Error('当前环境不支持安全随机数生成，请手动输入强密码');
+    }
+    const groups = [];
+    for (let g = 0; g < 4; g += 1) {
+      let s = '';
+      for (let i = 0; i < 4; i += 1) {
+        s += alphabet[bytes[g * 4 + i] % alphabet.length];
+      }
+      groups.push(s);
+    }
+    return 'PC-' + groups.join('-');
+  }
+
+  function openCloudVaultModal(st) {
+    const modal = $('cloud-vault-modal');
+    if (!modal || !st || st.vault_unlocked) return;
+    const hasCanary = !!st.vault_has_canary;
+    cloudVaultModalNew = !hasCanary;
+    if ($('cvm-title')) {
+      $('cvm-title').textContent = hasCanary ? '最后一步：输入同步密码解锁' : '最后一步：设置云端同步密码';
+    }
+    if ($('cvm-sub')) {
+      $('cvm-sub').textContent = hasCanary
+        ? '检测到云端私有库已有加密保险箱，请输入首台设备设置的同步密码以恢复代理与 CLI 凭据'
+        : '设置一次即可端到端加密代理账密与 CLI 凭据，以后换新设备输入同一密码即可恢复';
+    }
+    if ($('cvm-pass-label')) {
+      $('cvm-pass-label').textContent = hasCanary
+        ? '云端同步密码（或此前生成的恢复码）'
+        : '设置同步密码（建议保存至 Apple 密码 / 1Password）';
+    }
+    if ($('cvm-gen-row')) $('cvm-gen-row').classList.toggle('hidden', hasCanary);
+    if ($('cvm-btn-submit')) $('cvm-btn-submit').textContent = hasCanary ? '解锁并同步本机' : '启用加密并立即同步';
+    if ($('cvm-pass-input')) {
+      $('cvm-pass-input').value = '';
+      $('cvm-pass-input').type = 'password';
+      $('cvm-pass-input').autocomplete = hasCanary ? 'current-password' : 'new-password';
+    }
+    if ($('cvm-btn-toggle-vis')) $('cvm-btn-toggle-vis').textContent = '显示';
+    if ($('cvm-gen-hint')) $('cvm-gen-hint').textContent = '无须记复杂密码，生成后请妥善留存';
+    modal.classList.remove('hidden');
+    setTimeout(() => $('cvm-pass-input')?.focus(), 60);
+  }
+
+  function closeCloudVaultModal() {
+    $('cloud-vault-modal')?.classList.add('hidden');
+  }
+
+  async function onCloudLoginSuccess(st) {
+    cloudDeviceDismissed = false;
+    stopCloudPoll();
+    renderCloud(st);
+    await refreshAll();
+    if (st && st.auth && st.auth.logged_in && !st.vault_unlocked) {
+      openCloudVaultModal(st);
+    } else if (st && st.auth && st.auth.logged_in) {
+      await runCloudSync('both');
+    }
+  }
+
+  function leaseBadgeHTML(acct) {
+    const l = acct && acct.remote_lease;
+    if (!l || !l.host_id) return '';
+    const localHost = (cloudData && cloudData.host_id) || '';
+    if (localHost && l.host_id === localHost) return '';
+    if (statusData && statusData.cloud_sync && !statusData.cloud_sync.logged_in) return '';
+    const title = `云端最近由设备 ${l.device_name || l.host_id} (${l.egress_ip || '未知 IP'}) 持有，点击前往接管`;
+    return `<button type="button" class="lease-warn-badge" data-jump-cloud="1" title="${esc(title)}">他机活跃 · ${esc(l.device_name || l.host_id)}</button>`;
+  }
+
+  function setCloudAuthMode(mode) {
+    cloudAuthMode = mode;
+    document.querySelectorAll('#cloud-auth-seg button[data-cauth]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cauth === mode);
+    });
+    ['gh', 'pat', 'device'].forEach((m) => {
+      $(`cloud-auth-${m}`)?.classList.toggle('hidden', m !== mode);
+    });
+  }
+
+  function stopCloudPoll() {
+    if (cloudPollTimer) {
+      clearTimeout(cloudPollTimer);
+      cloudPollTimer = null;
+    }
+    cloudPollTargetMs = 0;
+  }
+
+  function computeNextPollDelayMs(pf, retryAfterSec) {
+    if (retryAfterSec && retryAfterSec > 0) {
+      return Math.max(1000, retryAfterSec * 1000 + 250);
+    }
+    if (pf && pf.next_poll_at) {
+      const rem = Date.parse(pf.next_poll_at) - Date.now();
+      if (!Number.isNaN(rem)) {
+        return Math.max(1000, rem + 250);
+      }
+    }
+    return Math.max(6000, ((pf && pf.interval_sec) || 5) * 1000 + 1000);
+  }
+
+  function scheduleCloudPoll(delayMs, forceReplace) {
+    const ms = Math.max(1000, Math.round(delayMs || 6000));
+    const target = Date.now() + ms;
+    if (cloudPollTimer && !forceReplace && cloudPollTargetMs >= target - 500) {
+      return;
+    }
+    stopCloudPoll();
+    cloudPollTargetMs = target;
+    cloudPollTimer = setTimeout(() => {
+      cloudPollTimer = null;
+      cloudPollTargetMs = 0;
+      pollDeviceFlowOnce(false);
+    }, ms);
+  }
+
+  function renderCloud(st) {
+    cloudData = st;
+    if (!st) return;
+    const auth = st.auth || {};
+    const cfg = st.config || {};
+    const loggedIn = !!auth.logged_in;
+    const devices = st.devices || [];
+    const profiles = st.profiles || [];
+    const leases = st.leases || [];
+    const diffs = st.env_diffs || [];
+    const leaseByProf = Object.fromEntries(leases.map((l) => [l.profile, l]));
+
+    const isValidISO = (iso) => !!iso && !String(iso).startsWith('0001-');
+    if ($('nav-cloud-badge')) {
+      const warnCount = diffs.filter((d) => d.severity === 'warn').length;
+      if (!loggedIn) $('nav-cloud-badge').textContent = '未连';
+      else if (devices.length === 0) $('nav-cloud-badge').textContent = '待同步';
+      else $('nav-cloud-badge').textContent = warnCount > 0 ? `${devices.length}机·${warnCount}!` : `${devices.length}机`;
+    }
+    if ($('cloud-error-banner')) {
+      $('cloud-error-banner').classList.toggle('hidden', !st.last_error);
+      if ($('cloud-error-text')) $('cloud-error-text').textContent = st.last_error || '';
+    }
+    ['btn-cloud-sync-now', 'btn-cloud-push', 'btn-cloud-pull'].forEach((id) => {
+      $(id)?.classList.toggle('hidden', !loggedIn);
+      if ($(id)) $(id).disabled = cloudBusy || !!st.syncing;
+    });
+    if ($('btn-cloud-sync-now')) {
+      $('btn-cloud-sync-now').textContent = (cloudBusy || st.syncing) ? '同步中…' : '立即同步';
+    }
+
+    $('cloud-login-panel')?.classList.toggle('hidden', loggedIn);
+    $('cloud-profile-panel')?.classList.toggle('hidden', !loggedIn);
+    if ($('cloud-auth-tag')) {
+      $('cloud-auth-tag').textContent = loggedIn ? `@${auth.login}` : '未登录';
+      $('cloud-auth-tag').className = 'status-tag ' + (loggedIn ? 'ok-tag' : 'muted-tag');
+    }
+    if ($('cloud-device-name') && document.activeElement !== $('cloud-device-name')) {
+      $('cloud-device-name').value = cfg.device_name || st.device_name || '';
+    }
+    if ($('cloud-repo-name') && document.activeElement !== $('cloud-repo-name')) {
+      $('cloud-repo-name').value = cfg.repo_name || 'peaceclaude-sync';
+    }
+    if ($('cloud-client-id') && document.activeElement !== $('cloud-client-id')) {
+      $('cloud-client-id').value = cfg.github_client_id || '';
+    }
+    if ($('cloud-gh-hint')) {
+      $('cloud-gh-hint').innerHTML = st.gh_cli_available
+        ? '已检测到本机 <code>gh</code> CLI，可一键复用登录态并自动绑定私有仓库。'
+        : '未检测到本机 <code>gh</code> CLI；请先执行 <code>gh auth login</code>，或切换到 PAT 直连 / Device Flow。';
+    }
+    if ($('btn-cloud-login-gh')) $('btn-cloud-login-gh').disabled = !st.gh_cli_available || cloudBusy;
+
+    if (loggedIn) {
+      $('cloud-summary-line').textContent = `已连接 @${auth.login} · 私有库 ${auth.repo_owner}/${auth.repo_name} · 共 ${devices.length} 台设备 · ${st.vault_unlocked ? '保险箱已解锁' : '保险箱未解锁'}`;
+      if ($('cloud-user-avatar')) {
+        $('cloud-user-avatar').innerHTML = auth.avatar_url
+          ? `<img src="${esc(auth.avatar_url)}" alt="${esc(auth.login)}" />`
+          : esc((auth.login || 'G')[0].toUpperCase());
+      }
+      $('cloud-user-login').textContent = `@${auth.login}${auth.display_name ? ' · ' + auth.display_name : ''}`;
+      $('cloud-repo-privacy').textContent = auth.repo_private ? 'Private 私有库' : '风险: 非私有';
+      const repoURL = (auth.repo_html_url && auth.repo_html_url.startsWith('https://github.com/'))
+        ? auth.repo_html_url
+        : `https://github.com/${encodeURIComponent(auth.repo_owner || '')}/${encodeURIComponent(auth.repo_name || '')}`;
+      const repoLabel = `${auth.repo_owner}/${auth.repo_name} (${auth.branch || 'main'})`;
+      if ($('cloud-repo-link')) {
+        $('cloud-repo-link').href = repoURL;
+        $('cloud-repo-link').textContent = `${repoLabel} ↗`;
+        $('cloud-repo-link').title = repoURL;
+      }
+      if ($('btn-cloud-open-repo')) {
+        $('btn-cloud-open-repo').href = repoURL;
+        $('btn-cloud-open-repo').title = repoURL;
+      }
+      $('cloud-local-host').textContent = `${st.device_name} · ${st.host_id}`;
+      const methodMap = { gh_cli: '本机 gh CLI', pat: 'Personal Access Token', device_flow: 'OAuth Device Flow' };
+      $('cloud-auth-method').textContent = methodMap[auth.auth_method] || auth.auth_method || '—';
+      $('cloud-last-sync').textContent = isValidISO(st.last_sync_at) ? fmtTime(st.last_sync_at) : '尚未同步';
+    } else {
+      $('cloud-summary-line').textContent = '使用 GitHub 账号与本人私有仓库零后端加密同步多机 Profile、应用层指纹与静态出口';
+    }
+
+    // Device Flow pending card
+    const pf = st.pending_flow;
+    if (pf && pf.user_code && !loggedIn && !cloudDeviceDismissed) {
+      $('cloud-device-box')?.classList.remove('hidden');
+      $('btn-cloud-device-poll')?.classList.remove('hidden');
+      $('cloud-device-code').textContent = pf.user_code;
+      scheduleCloudPoll(computeNextPollDelayMs(pf, 0), false);
+    } else {
+      $('cloud-device-box')?.classList.add('hidden');
+      $('btn-cloud-device-poll')?.classList.add('hidden');
+      stopCloudPoll();
+    }
+
+    // Vault state
+    const unlocked = !!st.vault_unlocked;
+    if ($('cloud-vault-tag')) {
+      $('cloud-vault-tag').textContent = unlocked ? '已解锁' : (st.vault_has_canary ? '已锁定' : '待初始化');
+      $('cloud-vault-tag').className = 'status-tag ' + (unlocked ? 'ok-tag' : 'muted-tag');
+    }
+    $('cloud-vault-unlock-box')?.classList.toggle('hidden', unlocked);
+    $('cloud-vault-unlocked-box')?.classList.toggle('hidden', !unlocked);
+    if ($('cloud-vault-label')) {
+      $('cloud-vault-label').textContent = st.vault_has_canary
+        ? '输入既有主口令解锁 E2EE 保险箱（与首台设备设置的一致）'
+        : '设置 E2EE 主口令（用于本地加密代理账密与 CLI 凭据，不会上传明文）';
+    }
+    if ($('cloud-vault-unlocked-text')) {
+      $('cloud-vault-unlocked-text').textContent = auth.vault_persisted
+        ? '保险箱已解锁（派生密钥已 0600 本地保存，重启免输）'
+        : '保险箱已解锁（仅当前进程内存有效，重启需重输）';
+    }
+
+    // Sync toggles
+    if ($('cfg-cloud-auto')) $('cfg-cloud-auto').checked = cfg.auto_sync !== false;
+    if ($('cfg-cloud-upstream')) $('cfg-cloud-upstream').checked = cfg.sync_upstream_vault !== false;
+    if ($('cfg-cloud-cli')) $('cfg-cloud-cli').checked = cfg.sync_cli_creds_vault !== false;
+    if ($('cfg-cloud-rules')) $('cfg-cloud-rules').checked = cfg.sync_shared_rules !== false;
+    if ($('cfg-cloud-proxy')) $('cfg-cloud-proxy').checked = cfg.use_proxy_for_github !== false;
+
+    // Diffs & Devices Radar
+    if ($('cloud-devices-count')) $('cloud-devices-count').textContent = `${devices.length} 台`;
+    if ($('cloud-diffs-list')) {
+      $('cloud-diffs-list').classList.toggle('hidden', diffs.length === 0);
+      $('cloud-diffs-list').innerHTML = diffs.map((d) => `
+        <div class="cloud-diff-item ${d.severity === 'warn' ? 'is-warn' : ''}">
+          <strong>${esc(d.title)}</strong>
+          <div class="muted" style="font-size:12px; margin-top:2px;">${esc(d.detail)}</div>
+        </div>`).join('');
+    }
+    if ($('cloud-devices-grid')) {
+      if (!devices.length) {
+        $('cloud-devices-grid').innerHTML = '<p class="muted">暂无已同步设备快照。登录后点击右上角「立即同步」即可上报本机环境。</p>';
+      } else {
+        $('cloud-devices-grid').innerHTML = devices.map((d) => {
+          const isSelf = d.host_id === st.host_id;
+          const env = d.env || {};
+          const pills = [
+            `<span class="cloud-pill ${env.gate_open ? 'ok' : 'warn'}">${env.gate_open ? '门禁放行' : '门禁锁定'}</span>`,
+            `<span class="cloud-pill ${env.pac_matches_peace ? 'ok' : ''}">${env.pac_matches_peace ? 'PAC 已护航' : 'PAC 未绑'}</span>`,
+            `<span class="cloud-pill ${env.pf_shield_installed ? 'ok' : ''}">${env.pf_shield_installed ? 'pf 已装' : 'pf 未装'}</span>`,
+            env.clash_detected ? '<span class="cloud-pill">Clash</span>' : '',
+            env.corporate_vpn_active ? '<span class="cloud-pill warn">企业 VPN</span>' : '',
+            env.has_claude_cli ? '<span class="cloud-pill ok">CLI</span>' : '',
+            env.has_desktop_app ? '<span class="cloud-pill ok">Desktop</span>' : '',
+          ].filter(Boolean).join('');
+          const verText = Object.entries(env.cli_versions || {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—';
+          return `
+            <div class="cloud-dev-card ${isSelf ? 'is-self' : ''}">
+              <div class="cloud-dev-head">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+                    <strong class="name-ellipsis" title="${esc(d.device_name)}">${esc(d.device_name)}</strong>
+                    ${isSelf ? '<span class="active-use-badge">当前设备</span>' : ''}
+                  </div>
+                  <div class="muted mono" style="font-size:11.5px;">${esc(d.os)}/${esc(d.arch)} · v${esc(d.app_version || '—')} · ${esc(d.host_id)}</div>
+                </div>
+                ${!isSelf ? `<button class="btn btn-danger-ghost btn-sm" data-cloud-rm-dev="${esc(d.host_id)}" type="button">移除</button>` : ''}
+              </div>
+              <div class="kv-list" style="font-size:12px;">
+                <div class="kv-row"><span>出口 IP</span><code class="mono">${esc(env.egress_ip || '—')} ${env.egress_country ? '(' + esc(env.egress_country) + ')' : ''}</code></div>
+                <div class="kv-row"><span>活跃档案</span><code class="mono">${esc(d.active_profile || '—')}</code></div>
+                <div class="kv-row"><span>CLI 版本</span><span class="mono name-ellipsis" title="${esc(verText)}">${esc(verText)}</span></div>
+                <div class="kv-row"><span>最近上报</span><span class="mono">${d.updated_at ? esc(fmtTime(d.updated_at)) : '—'}</span></div>
+              </div>
+              <div class="cloud-dev-pills">${pills}</div>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    // Shared Profiles & Leases
+    if ($('cloud-profiles-count')) $('cloud-profiles-count').textContent = `${profiles.length} 个`;
+    if ($('cloud-profiles-list')) {
+      if (!profiles.length) {
+        $('cloud-profiles-list').innerHTML = '<p class="muted">暂无已同步共享档案。</p>';
+      } else {
+        $('cloud-profiles-list').innerHTML = profiles.map((p) => {
+          const lease = leaseByProf[p.name];
+          const heldByOther = lease && lease.host_id && lease.host_id !== st.host_id;
+          const heldBySelf = lease && lease.host_id === st.host_id;
+          const fp = p.fingerprint || {};
+          const midShort = fp.cli_machine_id ? fp.cli_machine_id.slice(0, 12) + '…' : '—';
+          const antShort = fp.desktop_ant_id ? fp.desktop_ant_id.slice(0, 12) + '…' : '—';
+          return `
+            <div class="cloud-prof-row">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong class="name-ellipsis" title="${esc(p.display_name || p.name)}">${esc(p.display_name || p.name)}</strong>
+                  <code class="mono" style="font-size:11.5px; color:var(--muted);">@${esc(p.name)}</code>
+                  ${heldBySelf ? '<span class="status-tag ok-tag">本机持有</span>' : ''}
+                  ${heldByOther ? `<span class="status-tag warn-tag">他机活跃 · ${esc(lease.device_name || lease.host_id)}</span>` : ''}
+                  ${!lease ? '<span class="status-tag muted-tag">未占租约</span>' : ''}
+                  ${p.has_cli_creds_vault ? '<span class="cloud-pill ok">含加密 CLI 凭据</span>' : ''}
+                </div>
+                <div class="muted mono" style="font-size:11.5px; margin-top:4px;">
+                  预期 IP: ${esc(p.expected_ip || '继承全局')} · 时区: ${esc(p.timezone || '随出口')} · machineID: ${esc(midShort)} · ant-did: ${esc(antShort)}
+                </div>
+              </div>
+              <div class="btn-row" style="flex-shrink:0;">
+                ${heldByOther || !lease ? `<button class="btn btn-secondary btn-sm" data-cloud-claim="${esc(p.name)}" type="button">接管到本机</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+      }
+    }
+  }
+
+  async function loadCloud() {
+    try { renderCloud(await api('/api/cloud/status')); } catch (e) { toast('读取云同步状态失败: ' + e.message, 'err'); }
+  }
+
+  async function runCloudSync(direction) {
+    if (cloudBusy) return;
+    cloudBusy = true;
+    if (cloudData) renderCloud(cloudData);
+    try {
+      const resp = await api('/api/cloud/sync', {
+        method: 'POST',
+        body: JSON.stringify({ direction: direction || 'both', claim_active: direction !== 'pull' }),
+      });
+      if (resp.status) renderCloud(resp.status);
+      const rep = resp.report || {};
+      const warnN = (rep.warnings || []).length;
+      toast(warnN > 0 ? `同步完成（有 ${warnN} 条提醒，见详情）` : `同步完成：${rep.devices_count || 0} 台设备 · 推 ${(rep.profiles_pushed || []).length} / 拉 ${(rep.profiles_pulled || []).length}`, warnN > 0 ? 'warn' : 'ok');
+      await Promise.all([refreshAll(), loadAccounts(false)]);
+    } catch (e) {
+      toast('同步失败: ' + e.message, 'err');
+      await loadCloud();
+    } finally {
+      cloudBusy = false;
+      if (cloudData) renderCloud(cloudData);
+    }
+  }
+
+  document.querySelectorAll('#cloud-auth-seg button[data-cauth]').forEach((btn) => {
+    btn.addEventListener('click', () => setCloudAuthMode(btn.dataset.cauth));
+  });
+  async function startGitHubDeviceFlow(customClientID) {
+    cloudDeviceDismissed = false;
+    cloudBusy = true;
+    const btn = $('btn-cloud-oneclick-github');
+    if (btn) btn.disabled = true;
+    try {
+      const pf = await api('/api/cloud/auth/device/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          client_id: customClientID || '',
+          repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
+          device_name: $('cloud-device-name')?.value.trim() || '',
+          open_browser: true,
+        }),
+      });
+      if ($('cloud-device-status')) {
+        const parts = [];
+        parts.push(pf.code_copied ? '授权码已复制到剪贴板' : '请点击下方按钮复制授权码');
+        parts.push(pf.browser_opened ? '已尝试打开 GitHub 授权页' : '请点击「重新打开 GitHub 授权页」');
+        $('cloud-device-status').textContent = parts.join('，') + '，等待确认中…';
+      }
+      toast(pf.code_copied ? `授权码 ${pf.user_code} 已复制，请在浏览器粘贴授权` : `已生成授权码 ${pf.user_code}`, 'ok');
+      await loadCloud();
+      scheduleCloudPoll(computeNextPollDelayMs(pf, 0), true);
+    } catch (e) {
+      toast('发起 GitHub 授权失败: ' + e.message, 'err');
+    } finally {
+      cloudBusy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  $('btn-cloud-oneclick-github')?.addEventListener('click', () => startGitHubDeviceFlow(''));
+  $('btn-cloud-device-start')?.addEventListener('click', () => startGitHubDeviceFlow($('cloud-client-id')?.value.trim() || ''));
+  $('btn-cloud-device-copy')?.addEventListener('click', async () => {
+    const code = $('cloud-device-code')?.textContent?.trim() || '';
+    if (!code || code === '----') return;
+    try { await navigator.clipboard.writeText(code); toast('已复制授权码: ' + code, 'ok'); } catch { toast(code); }
+  });
+  $('btn-cloud-device-open')?.addEventListener('click', async () => {
+    try {
+      await api('/api/cloud/open-device-url', { method: 'POST', body: '{}' });
+      toast('已在系统浏览器打开 GitHub 授权页', 'ok');
+    } catch (e) {
+      toast('打开浏览器失败: ' + e.message, 'err');
+    }
+  });
+  $('btn-cloud-device-cancel')?.addEventListener('click', async () => {
+    cloudDeviceDismissed = true;
+    stopCloudPoll();
+    $('cloud-device-box')?.classList.add('hidden');
+    try {
+      renderCloud(await api('/api/cloud/auth/device/cancel', { method: 'POST', body: '{}' }));
+    } catch {}
+  });
+
+  $('btn-cloud-login-gh')?.addEventListener('click', async () => {
+    cloudBusy = true;
+    try {
+      const st = await api('/api/cloud/auth/gh-cli', {
+        method: 'POST',
+        body: JSON.stringify({
+          repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
+          device_name: $('cloud-device-name')?.value.trim() || '',
+        }),
+      });
+      toast(`已登录 @${st.auth?.login}，私有库已就绪`, 'ok');
+      await onCloudLoginSuccess(st);
+    } catch (e) {
+      toast('gh 登录失败: ' + e.message, 'err');
+    } finally { cloudBusy = false; if (cloudData) renderCloud(cloudData); }
+  });
+  $('btn-cloud-login-pat')?.addEventListener('click', async () => {
+    const token = $('cloud-pat-input')?.value.trim() || '';
+    if (!token) { toast('请输入 GitHub PAT', 'err'); return; }
+    cloudBusy = true;
+    try {
+      const st = await api('/api/cloud/auth/pat', {
+        method: 'POST',
+        body: JSON.stringify({
+          token,
+          repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
+          device_name: $('cloud-device-name')?.value.trim() || '',
+        }),
+      });
+      if ($('cloud-pat-input')) $('cloud-pat-input').value = '';
+      toast(`已登录 @${st.auth?.login}，私有库已就绪`, 'ok');
+      await onCloudLoginSuccess(st);
+    } catch (e) {
+      toast('PAT 登录失败: ' + e.message, 'err');
+    } finally { cloudBusy = false; if (cloudData) renderCloud(cloudData); }
+  });
+  async function pollDeviceFlowOnce(manualClick) {
+    if (cloudPollInFlight) return;
+    cloudPollInFlight = true;
+    try {
+      const resp = await api('/api/cloud/auth/device/poll', { method: 'POST', body: '{}' });
+      if (resp.authorized && resp.status) {
+        stopCloudPoll();
+        toast(`欢迎 @${resp.status.auth?.login}！GitHub 授权成功`, 'ok');
+        await onCloudLoginSuccess(resp.status);
+        return;
+      }
+      if (resp.status) renderCloud(resp.status);
+      const retrySec = Number(resp.retry_after_sec || 0);
+      const pf = resp.status && resp.status.pending_flow;
+      if (pf && !cloudDeviceDismissed) {
+        scheduleCloudPoll(computeNextPollDelayMs(pf, retrySec), true);
+      }
+      if ($('cloud-device-status')) {
+        const waitHint = retrySec > 0 ? `（${retrySec} 秒后自动检查）` : '';
+        if (resp.state === 'waiting_interval') {
+          $('cloud-device-status').textContent = `正在遵循 GitHub 限频冷却${waitHint}，授权完成后会自动进入下一步…`;
+          if (manualClick) toast(`GitHub 限频保护中，${retrySec || 5} 秒后自动检查`, 'ok');
+        } else if (resp.state === 'slow_down') {
+          $('cloud-device-status').textContent = `已自动调慢轮询防限频${waitHint}，请稍候…`;
+        } else if (resp.state === 'authorization_pending') {
+          $('cloud-device-status').textContent = `正在等待你在浏览器点击 Authorize${waitHint}…`;
+        } else {
+          $('cloud-device-status').textContent = `状态: ${resp.state || '等待确认'}${waitHint}…`;
+        }
+      }
+    } catch (e) {
+      stopCloudPoll();
+      toast('设备授权失败: ' + e.message, 'err');
+    } finally {
+      cloudPollInFlight = false;
+    }
+  }
+  $('btn-cloud-device-poll')?.addEventListener('click', () => pollDeviceFlowOnce(true));
+
+  // One-step Vault Setup / Unlock Guided Modal
+  $('cvm-btn-close')?.addEventListener('click', closeCloudVaultModal);
+  $('cvm-btn-toggle-vis')?.addEventListener('click', () => {
+    const inp = $('cvm-pass-input');
+    const btn = $('cvm-btn-toggle-vis');
+    if (!inp || !btn) return;
+    const isPwd = inp.type === 'password';
+    inp.type = isPwd ? 'text' : 'password';
+    btn.textContent = isPwd ? '隐藏' : '显示';
+  });
+  $('cvm-btn-gen-code')?.addEventListener('click', async () => {
+    try {
+      const code = generateRecoveryCode();
+      const inp = $('cvm-pass-input');
+      if (inp) {
+        inp.value = code;
+        inp.type = 'text';
+      }
+      if ($('cvm-btn-toggle-vis')) $('cvm-btn-toggle-vis').textContent = '隐藏';
+      let copied = false;
+      try { await navigator.clipboard.writeText(code); copied = true; } catch {}
+      if ($('cvm-gen-hint')) {
+        $('cvm-gen-hint').textContent = copied ? '已生成并复制到剪贴板，请存好！' : '已生成，请手动复制保存！';
+      }
+      toast(copied ? '已生成强恢复码并复制到剪贴板' : '已生成强恢复码，请复制留存', 'ok');
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  });
+  $('cvm-btn-skip')?.addEventListener('click', async () => {
+    closeCloudVaultModal();
+    await runCloudSync('both');
+  });
+  $('form-cloud-vault-modal')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const passphrase = $('cvm-pass-input')?.value || '';
+    if (!passphrase) { toast('请输入同步密码', 'err'); return; }
+    const submitBtn = $('cvm-btn-submit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在加密并同步…';
+    }
+    try {
+      const st = await api('/api/cloud/vault/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ passphrase, persist_key: !!$('cvm-persist')?.checked }),
+      });
+      if ($('cvm-pass-input')) $('cvm-pass-input').value = '';
+      renderCloud(st);
+      closeCloudVaultModal();
+      const claimActive = cloudVaultModalNew;
+      const syncResp = await api('/api/cloud/sync', {
+        method: 'POST',
+        body: JSON.stringify({ direction: 'both', claim_active: claimActive }),
+      });
+      if (syncResp.status) renderCloud(syncResp.status);
+      toast('加密保险箱已启用，首次全量同步已完成！', 'ok');
+      await Promise.all([refreshAll(), loadAccounts(false)]);
+    } catch (e) {
+      toast('同步密码验证失败: ' + e.message, 'err');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = cloudVaultModalNew ? '启用加密并立即同步' : '解锁并同步本机';
+      }
+    }
+  });
+  $('btn-cloud-logout')?.addEventListener('click', async () => {
+    try {
+      renderCloud(await api('/api/cloud/auth/logout', { method: 'POST', body: '{}' }));
+      toast('已退出 GitHub 云同步会话', 'ok');
+      await refreshAll();
+    } catch (e) { toast('退出失败: ' + e.message, 'err'); }
+  });
+  $('btn-cloud-vault-unlock')?.addEventListener('click', async () => {
+    const passphrase = $('cloud-vault-pass')?.value || '';
+    if (!passphrase) { toast('请输入主口令', 'err'); return; }
+    try {
+      const st = await api('/api/cloud/vault/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ passphrase, persist_key: !!$('cloud-vault-persist')?.checked }),
+      });
+      if ($('cloud-vault-pass')) $('cloud-vault-pass').value = '';
+      renderCloud(st);
+      toast('E2EE 加密保险箱已解锁', 'ok');
+      await refreshAll();
+    } catch (e) { toast('解锁失败: ' + e.message, 'err'); }
+  });
+  $('btn-cloud-vault-lock')?.addEventListener('click', async () => {
+    try {
+      renderCloud(await api('/api/cloud/vault/lock', { method: 'POST', body: '{}' }));
+      toast('保险箱已锁定', 'ok');
+      await refreshAll();
+    } catch (e) { toast('锁定失败: ' + e.message, 'err'); }
+  });
+  $('btn-cloud-save-policy')?.addEventListener('click', async () => {
+    try {
+      const st = await api('/api/cloud/repo/setup', {
+        method: 'POST',
+        body: JSON.stringify({
+          device_name: $('cloud-device-name')?.value.trim() || '',
+          auto_sync: !!$('cfg-cloud-auto')?.checked,
+          sync_upstream_vault: !!$('cfg-cloud-upstream')?.checked,
+          sync_cli_creds_vault: !!$('cfg-cloud-cli')?.checked,
+          sync_shared_rules: !!$('cfg-cloud-rules')?.checked,
+          use_proxy_for_github: !!$('cfg-cloud-proxy')?.checked,
+        }),
+      });
+      renderCloud(st);
+      toast('同步策略已保存', 'ok');
+    } catch (e) { toast('保存失败: ' + e.message, 'err'); }
+  });
+  $('btn-cloud-sync-now')?.addEventListener('click', () => runCloudSync('both'));
+  $('btn-cloud-push')?.addEventListener('click', () => runCloudSync('push'));
+  $('btn-cloud-pull')?.addEventListener('click', () => runCloudSync('pull'));
+  $('cloud-devices-grid')?.addEventListener('click', async (ev) => {
+    const rm = ev.target.closest('[data-cloud-rm-dev]');
+    if (!rm) return;
+    try {
+      renderCloud(await api('/api/cloud/device/remove', { method: 'POST', body: JSON.stringify({ host_id: rm.dataset.cloudRmDev }) }));
+      toast('已移除远端设备快照', 'ok');
+      await refreshAll();
+    } catch (e) { toast('移除失败: ' + e.message, 'err'); }
+  });
+  $('cloud-profiles-list')?.addEventListener('click', async (ev) => {
+    const claim = ev.target.closest('[data-cloud-claim]');
+    if (!claim) return;
+    try {
+      const resp = await api('/api/cloud/lease/claim', { method: 'POST', body: JSON.stringify({ profile: claim.dataset.cloudClaim }) });
+      if (resp.status) renderCloud(resp.status);
+      toast(`已接管档案 ${claim.dataset.cloudClaim} 到本机`, 'ok');
+      await Promise.all([refreshAll(), loadAccounts(false)]);
+    } catch (e) { toast('接管失败: ' + e.message, 'err'); }
+  });
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-jump-cloud]')) {
+      switchTab('cloud');
+    }
+  });
+
+  // ===== 总览与引导起始页 + 隐私暴露面透视 + Claude Code 隐私开关 =====
+  function renderGuideHeroFromStatus(s) {
+    if (!s) return;
+    const g = s.gate || {};
+    const ip = (g.last_good && g.last_good.egress_ip) || (g.last_probe && g.last_probe.egress_ip) || '—';
+    const ps = s.privacy_summary || latestPrivacySummary || {};
+    if ($('guide-egress-ip')) $('guide-egress-ip').textContent = ip;
+    if ($('guide-telemetry-blocked')) $('guide-telemetry-blocked').textContent = String(ps.telemetry_blocked_total ?? (s.stats?.blocked_telemetry || 0));
+    if ($('guide-privacy-count') && ps.total_count) $('guide-privacy-count').textContent = `${ps.enabled_count}/${ps.total_count} 项`;
+    if ($('guide-port-status')) {
+      $('guide-port-status').textContent = ps.port_7890_clean === false ? '暴露需改' : '未暴露';
+      $('guide-port-status').style.color = ps.port_7890_clean === false ? 'var(--amber)' : 'var(--green)';
+    }
+    const gateBadge = $('guide-gate-badge');
+    if (gateBadge) {
+      gateBadge.className = g.open ? 'status-tag pass' : 'status-tag fail';
+      gateBadge.textContent = g.open ? `静态出口放行 · ${ip}` : 'Fail-Closed 门禁已锁定';
+    }
+    const sigBadge = $('guide-sig-badge');
+    if (sigBadge) {
+      if (ps.official_signature_supported) {
+        sigBadge.className = ps.official_signature_ok ? 'status-tag pass' : 'status-tag warn';
+        sigBadge.textContent = ps.official_signature_ok ? '官方原版签名完整' : 'Desktop 签名需关注';
+      } else {
+        sigBadge.className = 'status-tag muted-tag';
+        sigBadge.textContent = '零篡改原版运行';
+      }
+    }
+    const privBadge = $('guide-privacy-badge');
+    if (privBadge && ps.total_count) {
+      privBadge.className = ps.enabled_count >= 5 ? 'status-tag pass' : 'status-tag warn';
+      privBadge.textContent = `隐私开关 ${ps.enabled_count}/${ps.total_count}`;
+    }
+    if (latestExposureData) {
+      renderGuideShieldGrid(latestExposureData.exposure?.items || []);
+    }
+  }
+
+  function renderGuideShieldGrid(items) {
+    const guideGrid = $('guide-shield-grid');
+    if (!guideGrid) return;
+    const hasStatus = !!(statusData && statusData.gate);
+    const gateOpen = !!(hasStatus && statusData.gate.open);
+    const gateCard = !hasStatus
+      ? {
+          title: '静态 IP Fail-Closed 门禁',
+          status: 'boundary',
+          badge: '探测中',
+          desc: '正在获取网关出口门禁状态…',
+        }
+      : {
+          title: '静态 IP Fail-Closed 门禁',
+          status: gateOpen ? 'protected' : 'warning',
+          badge: gateOpen ? '已放行' : '已锁定',
+          desc: gateOpen
+            ? `所有受护 AI 流量强制走已校验静态 IP（${statusData?.gate?.last_good?.egress_ip || '—'}），绝不回退直连。`
+            : '出口异常或处于手动熔断状态，已切断 AI 直连路径防止暴露真实 IP。',
+        };
+    const cards = [
+      gateCard,
+      ...(items || []).slice(0, 5).map((it) => ({
+        title: it.title,
+        status: it.status,
+        badge: it.value,
+        desc: it.detail,
+      })),
+    ];
+    guideGrid.innerHTML = cards.map((c) => {
+      const cls = c.status === 'protected' ? 'protected' : (c.status === 'warning' ? 'warning' : 'boundary');
+      const tcls = c.status === 'protected' ? 'pass' : (c.status === 'warning' ? 'warn' : 'muted-tag');
+      return `<div class="guide-shield-card ${cls}">
+        <div class="guide-shield-head"><strong>${esc(c.title)}</strong><span class="status-tag ${tcls}">${esc(c.badge)}</span></div>
+        <p>${esc(c.desc)}</p>
+      </div>`;
+    }).join('');
+  }
+
+  function renderExposureAndPrivacy(payload) {
+    if (!payload) return;
+    latestExposureData = payload;
+    const exp = payload.exposure || {};
+    const cfg = payload.config || {};
+    const sync = payload.privacy_sync || {};
+    const desired = sync.desired || {};
+
+    if ($('priv-disable-telemetry')) $('priv-disable-telemetry').checked = desired.disable_telemetry !== undefined ? !!desired.disable_telemetry : cfg.disable_telemetry !== false;
+    if ($('priv-disable-error')) $('priv-disable-error').checked = desired.disable_error_reporting !== undefined ? !!desired.disable_error_reporting : cfg.disable_error_reporting !== false;
+    if ($('priv-disable-survey')) $('priv-disable-survey').checked = desired.disable_feedback_survey !== undefined ? !!desired.disable_feedback_survey : cfg.disable_feedback_survey !== false;
+    if ($('priv-disable-feedback')) $('priv-disable-feedback').checked = desired.disable_feedback_command !== undefined ? !!desired.disable_feedback_command : cfg.disable_feedback_command !== false;
+    if ($('priv-strip-host-fp')) $('priv-strip-host-fp').checked = desired.strip_host_fingerprints !== undefined ? !!desired.strip_host_fingerprints : cfg.strip_host_fingerprints !== false;
+    if ($('priv-disable-nonessential')) $('priv-disable-nonessential').checked = !!(desired.disable_nonessential_traffic ?? cfg.disable_nonessential_traffic);
+
+    if ($('privacy-matrix-tag')) {
+      const en = Number(exp.privacy_enabled_count || 0);
+      const tot = Number(exp.privacy_total_count || 6);
+      $('privacy-matrix-tag').className = en >= 5 ? 'status-tag pass' : 'status-tag warn';
+      $('privacy-matrix-tag').textContent = `已启用 ${en}/${tot}`;
+    }
+    if ($('privacy-sync-summary')) {
+      const profs = sync.profiles || [];
+      if (sync.errors > 0) {
+        $('privacy-sync-summary').textContent = `已同步 ${sync.synced || 0}/${profs.length} 个档案，${sync.errors} 个 JSON 异常未覆盖`;
+      } else {
+        $('privacy-sync-summary').textContent = `已覆盖 ${profs.length} 个隔离档案 settings.json（关闭项删除键）`;
+      }
+    }
+
+    const items = exp.items || [];
+    const listEl = $('exposure-items-list');
+    if (listEl) {
+      if (!items.length) {
+        listEl.innerHTML = '<p class="muted">暂无扫描结果</p>';
+      } else {
+        listEl.innerHTML = items.map((it) => {
+          const stCls = it.status === 'protected' ? 'protected' : (it.status === 'warning' ? 'warning' : 'boundary');
+          const tagCls = it.status === 'protected' ? 'pass' : (it.status === 'warning' ? 'warn' : 'muted-tag');
+          const tagTxt = it.status === 'protected' ? '已保护' : (it.status === 'warning' ? '需关注' : '边界说明');
+          return `<div class="exposure-row ${stCls}">
+            <div class="exposure-row-head">
+              <strong>${esc(it.title)}</strong>
+              <span class="status-tag ${tagCls}">${esc(it.value || tagTxt)}</span>
+            </div>
+            <p>${esc(it.detail)}</p>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    renderGuideShieldGrid(items);
+  }
+
+  async function loadPrivacyExposure(force = false) {
+    try {
+      const payload = await api(`/api/privacy/exposure${force ? '?refresh=1' : ''}`);
+      renderExposureAndPrivacy(payload);
+    } catch (e) {
+      toast('读取暴露面自检失败: ' + e.message, 'err');
+    }
+  }
+
+  async function loadGuideOverview(force = false) {
+    try {
+      const [docRes] = await Promise.all([
+        api('/api/doctor').catch(() => null),
+        loadPrivacyExposure(force),
+      ]);
+      if (docRes) {
+        const score = docRes.score ?? '--';
+        if ($('guide-score-num')) $('guide-score-num').textContent = String(score);
+        if ($('guide-score-label')) {
+          $('guide-score-label').textContent = docRes.grade === 'safe' ? '环境安全' : (docRes.grade === 'caution' ? '可再加固' : '存在风险');
+        }
+        const ring = document.querySelector('.guide-hero-ring');
+        if (ring) {
+          ring.className = 'guide-hero-ring' + (docRes.grade === 'safe' ? '' : (docRes.grade === 'caution' ? ' warn' : ' bad'));
+        }
+      }
+      if (statusData) renderGuideHeroFromStatus(statusData);
+    } catch (e) {
+      toast('刷新总览状态失败: ' + e.message, 'err');
+    }
+  }
+
+  // Guide events
+  const skipGuideChk = $('chk-skip-guide');
+  if (skipGuideChk) {
+    try { skipGuideChk.checked = localStorage.getItem('peaceclaude_skip_guide') === '1'; } catch {}
+    skipGuideChk.addEventListener('change', () => {
+      try { localStorage.setItem('peaceclaude_skip_guide', skipGuideChk.checked ? '1' : '0'); } catch {}
+    });
+  }
+  $('btn-guide-refresh')?.addEventListener('click', () => withBtnBusy($('btn-guide-refresh'), '扫描中…', async () => {
+    await Promise.all([refreshAll(), loadGuideOverview(true)]);
+    toast('保护状态与暴露面已重新扫描', 'ok');
+  }));
+  $('btn-guide-top-go')?.addEventListener('click', () => switchTab('accounts'));
+  $('btn-guide-enter-accounts')?.addEventListener('click', () => switchTab('accounts'));
+  $('btn-guide-go-security')?.addEventListener('click', () => switchTab('security'));
+  $('btn-guide-go-cloud')?.addEventListener('click', () => switchTab('cloud'));
+  document.querySelectorAll('[data-guide-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.guideJump));
+  });
+
+  // Security privacy controls
+  $('btn-refresh-exposure')?.addEventListener('click', () => withBtnBusy($('btn-refresh-exposure'), '扫描中…', async () => {
+    await loadPrivacyExposure(true);
+    await refreshAll();
+    toast('设备与隐私暴露面扫描完成', 'ok');
+  }));
+  $('btn-save-claude-privacy')?.addEventListener('click', () => withBtnBusy($('btn-save-claude-privacy'), '同步中…', async () => {
+    const resp = await api('/api/privacy/claude-code', {
+      method: 'POST',
+      body: JSON.stringify({
+        disable_telemetry: !!$('priv-disable-telemetry')?.checked,
+        disable_error_reporting: !!$('priv-disable-error')?.checked,
+        disable_feedback_survey: !!$('priv-disable-survey')?.checked,
+        disable_feedback_command: !!$('priv-disable-feedback')?.checked,
+        strip_host_fingerprints: !!$('priv-strip-host-fp')?.checked,
+        disable_nonessential_traffic: !!$('priv-disable-nonessential')?.checked,
+      }),
+    });
+    renderExposureAndPrivacy(resp);
+    await Promise.all([refreshAll(), loadDoctor()]);
+    toast(resp.warning ? ('已保存（部分警告）: ' + resp.warning) : '已保存隐私开关并同步到全部隔离档案', resp.warning ? 'warn' : 'ok');
+  }));
+
   // Boot & Theme Hydration
   try {
     const cached = localStorage.getItem('peaceclaude_appearance');
@@ -4002,8 +5205,11 @@
 
   api('/api/appearance').then((app) => applyAppearance(app)).catch(() => applyAppearance());
 
-  const initialHash = (location.hash || '#accounts').replace(/^#/, '');
-  switchTab(initialHash || 'accounts');
+  let skipGuidePref = false;
+  try { skipGuidePref = localStorage.getItem('peaceclaude_skip_guide') === '1'; } catch {}
+  const rawInitialHash = (location.hash || '').replace(/^#/, '');
+  const initialTab = rawInitialHash || (skipGuidePref ? 'accounts' : 'guide');
+  switchTab(initialTab);
   refreshAll();
   setInterval(refreshAll, 5000);
 })();

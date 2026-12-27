@@ -295,3 +295,75 @@ func TestGateUpdateConfigAndSetOnStateChange(t *testing.T) {
 		t.Fatalf("expected manual lock state change event, got %+v", events)
 	}
 }
+
+func TestGateTransientConfirmRecoversWithoutSeveringConns(t *testing.T) {
+	t.Setenv("PEACECLAUDE_HOME", t.TempDir())
+	cfg := config.Default()
+	cfg.Egress.ExpectedIP = "198.51.100.10"
+	cfg.Egress.AllowedCountries = []string{"US"}
+
+	gate := NewGate(cfg)
+	if gate.transientConfirmDelay != 1500*time.Millisecond {
+		t.Fatalf("expected default transientConfirmDelay=1500ms, got %s", gate.transientConfirmDelay)
+	}
+	gate.SetTransientConfirmDelay(5 * time.Millisecond)
+
+	var transitions []bool
+	gate.SetOnStateChange(func(open bool, _ string, _ ProbeResult) {
+		transitions = append(transitions, open)
+	})
+
+	callIdx := 0
+	gate.SetProbeFunc(func(_ context.Context, _ *config.Config) ProbeResult {
+		callIdx++
+		switch callIdx {
+		case 1:
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: true, EgressIP: "198.51.100.10", Country: "US"}
+		case 2:
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: false, FailureReason: "upstream probe failed: context deadline exceeded"}
+		case 3:
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: false, FailureReason: "upstream probe failed: i/o timeout"}
+		case 4:
+			// Confirmation re-probe succeeds immediately after transient VPN jitter!
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: true, EgressIP: "198.51.100.10", Country: "US"}
+		case 5:
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: false, FailureReason: "upstream probe failed: timeout 1"}
+		case 6:
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: false, FailureReason: "upstream probe failed: timeout 2"}
+		default:
+			// Confirmation re-probe catches real IP mismatch -> MUST lock immediately.
+			return ProbeResult{CheckedAt: time.Now().UTC(), OK: true, EgressIP: "203.0.113.99", Country: "US"}
+		}
+	})
+
+	// Initial open.
+	if res := gate.Check(context.Background(), false); !res.OK {
+		t.Fatalf("expected initial open, got %+v", res)
+	}
+	// First transient timeout -> tolerated (no re-probe yet).
+	gate.Check(context.Background(), false)
+	if snap := gate.Snapshot(); !snap.Open || snap.ConsecutiveFails != 1 {
+		t.Fatalf("expected open with ConsecutiveFails=1, got %+v", snap)
+	}
+	// Second transient timeout triggers quick confirmation re-probe (#4), recovers cleanly without closing gate!
+	res2 := gate.Check(context.Background(), false)
+	if !res2.OK {
+		t.Fatalf("expected confirmation re-probe recovery to return OK, got %+v", res2)
+	}
+	if snap := gate.Snapshot(); !snap.Open || snap.ConsecutiveFails != 0 {
+		t.Fatalf("expected gate to stay OPEN with ConsecutiveFails=0 after confirm recovery, got %+v", snap)
+	}
+	if len(transitions) != 1 || !transitions[0] {
+		t.Fatalf("expected only initial open transition (0 severed drops), got %+v", transitions)
+	}
+
+	// Now fail once (#5), then fail second time (#6) where confirmation (#7) discovers wrong IP -> immediate hard lock.
+	gate.Check(context.Background(), false)
+	gate.Check(context.Background(), false)
+	if ok, _ := gate.AllowTraffic(); ok {
+		t.Fatal("expected immediate lock when confirmation re-probe sees wrong IP")
+	}
+	if len(transitions) != 2 || transitions[1] {
+		t.Fatalf("expected lock state transition after unrecovered confirmation mismatch, got %+v", transitions)
+	}
+}

@@ -24,32 +24,36 @@ import (
 type ToolID string
 
 const (
-	ToolClaude ToolID = "claude"
-	ToolCodex  ToolID = "codex"
-	ToolGemini ToolID = "gemini"
+	ToolClaudeDesktop ToolID = "claude-desktop"
+	ToolClaude        ToolID = "claude"
+	ToolCodex         ToolID = "codex"
+	ToolGemini        ToolID = "gemini"
 )
 
 // AllTools is the stable display and check order.
-var AllTools = []ToolID{ToolClaude, ToolCodex, ToolGemini}
+var AllTools = []ToolID{ToolClaudeDesktop, ToolClaude, ToolCodex, ToolGemini}
 
 type InstallMethod string
 
 const (
-	MethodNative   InstallMethod = "native"
-	MethodNPM      InstallMethod = "npm"
-	MethodHomebrew InstallMethod = "homebrew"
-	MethodUnknown  InstallMethod = "unknown"
-	MethodNone     InstallMethod = "none"
+	MethodNative    InstallMethod = "native"
+	MethodNPM       InstallMethod = "npm"
+	MethodHomebrew  InstallMethod = "homebrew"
+	MethodAppBundle InstallMethod = "app_bundle"
+	MethodUnknown   InstallMethod = "unknown"
+	MethodNone      InstallMethod = "none"
 )
 
 const (
-	DefaultClaudeLatestURL  = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"
-	DefaultNPMRegistryURL   = "https://registry.npmjs.org"
-	defaultVersionTimeout   = 6 * time.Second
-	defaultHTTPTimeout      = 8 * time.Second
-	defaultUpgradeTimeout   = 4 * time.Minute
-	maxRemoteResponseBytes  = 256 * 1024
-	maxShellWrapperReadSize = 64 * 1024
+	DefaultClaudeLatestURL          = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"
+	DefaultClaudeDesktopReleasesURL = "https://downloads.claude.ai/releases/darwin/universal/RELEASES.json"
+	DefaultNPMRegistryURL           = "https://registry.npmjs.org"
+	defaultVersionTimeout           = 6 * time.Second
+	defaultHTTPTimeout              = 8 * time.Second
+	defaultUpgradeTimeout           = 4 * time.Minute
+	defaultDesktopUpgradeTimeout    = 12 * time.Minute
+	maxRemoteResponseBytes          = 256 * 1024
+	maxShellWrapperReadSize         = 64 * 1024
 )
 
 type toolSpec struct {
@@ -62,6 +66,12 @@ type toolSpec struct {
 }
 
 var toolSpecs = map[ToolID]toolSpec{
+	ToolClaudeDesktop: {
+		ID:          ToolClaudeDesktop,
+		Name:        "Claude Desktop",
+		Command:     "Claude.app",
+		PackageName: "com.anthropic.claudefordesktop",
+	},
 	ToolClaude: {
 		ID:          ToolClaude,
 		Name:        "Claude Code CLI",
@@ -86,9 +96,11 @@ var toolSpecs = map[ToolID]toolSpec{
 	},
 }
 
-// ParseToolID parses aliases for claude, codex, and gemini.
+// ParseToolID parses aliases for claude-desktop, claude, codex, and gemini.
 func ParseToolID(raw string) (ToolID, bool) {
 	switch strings.ToLower(strings.TrimSpace(strings.ReplaceAll(raw, "_", "-"))) {
+	case "claude-desktop", "desktop", "claude-app":
+		return ToolClaudeDesktop, true
 	case "claude", "claude-cli", "claude-code":
 		return ToolClaude, true
 	case "codex", "codex-cli", "openai-codex":
@@ -105,9 +117,13 @@ type EnvOptions struct {
 	HomeDir             string
 	PathEnv             string
 	ExtraBinDirs        []string
-	ClaudeCLIPath       string
-	ClaudeBinPath       string
-	HTTPProxyURL        string
+	ClaudeCLIPath            string
+	ClaudeBinPath            string
+	ClaudeDesktopAppPath     string
+	ClaudeDesktopReleasesURL string
+	DesktopUpgradeTimeout    time.Duration
+	SkipCodesignVerify       bool
+	HTTPProxyURL             string
 	NPMRegistryOverride string
 	ClaudeLatestURL     string
 	FallbackRegistryURL string
@@ -129,6 +145,9 @@ func (o EnvOptions) Resolved() EnvOptions {
 	if o.ClaudeLatestURL == "" {
 		o.ClaudeLatestURL = DefaultClaudeLatestURL
 	}
+	if o.ClaudeDesktopReleasesURL == "" {
+		o.ClaudeDesktopReleasesURL = DefaultClaudeDesktopReleasesURL
+	}
 	if o.FallbackRegistryURL == "" {
 		o.FallbackRegistryURL = DefaultNPMRegistryURL
 	}
@@ -137,6 +156,9 @@ func (o EnvOptions) Resolved() EnvOptions {
 	}
 	if o.UpgradeTimeout <= 0 {
 		o.UpgradeTimeout = defaultUpgradeTimeout
+	}
+	if o.DesktopUpgradeTimeout <= 0 {
+		o.DesktopUpgradeTimeout = defaultDesktopUpgradeTimeout
 	}
 	return o
 }
@@ -153,6 +175,7 @@ type ToolStatus struct {
 	UpdateAvailable bool          `json:"update_available"`
 	CanUpgrade      bool          `json:"can_upgrade"`
 	Upgrading       bool          `json:"upgrading,omitempty"`
+	ProgressText    string        `json:"progress_text,omitempty"`
 	InstallMethod   InstallMethod `json:"install_method"`
 	BinaryPath      string        `json:"binary_path,omitempty"`
 	ResolvedPath    string        `json:"resolved_path,omitempty"`
@@ -193,6 +216,7 @@ type UpdateItem struct {
 	LatestVersion   string `json:"latest_version,omitempty"`
 	UpdateAvailable bool   `json:"update_available"`
 	Upgrading       bool   `json:"upgrading,omitempty"`
+	ProgressText    string `json:"progress_text,omitempty"`
 }
 
 // UpdateSummary is a fast non-blocking summary for dashboard banners and sidebar badges.
@@ -633,6 +657,8 @@ func InspectTool(o EnvOptions, id ToolID) ToolStatus {
 	}
 	dirs := discoverBinDirs(o)
 	switch id {
+	case ToolClaudeDesktop:
+		return inspectClaudeDesktop(o, spec)
 	case ToolClaude:
 		return inspectClaude(o, spec, dirs)
 	default:
@@ -944,6 +970,11 @@ func CheckLatest(ctx context.Context, o EnvOptions, st ToolStatus) (latest, sour
 		return "", "", "未知工具"
 	}
 
+	if st.ID == ToolClaudeDesktop {
+		ver, _, src, errMsg := checkLatestClaudeDesktop(ctx, o)
+		return ver, src, errMsg
+	}
+
 	if st.ID == ToolClaude && (st.InstallMethod == MethodNative || !st.Installed) {
 		if v, err := fetchTextVersion(ctx, o, o.ClaudeLatestURL, false); err == nil {
 			return v, "claude-releases", ""
@@ -1102,8 +1133,12 @@ func InspectAllWithCheck(ctx context.Context, o EnvOptions) []ToolStatus {
 	return results
 }
 
-// UpgradeTool runs the safe, parameterised upgrade command for the given CLI.
+// UpgradeTool runs the safe, parameterised upgrade command for the given CLI or desktop app.
 func UpgradeTool(ctx context.Context, o EnvOptions, id ToolID) UpgradeResult {
+	if id == ToolClaudeDesktop {
+		res, _ := upgradeClaudeDesktop(ctx, o, nil, nil)
+		return res
+	}
 	start := time.Now()
 	o = o.Resolved()
 	pre := InspectTool(o, id)

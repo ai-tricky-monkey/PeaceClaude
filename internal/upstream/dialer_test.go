@@ -2,9 +2,11 @@ package upstream
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -492,5 +494,247 @@ func TestUpstreamBypassVPNLocalhostNeverBinds(t *testing.T) {
 	st := d.RouteStatus()
 	if st.BoundPhysical || st.ActiveInterface != "system-default" || !strings.Contains(st.SkippedReason, "loopback") {
 		t.Fatalf("expected localhost upstream to stay on system-default without binding, got %+v", st)
+	}
+}
+
+func TestSOCKS5GreetingAndDualProtocolOpenAIPreference(t *testing.T) {
+	echoAddr, stopEcho := startEchoServer(t)
+	defer stopEcho()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	greetings := make(chan []byte, 8)
+	var httpConnectCount, socks5Count atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				var first [1]byte
+				if _, err := io.ReadFull(conn, first[:]); err != nil {
+					return
+				}
+				if first[0] != 0x05 {
+					httpConnectCount.Add(1)
+					return
+				}
+				socks5Count.Add(1)
+				var nMethods [1]byte
+				if _, err := io.ReadFull(conn, nMethods[:]); err != nil {
+					return
+				}
+				methods := make([]byte, nMethods[0])
+				if _, err := io.ReadFull(conn, methods); err != nil {
+					return
+				}
+				greeting := append([]byte{first[0], nMethods[0]}, methods...)
+				greetings <- greeting
+
+				if bytes.IndexByte(methods, 0x02) >= 0 {
+					_, _ = conn.Write([]byte{0x05, 0x02})
+					var authHdr [2]byte
+					if _, err := io.ReadFull(conn, authHdr[:]); err != nil {
+						return
+					}
+					u := make([]byte, authHdr[1])
+					if _, err := io.ReadFull(conn, u); err != nil {
+						return
+					}
+					var plen [1]byte
+					if _, err := io.ReadFull(conn, plen[:]); err != nil {
+						return
+					}
+					pw := make([]byte, plen[0])
+					if _, err := io.ReadFull(conn, pw); err != nil {
+						return
+					}
+					_, _ = conn.Write([]byte{0x01, 0x00})
+				} else {
+					_, _ = conn.Write([]byte{0x05, 0x00})
+				}
+
+				var reqHdr [4]byte
+				if _, err := io.ReadFull(conn, reqHdr[:]); err != nil {
+					return
+				}
+				if reqHdr[3] == 0x03 {
+					var l [1]byte
+					if _, err := io.ReadFull(conn, l[:]); err != nil {
+						return
+					}
+					d := make([]byte, l[0])
+					if _, err := io.ReadFull(conn, d); err != nil {
+						return
+					}
+				}
+				var pbuf [2]byte
+				if _, err := io.ReadFull(conn, pbuf[:]); err != nil {
+					return
+				}
+				dst, err := net.Dial("tcp", echoAddr)
+				if err != nil {
+					return
+				}
+				defer dst.Close()
+				_, _ = conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0})
+				go func() { _, _ = io.Copy(dst, conn) }()
+				_, _ = io.Copy(conn, dst)
+			}(c)
+		}
+	}()
+
+	// 1. Authenticated direct-socks5 emits 5-byte greeting [05 03 00 01 02].
+	authDialer := &Dialer{
+		Mode:     "direct-socks5",
+		Address:  ln.Addr().String(),
+		Username: "u1",
+		Password: "p1",
+		Timeout:  3 * time.Second,
+	}
+	c1, err := authDialer.DialContext(context.Background(), "tcp", "chatgpt.com:443")
+	if err != nil {
+		t.Fatalf("authenticated socks5 dial failed: %v", err)
+	}
+	_, _ = c1.Write([]byte("ping"))
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(c1, buf); err != nil || string(buf) != "ping" {
+		t.Fatalf("authenticated roundtrip mismatch: err=%v buf=%q", err, buf)
+	}
+	_ = c1.Close()
+	if got := <-greetings; !bytes.Equal(got, []byte{0x05, 0x03, 0x00, 0x01, 0x02}) {
+		t.Fatalf("authenticated SOCKS5 greeting = % x, want 05 03 00 01 02", got)
+	}
+
+	// 2. Unauthenticated direct-socks5 keeps 3-byte greeting [05 01 00].
+	noAuthDialer := &Dialer{
+		Mode:    "direct-socks5",
+		Address: ln.Addr().String(),
+		Timeout: 3 * time.Second,
+	}
+	c2, err := noAuthDialer.DialContext(context.Background(), "tcp", "chatgpt.com:443")
+	if err != nil {
+		t.Fatalf("unauthenticated socks5 dial failed: %v", err)
+	}
+	_ = c2.Close()
+	if got := <-greetings; !bytes.Equal(got, []byte{0x05, 0x01, 0x00}) {
+		t.Fatalf("unauthenticated SOCKS5 greeting = % x, want 05 01 00", got)
+	}
+
+	// 3. direct-http with ProbeSOCKS5Support routes OpenAI hosts straight to SOCKS5 without hitting HTTP CONNECT.
+	beforeHTTP := httpConnectCount.Load()
+	beforeSOCKS := socks5Count.Load()
+	dualDialer := &Dialer{
+		Mode:     "direct-http",
+		Address:  ln.Addr().String(),
+		Username: "u1",
+		Password: "p1",
+		Timeout:  3 * time.Second,
+	}
+	if !dualDialer.ProbeSOCKS5Support(context.Background()) {
+		t.Fatal("expected ProbeSOCKS5Support to return true")
+	}
+	if got := <-greetings; !bytes.Equal(got, []byte{0x05, 0x03, 0x00, 0x01, 0x02}) {
+		t.Fatalf("ProbeSOCKS5Support greeting = % x, want 05 03 00 01 02", got)
+	}
+	for _, target := range []string{"api.openai.com:443", "chatgpt.com:443"} {
+		conn, err := dualDialer.DialContext(context.Background(), "tcp", target)
+		if err != nil {
+			t.Fatalf("dual-protocol dial %s failed: %v", target, err)
+		}
+		_, _ = conn.Write([]byte("ok"))
+		rb := make([]byte, 2)
+		if _, err := io.ReadFull(conn, rb); err != nil || string(rb) != "ok" {
+			t.Fatalf("roundtrip %s failed: err=%v rb=%q", target, err, rb)
+		}
+		_ = conn.Close()
+		if got := <-greetings; !bytes.Equal(got, []byte{0x05, 0x03, 0x00, 0x01, 0x02}) {
+			t.Fatalf("dial %s SOCKS5 greeting = % x, want 05 03 00 01 02", target, got)
+		}
+	}
+	if gotHTTP := httpConnectCount.Load() - beforeHTTP; gotHTTP != 0 {
+		t.Fatalf("expected 0 HTTP CONNECT attempts for OpenAI hosts after SOCKS5 probe, got %d", gotHTTP)
+	}
+	if gotSOCKS := socks5Count.Load() - beforeSOCKS; gotSOCKS != 3 {
+		t.Fatalf("expected 3 SOCKS5 connections (1 probe + 2 dials), got %d", gotSOCKS)
+	}
+}
+
+func TestDialerNetworkChangeCooldownAndWarmPoolDrain(t *testing.T) {
+	if bypassFallbackCooldown != 30*time.Second {
+		t.Fatalf("expected bypassFallbackCooldown=30s for fast VPN recovery, got %s", bypassFallbackCooldown)
+	}
+	if !isPhysicalBindStaleError(errors.New("dial tcp 72.1.139.101:5492: connect: can't assign requested address")) {
+		t.Fatal("expected EADDRNOTAVAIL to be classified as stale physical bind error")
+	}
+	if isPhysicalBindStaleError(errors.New("i/o timeout")) {
+		t.Fatal("plain i/o timeout should not be classified as stale address error")
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_, _ = io.Copy(io.Discard, conn)
+			}(c)
+		}
+	}()
+
+	d := &Dialer{
+		Mode:        "direct-socks5",
+		Address:     ln.Addr().String(),
+		BypassVPN:   true,
+		Timeout:     2 * time.Second,
+		MaxWarmIdle: 2,
+	}
+	d.WarmPool(context.Background(), 2)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		d.poolMu.Lock()
+		n := len(d.warmPool)
+		d.poolMu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	d.routeMu.Lock()
+	d.lastBoundInterface = "en0"
+	d.bypassFallbackUntil = time.Now().Add(bypassFallbackCooldown)
+	d.bypassFallbackErr = "simulated stale bind"
+	d.routeMu.Unlock()
+
+	d.OnNetworkChange("vpn_toggle")
+
+	d.poolMu.Lock()
+	warmLen := len(d.warmPool)
+	d.poolMu.Unlock()
+	if warmLen != 0 {
+		t.Fatalf("expected OnNetworkChange to drain warm pool, got len=%d", warmLen)
+	}
+
+	d.routeMu.RLock()
+	lastIface := d.lastBoundInterface
+	fbUntil := d.bypassFallbackUntil
+	fbErr := d.bypassFallbackErr
+	d.routeMu.RUnlock()
+	if lastIface != "" || !fbUntil.IsZero() || fbErr != "" {
+		t.Fatalf("expected OnNetworkChange to clear route fallback state, got iface=%q until=%v err=%q", lastIface, fbUntil, fbErr)
 	}
 }

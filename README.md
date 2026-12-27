@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.3.1-E57A54?style=flat-square" alt="Version v0.3.1" />
+  <img src="https://img.shields.io/badge/version-v0.4.0-E57A54?style=flat-square" alt="Version v0.4.0" />
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/browser%20risk-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -18,7 +18,7 @@
 <h2 align="center">Started for Claude. One Fail-Closed static-IP gate for every AI — desktop to iPhone.</h2>
 
 <p align="center">
-  Run Claude Desktop, Claude Code CLI, GPT·Codex, Antigravity, Cursor, Gemini, Orca, and T3 Code at native speed on your Mac with zero 6 GB Linux VMs. Locked to one verified residential IP, synced timezone/locale (`2 / 100 LOW RISK`), and steered right from your iPhone via PeaceClaude iOS.
+  Run Claude Desktop, Claude Code CLI, GPT·Codex, Antigravity, Cursor, Gemini, Orca, and T3 Code at native speed on your Mac with zero 6 GB Linux VMs and **zero `app.asar` binary patching**. Locked to one verified residential IP, audited by an empirical exposure radar &amp; official Claude Code privacy switches (`2 / 100 LOW RISK`), and steered right from your iPhone via PeaceClaude iOS.
 </p>
 
 <h3 align="center">
@@ -35,15 +35,43 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Multi-Account Isolated Cockpit
+### Guided Onboarding Overview (New in v0.4.0)
 
-Keep multiple Pro, Max, and Free accounts cleanly separated without logging out. Each profile gets its own physical `CLAUDE_CONFIG_DIR`, Desktop `user-data-dir`, browser profile, and device UUID, with `claude://` OAuth callbacks pinned strictly to the active account and live 5-hour / Weekly quota meters.
+Open PeaceClaude and understand the entire safety loop in 10 seconds — no networking degree required. The new **Overview &amp; Guide** home screen explains in plain language how multi-account isolation, Fail-Closed locking, smart split routing, and zero-patch privacy guards work, displays live check cards for every active protection (gate status, `7890` exposure, `/etc/hosts`, MITM CA, official `Claude.app` signature, and privacy switch count), and offers a 3-step interactive quickstart.
+
+[Zero-VM Comparison →](#supported-ai-surfaces--zero-vm-comparison) · [Install →](#install)
+
+</td>
+<td width="54%">
+  <img src="docs/screenshots/guide-onboarding.png" alt="PeaceClaude v0.4.0 Guided Onboarding Overview home screen with live protection cards and 3-step quickstart" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Exposure Radar &amp; Official Privacy Switches (Zero Patching)
+
+Informed by public client-risk research — **without ever patching `app.asar` or re-signing plugins**. Security Doctor now runs a read-only **Device &amp; Privacy Exposure Radar** checking risky proxy ports (`7890`, while PeaceClaude uses `18897–18899`), `/etc/hosts` rewrites, custom MITM root CAs, and `Claude.app` official signature integrity (`TeamID Q6L2SF6YDW`). Pair it with the **Claude Code Privacy Switch Matrix**: syncs `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, feedback survey/command disables, and optional `DISABLE_NONESSENTIAL_TRAFFIC` to every profile's `settings.json` (**deleting keys when off, never writing `"0"`**) while scrubbing `CI` / `SSH_CONNECTION` / `SWE_BENCH_*` host fingerprint variables.
+
+[Honest Boundaries →](#honest-security-boundaries-zero-vm-design) · [CLI Guide →](docs/CLI_GUIDE.md)
+
+</td>
+<td width="54%">
+  <img src="docs/screenshots/privacy-exposure-shield.png" alt="PeaceClaude Claude Code privacy switch matrix and read-only risk exposure radar" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Multi-Account Isolated Cockpit &amp; Unified Auth Health
+
+Keep multiple Pro, Max, and Free accounts cleanly separated without logging out. Each profile gets its own physical `CLAUDE_CONFIG_DIR`, Desktop `user-data-dir`, browser profile, and device UUID, with **3-surface auth micro-lamps** (`Desktop` incl. `oauth:staleSessionLatch` detection, `CLI` expiry, `Isolated Web`), 5-minute temporary PAC guard for clean re-login, clipboard OAuth URL launcher, Desktop update banner, and live 5-hour / Weekly quota meters.
 
 [CLI Guide](docs/CLI_GUIDE.md) · [Multi-Account Docs →](docs/CLI_GUIDE.md)
 
 </td>
 <td width="54%">
-  <img src="docs/screenshots/accounts-overview.png" alt="PeaceClaude multi-account overview with Pro 5h/Weekly telemetry bars and 5-AI matrix" width="100%" />
+  <img src="docs/screenshots/accounts-overview.png" alt="PeaceClaude multi-account overview with 3-surface auth health, stale Desktop session alert, and Pro 5h/Weekly telemetry bars" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,9 +105,9 @@ Take the same static IP on the road. **PeaceClaude iOS** activates an on-demand 
 <tr>
 <td width="46%" valign="middle">
 
-### 5 AI Provider Packs, Workbench Integration &amp; CLI Upgrades
+### 5 AI Provider Packs, Workbench Integration &amp; Official Desktop Updater
 
-Started for Claude, built for every AI. Toggle packs for **Claude**, **GPT·Codex**, **Antigravity**, **Cursor**, and **Gemini** hot without restarting the daemon (`accounts.google.com` stays direct). Wire **Orca**, **T3 Code**, and whole-machine `claude` CLI in one click — idempotent backups under `~/.peaceclaude/backups/integrations/`, read-back verified, graceful restart only, one-command rollback, plus automatic local `claude` / `codex` / `gemini` version alerts and one-click upgrades that preserve wrappers.
+Started for Claude, built for every AI. Toggle packs for **Claude**, **GPT·Codex**, **Antigravity**, **Cursor**, and **Gemini** hot without restarting the daemon (`accounts.google.com` stays direct). Wire **Orca**, **T3 Code**, and whole-machine `claude` CLI in one click — backed up under `~/.peaceclaude/backups/integrations/`, read-back verified, and cleanly reversible. Now includes **1-click Claude Desktop upgrades** (fetches directly, verifies Anthropic `Q6L2SF6YDW` signature, swaps atomically, and relaunches your isolated window) alongside `claude` / `codex` / `gemini` CLI upgrades.
 
 [Workbench Safety →](#t3-code--orca--ios-safety-boundaries) · [CLI Reference →](docs/CLI_GUIDE.md)
 
@@ -91,15 +119,15 @@ Started for Claude, built for every AI. Toggle packs for **Claude**, **GPT·Code
 <tr>
 <td width="46%" valign="middle">
 
-### Domain-Scoped Native Browser Shield (Arc / Chrome / Brave / Edge)
+### Smart Browser Router &amp; Domain-Scoped Native Shield
 
-A bare PAC only routes IPs while leaking `Asia/Shanghai`, `zh-CN`, and Chinese font lists. PeaceClaude pairs smart domain-scoped PAC with an auditable local **MV3 Shield Extension** (`~/.peaceclaude/extensions/native-browser-shield/`). Only Claude and enabled AI web domains receive egress-matched IANA timezone, `en-US` headers, WebRTC UDP suppression, and Canvas CJK font scrubbing (`2 / 100 LOW RISK` on `fuck-claude.app`) — Arc Space selection included, everyday tabs untouched.
+Stop accidentally opening AI OAuth links in your naked default browser. Optionally register `PeaceClaude.app` as your macOS URL router: AI &amp; OAuth callbacks (plus third-party SSO flows carrying AI `redirect_uri`) launch straight into the active isolated Chrome, while everyday links hand off explicitly to your original browser (Dia / Arc / Chrome / Safari) with loop-prevention and automatic restore on uninstall. CLI launches inject matching `BROWSER` / `open` shims, and every route log strips query/fragment strings so OAuth `code` / `state` / tokens are never stored. Pairs seamlessly with our domain-scoped **MV3 Shield Extension** (`2 / 100 LOW RISK` on `fuck-claude.app`).
 
 [Doctor &amp; Shield Details →](docs/CLI_GUIDE.md)
 
 </td>
 <td width="54%">
-  <img src="docs/screenshots/native-browser-shield.png" alt="Multi-select native browser PAC and MV3 shield across Arc, Chrome, Brave, and Edge" width="100%" />
+  <img src="docs/screenshots/browser-router-shield.png" alt="PeaceClaude macOS smart browser router with URL redaction tester and domain-scoped native shield" width="100%" />
 </td>
 </tr>
 <tr>
@@ -135,7 +163,9 @@ Zero-dependency embedded Go Web UI (`http://127.0.0.1:18899`) + native macOS app
 **Also in the box:**
 
 - **~18 MB RAM &amp; &lt; 0.2s Cold Launch**: single zero-dependency Go daemon + native SwiftUI macOS/iOS apps — 340× lighter than a 6 GB Linux VM.
-- **Enterprise VPN Coexistence (`IP_BOUND_IF`)**: zero TUN hijacking; static egress probes and protected AI streams bind directly to your physical interface alongside corporate VPNs.
+- **Zero-Backend GitHub Private-Repo E2EE Sync (`#cloud`)**: sync isolated profile metadata, application-layer IDs, and multi-device environment radar to your own **private** GitHub repository (public repos hard-rejected). Upstream credentials and CLI OAuth secrets are encrypted locally with `PBKDF2-SHA256 (600,000)` + `AES-256-GCM`; Desktop/browser Cookies never leave the device.
+- **Enterprise VPN Coexistence (`IP_BOUND_IF`)**: zero TUN hijacking; static egress probes and protected AI streams bind directly to your physical interface alongside corporate VPNs (e.g., CorpLink).
+- **Zero Patching, Original Signatures Intact**: never modifies `app.asar`, never injects plugins, and never installs MITM root certificates — preserving Anthropic's official `Q6L2SF6YDW` code signature end-to-end.
 - **Smart Desktop PAC (`desktop_proxy_mode: "pac"`)**: Claude Desktop opens internal corporate SSO, private CDNs, and `localhost` `DIRECT` while keeping AI APIs and telemetry strictly inside your static gate.
 - **Hardened Local CLI Upgrades**: detects native, npm, and Homebrew installs of `claude`, `codex`, and `gemini`, restores the PeaceClaude static-IP wrapper after `claude update`, and preserves Codex wrappers.
 - **Fail-Closed + Kernel `pf` Anchors**: IP drift or manual lock returns instant `HTTP 503`, severs active long-lived SSE sockets, and drops direct Anthropic IPv4/IPv6/UDP fallback packets.
@@ -159,6 +189,7 @@ Works across native clients, coding agent workbenches, and Chromium browsers wit
 | **Native Experience** | Native (frequent Split-IP/TZ leaks) | Framebuffer lag, broken clipboard | **100% Native Desktop, CLI, Arc &amp; iPhone** |
 | **Egress Fail-Closed** | Silently falls back to direct IP | Depends on guest firewall | **Instant `503` + active socket kill + `pf` drop** |
 | **Timezone / Locale / Fonts** | Exposes `Asia/Shanghai` &amp; `zh-CN` | Full guest OS setup required | **Auto-synced (`TZ`, `LANG`, `Intl`, Canvas)** |
+| **Zero-Patch Signature Safety** | Often paired with `app.asar` / plugin mods | Full guest OS setup required | **100% official signature (`Q6L2SF6YDW`) · 0 MITM** |
 | **Corporate VPN Coexistence** | TUN collides with routing tables | Virtual bridge conflicts | **Zero TUN · Clean `IP_BOUND_IF` coexistence** |
 
 ---
@@ -192,10 +223,10 @@ flowchart LR
 
 ### Desktop — macOS, Windows, Ubuntu Linux
 
-Grab builds from [**GitHub Releases (`v0.3.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
+Grab builds from [**GitHub Releases (`v0.4.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
 
 - **macOS Universal (Apple Silicon &amp; Intel — Zero Go Required)**:
-  - **DMG ([`PeaceClaude-v0.3.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
+  - **DMG ([`PeaceClaude-v0.4.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
   - **One-liner**:
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -204,8 +235,8 @@ Grab builds from [**GitHub Releases (`v0.3.1`)**](https://github.com/ai-tricky-m
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.3.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-windows-amd64.zip) and run `peaceclaude.exe service install`.
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.3.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.3.1/PeaceClaude-v0.3.1-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
+- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-windows-amd64.zip) and run `peaceclaude.exe service install`.
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.0/PeaceClaude-v0.4.0-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
 - **Build from Source (Go 1.25+)**:
   ```bash
   chmod +x ./install.sh && ./install.sh
@@ -253,11 +284,12 @@ Full CLI reference: [docs/CLI_GUIDE.md](docs/CLI_GUIDE.md).
 
 PeaceClaude optimizes for **zero-friction native speed and deterministic network/fingerprint isolation**, without claiming hardware hypervisor virtualization:
 
-1. **What it guarantees**: Fail-Closed static-IP gating (`no direct fallback`), active socket severance on IP drift/lock, kernel `pf` IPv4/IPv6/UDP anchor blocking, physical `~/.peaceclaude/profiles/<id>/` config/Desktop/browser separation, host env scrubbing (`ANTHROPIC_BASE_URL`), telemetry blocking, and aligned timezone/locale/CJK font surfaces.
+1. **What it guarantees**: Fail-Closed static-IP gating (`no direct fallback`), active socket severance on IP drift/lock, kernel `pf` IPv4/IPv6/UDP anchor blocking, physical `~/.peaceclaude/profiles/<id>/` config/Desktop/browser separation, host env scrubbing (`ANTHROPIC_BASE_URL`, `CI`, `SSH_CONNECTION`, `SWE_BENCH_*`), Claude Code privacy switches (keys deleted when off, never `"0"`), read-only exposure auditing (`7890` / `/etc/hosts` / MITM CA / official `Q6L2SF6YDW` signature), telemetry blocking, and aligned timezone/locale/CJK font surfaces.
 2. **Where a VM still differs**: All processes run under your macOS UID — arbitrary shell commands executed by an agent still access normal user-space files unless isolated via OS permissions, containers, or a dedicated VM.
-3. **Host browser extension safety**: Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 bundle locally, guides a 10-second developer-mode load per chosen browser, and reads `Preferences` directly to confirm active status.
-4. **No compliance bypass**: PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any provider's Terms of Service and cannot guarantee an account will never be restricted.
-5. **Workbench &amp; iOS integration safety**: Writes to Orca (SQLite optimistic revision lock) and T3 Code (`settings.json`) are backed up to `~/.peaceclaude/backups/integrations/` first, read-back verified, and cleanly reversible; running apps are only quit gracefully.
+3. **Platform checks &amp; first-party analytics**: Native `device_check_token` and Apple App Attest belong to official client security chains; PeaceClaude never patches, hooks, or suppresses them. Please toggle off first-party analytics cookies directly in `claude.ai` privacy settings if desired.
+4. **Host browser extension safety**: Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 bundle locally, guides a 10-second developer-mode load per chosen browser, and reads `Preferences` directly to confirm active status.
+5. **No compliance bypass**: PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any provider's Terms of Service and cannot guarantee an account will never be restricted.
+6. **Workbench &amp; iOS integration safety**: Writes to Orca (SQLite optimistic revision lock) and T3 Code (`settings.json`) are backed up to `~/.peaceclaude/backups/integrations/` first, read-back verified, and cleanly reversible; running apps are only quit gracefully.
 
 ### T3 Code / Orca / iOS Safety Boundaries
 

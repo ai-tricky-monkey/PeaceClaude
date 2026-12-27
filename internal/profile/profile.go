@@ -3,6 +3,7 @@ package profile
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,11 +23,14 @@ import (
 var validNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$`)
 
 type Fingerprint struct {
-	DeviceUUID string    `json:"device_uuid"`
-	MachineID  string    `json:"machine_id"`
-	StableID   string    `json:"stable_id"`
-	Hostname   string    `json:"hostname"`
-	CreatedAt  time.Time `json:"created_at"`
+	DeviceUUID   string    `json:"device_uuid"`
+	MachineID    string    `json:"machine_id"`
+	StableID     string    `json:"stable_id"`
+	Hostname     string    `json:"hostname"`
+	CLIMachineID string    `json:"cli_machine_id,omitempty"`
+	CLIUserID    string    `json:"cli_user_id,omitempty"`
+	DesktopAntID string    `json:"desktop_ant_id,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type AccountIdentity struct {
@@ -58,6 +62,17 @@ type MetaPatch struct {
 	Language           *string `json:"language"`
 }
 
+// AuthHealth summarizes per-surface sign-in readiness across Desktop, CLI, and Isolated Web browser.
+type AuthHealth struct {
+	DesktopState      string     `json:"desktop_state"` // ok | stale_relogin | signed_out
+	DesktopStaleLatch bool       `json:"desktop_stale_latch,omitempty"`
+	DesktopDetail     string     `json:"desktop_detail,omitempty"`
+	CLIState          string     `json:"cli_state"` // ok | expired | signed_out
+	CLIExpiresAt      *time.Time `json:"cli_expires_at,omitempty"`
+	CLIExpireInText   string     `json:"cli_expire_in_text,omitempty"`
+	BrowserState      string     `json:"browser_state"` // present | empty
+}
+
 type Profile struct {
 	Name               string          `json:"name"`
 	DisplayName        string          `json:"display_name,omitempty"`
@@ -81,6 +96,7 @@ type Profile struct {
 	HasCLICreds        bool            `json:"has_cli_creds"`
 	HasDesktopDat      bool            `json:"has_desktop_data"`
 	HasDesktopAuth     bool            `json:"has_desktop_auth"`
+	AuthHealth         AuthHealth      `json:"auth_health"`
 	Account            AccountIdentity `json:"account"`
 }
 
@@ -133,14 +149,19 @@ func GenerateFingerprint() Fingerprint {
 	machineID := hex.EncodeToString(randBytes(16))
 	sum := sha256.Sum256(randBytes(32))
 	stableID := hex.EncodeToString(sum[:16])
+	cliMachineSum := sha256.Sum256([]byte("cli-machine:" + uuidStr + ":" + machineID))
+	cliMachineID := hex.EncodeToString(cliMachineSum[:])
+	desktopAntID := base64.StdEncoding.EncodeToString([]byte(strings.ToLower(uuidStr)))
 	hostSuffix := hex.EncodeToString(randBytes(3))
 
 	return Fingerprint{
-		DeviceUUID: uuidStr,
-		MachineID:  machineID,
-		StableID:   stableID,
-		Hostname:   fmt.Sprintf("MacBook-Pro-%s.local", hostSuffix),
-		CreatedAt:  time.Now().UTC(),
+		DeviceUUID:   uuidStr,
+		MachineID:    machineID,
+		StableID:     stableID,
+		Hostname:     fmt.Sprintf("MacBook-Pro-%s.local", hostSuffix),
+		CLIMachineID: cliMachineID,
+		DesktopAntID: desktopAntID,
+		CreatedAt:    time.Now().UTC(),
 	}
 }
 
@@ -194,6 +215,7 @@ func Ensure(cfg *config.Config, name, note string) (*Profile, error) {
 	if p.Fingerprint.DeviceUUID == "" {
 		p.Fingerprint = GenerateFingerprint()
 	}
+	fillDerivedAppIDs(&p.Fingerprint)
 	p.UpdatedAt = now
 	if err := writeProfileMeta(&p); err != nil {
 		return nil, err
@@ -204,6 +226,12 @@ func Ensure(cfg *config.Config, name, note string) (*Profile, error) {
 	if cfg != nil && cfg.Rules.SharedEnabled {
 		_ = syncProfileRules(cfg, name, true)
 	}
+	loaded, err := Load(cfg, name)
+	if err != nil {
+		return nil, err
+	}
+	// Preserve any existing real app-layer IDs (.claude.json machineID/userID, desktop ant-did).
+	_, _ = CaptureAppIdentity(loaded)
 	return Load(cfg, name)
 }
 
@@ -300,6 +328,7 @@ func Load(cfg *config.Config, name string) (*Profile, error) {
 	p.HasDesktopDat = fileExists(filepath.Join(p.DesktopDir, "Cookies")) ||
 		fileExists(filepath.Join(p.DesktopDir, "Local State"))
 	p.HasDesktopAuth = hasDesktopLoggedIn(p.DesktopDir)
+	p.AuthHealth = inspectAuthHealth(&p)
 	p.Account = readAccountIdentity(&p)
 	if strings.TrimSpace(p.DisplayName) == "" {
 		switch {
@@ -780,6 +809,76 @@ func hasClaudeJSONAccount(p string) bool {
 
 // hasDesktopLoggedIn distinguishes an initialized-but-signed-out Electron desktop-data directory
 // from a profile where Claude Desktop actually completed OAuth authentication.
+// HasDesktopStaleSessionLatch reports whether Claude Desktop has latched session_stale_relogin
+// inside desktop-data/config.json (indicating its embedded Claude Code OAuth sign-in is too old).
+func HasDesktopStaleSessionLatch(desktopDir string) bool {
+	raw, err := os.ReadFile(filepath.Join(desktopDir, "config.json"))
+	if err != nil || len(raw) == 0 {
+		return false
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return false
+	}
+	if v, ok := m["oauth:staleSessionLatch"]; ok && v != nil {
+		switch tv := v.(type) {
+		case string:
+			return strings.TrimSpace(tv) != ""
+		case bool:
+			return tv
+		case map[string]any:
+			return len(tv) > 0
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+func inspectBrowserLoginState(browserDir string) string {
+	for _, rel := range []string{
+		filepath.Join("Default", "Network", "Cookies"),
+		filepath.Join("Default", "Cookies"),
+	} {
+		if fi, err := os.Stat(filepath.Join(browserDir, rel)); err == nil && !fi.IsDir() && fi.Size() > 4096 {
+			return "present"
+		}
+	}
+	return "empty"
+}
+
+func inspectAuthHealth(p *Profile) AuthHealth {
+	h := AuthHealth{
+		DesktopState: "signed_out",
+		CLIState:     "signed_out",
+		BrowserState: "empty",
+	}
+	if p == nil {
+		return h
+	}
+	stale := HasDesktopStaleSessionLatch(p.DesktopDir)
+	h.DesktopStaleLatch = stale
+	switch {
+	case stale:
+		h.DesktopState = "stale_relogin"
+		h.DesktopDetail = "Desktop 内置 Claude Code 会话过旧（session_stale_relogin），需在 Desktop 内重新登录刷新"
+	case p.HasDesktopAuth:
+		h.DesktopState = "ok"
+	default:
+		h.DesktopState = "signed_out"
+	}
+
+	cliState, expAt, expText := InspectCLICredentialExpiry(p.CLIConfigDir, time.Now())
+	if cliState == "signed_out" && p.HasCLICreds {
+		cliState = "ok"
+	}
+	h.CLIState = cliState
+	h.CLIExpiresAt = expAt
+	h.CLIExpireInText = strings.ReplaceAll(expText, "重置", "过期")
+	h.BrowserState = inspectBrowserLoginState(p.BrowserDir)
+	return h
+}
+
 func hasDesktopLoggedIn(desktopDir string) bool {
 	raw, err := os.ReadFile(filepath.Join(desktopDir, "config.json"))
 	if err != nil || len(raw) == 0 {

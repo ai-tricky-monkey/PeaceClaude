@@ -300,3 +300,131 @@ func TestEvaluateBrowserPACStatusDualTrack(t *testing.T) {
 		}
 	}
 }
+
+func TestFixMetadataOpenAIUpstreamCompatScopedToDirectHTTP(t *testing.T) {
+	fixable, label, action := fixMetadataForCheck("openai_upstream_compat", "fail",
+		"当前 direct-http 被上游断开 (EOF)，但同节点 direct-socks5 实测畅通 (HTTP 401 · 320ms)")
+	if !fixable || action != "switch_upstream_socks5" || label == "" {
+		t.Fatalf("expected direct-http fail to offer switch_upstream_socks5, got fixable=%v label=%q action=%q", fixable, label, action)
+	}
+
+	fixable2, _, action2 := fixMetadataForCheck("openai_upstream_compat", "fail",
+		"当前 direct-http 连接 api.openai.com 失败 (i/o timeout)")
+	if !fixable2 || action2 != "switch_upstream_socks5" {
+		t.Fatalf("expected direct-http timeout to offer switch_upstream_socks5, got fixable=%v action=%q", fixable2, action2)
+	}
+
+	fixableSocks, labelSocks, actionSocks := fixMetadataForCheck("openai_upstream_compat", "fail",
+		"经当前上游 (direct-socks5) 连接 api.openai.com 失败: connection reset by peer")
+	if fixableSocks || labelSocks != "" || actionSocks != "" {
+		t.Fatalf("already-socks5 failure must NOT offer switch_upstream_socks5, got fixable=%v label=%q action=%q", fixableSocks, labelSocks, actionSocks)
+	}
+
+	fixablePass, _, _ := fixMetadataForCheck("openai_upstream_compat", "pass",
+		"经当前上游 (direct-socks5) 访问 api.openai.com 畅通 (HTTP 401 · 310ms)")
+	if fixablePass {
+		t.Fatal("passed check must not be fixable")
+	}
+}
+
+func TestPeaceVersionedPACURLChangesWithConfigAndMatchesIsPeace(t *testing.T) {
+	cfg := config.Default()
+	base := PeacePACURL(cfg)
+	vDefault := PeaceVersionedPACURL(cfg)
+	if !strings.HasPrefix(vDefault, base+"?v=") {
+		t.Fatalf("PeaceVersionedPACURL = %q, want prefix %q", vDefault, base+"?v=")
+	}
+	suffix := strings.TrimPrefix(vDefault, base+"?v=")
+	if len(suffix) != 10 {
+		t.Fatalf("expected 10-char hex hash suffix, got %q (len=%d)", suffix, len(suffix))
+	}
+	for i := 0; i < len(suffix); i++ {
+		c := suffix[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			t.Fatalf("non-hex char %q in hash suffix %q", c, suffix)
+		}
+	}
+	if !isPeacePACURL(cfg, vDefault) {
+		t.Fatalf("isPeacePACURL(%q) = false, want true", vDefault)
+	}
+
+	// Changing PACFallbackProxy updates the content hash URL.
+	cfgFallback := config.Default()
+	cfgFallback.Shield.PACFallbackProxy = "127.0.0.1:7897"
+	vFallback := PeaceVersionedPACURL(cfgFallback)
+	if vFallback == vDefault {
+		t.Fatalf("PACFallbackProxy change did not alter versioned PAC URL (%q)", vFallback)
+	}
+
+	// Changing EnabledProviderPacks updates the content hash URL.
+	cfgPacks := config.Default()
+	cfgPacks.Shield.EnabledProviderPacks = []string{"claude", "openai"}
+	vPacks := PeaceVersionedPACURL(cfgPacks)
+	if vPacks == vDefault || vPacks == vFallback {
+		t.Fatalf("EnabledProviderPacks change did not produce distinct PAC URL (%q)", vPacks)
+	}
+
+	// Changing ProxyAuthDomains updates the content hash URL.
+	cfgAuth := config.Default()
+	cfgAuth.Shield.ProxyAuthDomains = true
+	vAuth := PeaceVersionedPACURL(cfgAuth)
+	if vAuth == vDefault || vAuth == vFallback || vAuth == vPacks {
+		t.Fatalf("ProxyAuthDomains change did not produce distinct PAC URL (%q)", vAuth)
+	}
+
+	// Restoring default values restores the exact deterministic hash.
+	cfgRestored := config.Default()
+	if got := PeaceVersionedPACURL(cfgRestored); got != vDefault {
+		t.Fatalf("deterministic PAC URL mismatch after restoring defaults: got %q want %q", got, vDefault)
+	}
+}
+
+func TestEvaluateBrowserPACStatusExternallyDisabled(t *testing.T) {
+	autoTrue := true
+	autoFalse := false
+
+	cfgAuto := config.Default()
+	cfgAuto.Listen.AutoEnableBrowserPAC = &autoTrue
+	cfgAuto.Listen.BrowserPACPaused = false
+
+	// 1. Disabled externally while AutoEnableBrowserPAC=true & not paused -> ExternallyDisabled=true.
+	stOff := evaluateBrowserPACStatus(cfgAuto, BrowserPACStatus{SystemPACEnable: false})
+	if stOff.MatchesPeace || !stOff.ExternallyDisabled || !strings.Contains(stOff.Note, "外部程序") || !strings.Contains(stOff.Note, "一键恢复") {
+		t.Fatalf("expected ExternallyDisabled=true with clear message, got %+v", stOff)
+	}
+
+	// 2. Overwritten by third-party PAC URL while AutoEnableBrowserPAC=true -> ExternallyDisabled=true mentioning foreign URL.
+	stOverwritten := evaluateBrowserPACStatus(cfgAuto, BrowserPACStatus{
+		SystemPACEnable: true,
+		CurrentPACURL:   "http://127.0.0.1:17897/claude.pac",
+	})
+	if stOverwritten.MatchesPeace || !stOverwritten.ExternallyDisabled || !strings.Contains(stOverwritten.Note, "http://127.0.0.1:17897/claude.pac") {
+		t.Fatalf("expected ExternallyDisabled=true mentioning third-party PAC URL, got %+v", stOverwritten)
+	}
+
+	// 3. User manually paused PAC -> ExternallyDisabled MUST remain false.
+	cfgPaused := config.Default()
+	cfgPaused.Listen.AutoEnableBrowserPAC = &autoTrue
+	cfgPaused.Listen.BrowserPACPaused = true
+	stPaused := evaluateBrowserPACStatus(cfgPaused, BrowserPACStatus{SystemPACEnable: false})
+	if stPaused.ExternallyDisabled {
+		t.Fatalf("user-paused PAC must NOT be flagged externally_disabled: %+v", stPaused)
+	}
+
+	// 4. AutoEnableBrowserPAC=false -> ExternallyDisabled MUST remain false.
+	cfgOptOut := config.Default()
+	cfgOptOut.Listen.AutoEnableBrowserPAC = &autoFalse
+	stOptOut := evaluateBrowserPACStatus(cfgOptOut, BrowserPACStatus{SystemPACEnable: false})
+	if stOptOut.ExternallyDisabled {
+		t.Fatalf("AutoEnableBrowserPAC=false must NOT be flagged externally_disabled: %+v", stOptOut)
+	}
+
+	// 5. Active versioned PeaceClaude PAC -> MatchesPeace=true, ExternallyDisabled=false.
+	stActive := evaluateBrowserPACStatus(cfgAuto, BrowserPACStatus{
+		SystemPACEnable: true,
+		CurrentPACURL:   "http://127.0.0.1:18899/peaceclaude.pac?v=abc1234567",
+	})
+	if !stActive.MatchesPeace || stActive.ExternallyDisabled {
+		t.Fatalf("active PeaceClaude PAC state mismatch: %+v", stActive)
+	}
+}

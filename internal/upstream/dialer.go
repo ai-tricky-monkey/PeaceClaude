@@ -23,7 +23,7 @@ import (
 const (
 	defaultMaxWarmIdle      = 4
 	warmConnMaxAge          = 18 * time.Second
-	bypassFallbackCooldown  = 5 * time.Minute
+	bypassFallbackCooldown  = 30 * time.Second
 	physicalBindMaxTryDelay = 4500 * time.Millisecond
 )
 
@@ -158,8 +158,21 @@ func isHTTPTunnelResetError(err error) bool {
 		strings.Contains(msg, "broken pipe")
 }
 
-func isGoogleAuthDomain(host string) bool {
-	for _, dom := range []string{"google.com", "googleapis.com", "gstatic.com", "googleusercontent.com"} {
+// socks5Greeting returns an RFC 1928 method list.
+// When authentication is configured, it advertises NO AUTH + GSSAPI + USERNAME/PASSWORD (matching libcurl)
+// to avoid cross-border DPI random TCP RSTs triggered by 3/4-byte greetings while standard servers still select 0x02.
+func socks5Greeting(useAuth bool) []byte {
+	if useAuth {
+		return []byte{0x05, 0x03, 0x00, 0x01, 0x02}
+	}
+	return []byte{0x05, 0x01, 0x00}
+}
+
+func isDualProtocolSOCKS5PreferredDomain(host string) bool {
+	for _, dom := range []string{
+		"google.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
+		"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "chatgpt.site", "chatgpt-team.site",
+	} {
 		if host == dom || strings.HasSuffix(host, "."+dom) {
 			return true
 		}
@@ -245,6 +258,40 @@ func (d *Dialer) RouteStatus() RouteSnapshot {
 	return snap
 }
 
+func isPhysicalBindStaleError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"can't assign requested address",
+		"network is down",
+		"host is down",
+		"no route to host",
+		"network is unreachable",
+	} {
+		if strings.Contains(msg, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Dialer) dialBoundPhysicalTCP(ctx context.Context, iface string, budget time.Duration) (net.Conn, error) {
+	ctrl := bindSocketToInterface(iface)
+	if ctrl == nil {
+		return nil, fmt.Errorf("interface %s unavailable", iface)
+	}
+	bindCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	nd := &net.Dialer{
+		Timeout:   budget,
+		KeepAlive: 15 * time.Second,
+		Control:   ctrl,
+	}
+	return nd.DialContext(bindCtx, "tcp", d.Address)
+}
+
 func (d *Dialer) dialUpstreamTCP(ctx context.Context, timeout time.Duration) (net.Conn, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -260,19 +307,25 @@ func (d *Dialer) dialUpstreamTCP(ctx context.Context, timeout time.Duration) (ne
 
 		if !inFallback {
 			if iface := d.resolveTargetInterface(); iface != "" {
-				if ctrl := bindSocketToInterface(iface); ctrl != nil {
+				if bindSocketToInterface(iface) != nil {
 					bindBudget := timeout
 					if bindBudget > physicalBindMaxTryDelay {
 						bindBudget = physicalBindMaxTryDelay
 					}
-					bindCtx, cancel := context.WithTimeout(ctx, bindBudget)
-					nd := &net.Dialer{
-						Timeout:   bindBudget,
-						KeepAlive: 15 * time.Second,
-						Control:   ctrl,
+					conn, bindErr := d.dialBoundPhysicalTCP(ctx, iface, bindBudget)
+					if bindErr != nil && ctx.Err() == nil && isPhysicalBindStaleError(bindErr) && strings.TrimSpace(d.OutboundInterface) == "" {
+						InvalidatePhysicalInterfaceCache()
+						if newIface := d.resolveTargetInterface(); newIface != "" && newIface != iface {
+							if conn2, err2 := d.dialBoundPhysicalTCP(ctx, newIface, bindBudget); err2 == nil {
+								iface = newIface
+								conn = conn2
+								bindErr = nil
+							} else {
+								iface = newIface
+								bindErr = err2
+							}
+						}
 					}
-					conn, bindErr := nd.DialContext(bindCtx, "tcp", d.Address)
-					cancel()
 					if bindErr == nil {
 						d.routeMu.Lock()
 						d.lastBoundInterface = iface
@@ -292,7 +345,7 @@ func (d *Dialer) dialUpstreamTCP(ctx context.Context, timeout time.Duration) (ne
 							d.bypassFallbackUntil = time.Now().Add(bypassFallbackCooldown)
 							d.bypassFallbackErr = bindErr.Error()
 							d.routeMu.Unlock()
-							log.Printf("[upstream-route] physical interface %s bind failed (%v); fell back to system default route for 5m", iface, bindErr)
+							log.Printf("[upstream-route] physical interface %s bind failed (%v); fell back to system default route for %s", iface, bindErr, bypassFallbackCooldown)
 							return fbConn, nil
 						}
 					}
@@ -330,10 +383,7 @@ func (d *Dialer) ProbeSOCKS5Support(ctx context.Context) bool {
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(1500 * time.Millisecond))
-	greeting := []byte{0x05, 0x01, 0x00}
-	if d.Username != "" || d.Password != "" {
-		greeting = []byte{0x05, 0x02, 0x00, 0x02}
-	}
+	greeting := socks5Greeting(d.Username != "" || d.Password != "")
 	if _, err := c.Write(greeting); err != nil {
 		d.socks5Capable.Store(-1)
 		return false
@@ -361,7 +411,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, targetAddr string) (n
 		return d.dialSOCKS5(ctx, targetAddr)
 	case "direct-http":
 		host := targetHostKey(targetAddr)
-		preferSOCKS := d.isSOCKS5Preferred(host) || (d.socks5Capable.Load() == 1 && isGoogleAuthDomain(host))
+		preferSOCKS := d.isSOCKS5Preferred(host) || (d.socks5Capable.Load() == 1 && isDualProtocolSOCKS5PreferredDomain(host))
 		if preferSOCKS {
 			conn, err := d.dialSOCKS5(ctx, targetAddr)
 			if err == nil {
@@ -453,6 +503,21 @@ func (d *Dialer) dialRawProxyFresh(ctx context.Context) (net.Conn, error) {
 	}
 	d.applyConnDeadline(ctx, conn)
 	return conn, nil
+}
+
+// OnNetworkChange clears interface caches, fallback cooldowns, and zombie pre-warmed connections
+// when host networking changes (e.g., VPN connect/disconnect or Wi-Fi DHCP renewal).
+func (d *Dialer) OnNetworkChange(reason string) {
+	InvalidatePhysicalInterfaceCache()
+	if d == nil {
+		return
+	}
+	d.routeMu.Lock()
+	d.lastBoundInterface = ""
+	d.bypassFallbackUntil = time.Time{}
+	d.bypassFallbackErr = ""
+	d.routeMu.Unlock()
+	d.DrainPool()
 }
 
 // DrainPool immediately closes and clears all pre-warmed idle TCP connections
@@ -694,12 +759,7 @@ func (d *Dialer) trySOCKS5Handshake(ctx context.Context, conn net.Conn, host str
 
 	// 1. Greeting
 	useAuth := d.Username != "" || d.Password != ""
-	var greeting []byte
-	if useAuth {
-		greeting = []byte{0x05, 0x02, 0x00, 0x02}
-	} else {
-		greeting = []byte{0x05, 0x01, 0x00}
-	}
+	greeting := socks5Greeting(useAuth)
 	if _, err := conn.Write(greeting); err != nil {
 		_ = conn.Close()
 		return nil, true, fmt.Errorf("socks5 greeting write: %w", err)

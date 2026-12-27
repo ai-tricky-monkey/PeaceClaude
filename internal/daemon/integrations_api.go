@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -91,6 +92,7 @@ func (s *Server) handleProvidersUpdate(w http.ResponseWriter, r *http.Request) {
 	s.swapConfigLocked(next)
 	s.mu.Unlock()
 	s.goBG(s.syncNativeBrowserShield)
+	s.goBG(func(context.Context) { s.refreshSystemBrowserPAC() })
 	cfg := s.configSnapshot()
 	view := s.providersView(&cfg)
 	view["ok"] = true
@@ -186,6 +188,7 @@ func (s *Server) enablePacksFor(providers []string) {
 	s.mu.Unlock()
 	if saved {
 		s.goBG(s.syncNativeBrowserShield)
+		s.goBG(func(context.Context) { s.refreshSystemBrowserPAC() })
 	}
 }
 

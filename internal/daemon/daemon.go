@@ -20,6 +20,7 @@ import (
 	"peaceclaude/internal/audit"
 	"peaceclaude/internal/chat"
 	"peaceclaude/internal/clitools"
+	"peaceclaude/internal/cloudsync"
 	"peaceclaude/internal/config"
 	"peaceclaude/internal/egress"
 	"peaceclaude/internal/host"
@@ -93,6 +94,18 @@ type Server struct {
 	mobileDocProf   string
 
 	remoteMgr        *remote.Manager
+	cloudSync        *cloudsync.Manager
+	routerHist       *host.RouteHistory
+
+	tempGuardMu       sync.Mutex
+	tempGuard         tempAuthGuard
+	setPACFn          func(cfg *config.Config, enabled bool) error
+	inspectPACFn      func(cfg *config.Config) host.BrowserPACStatus
+	focusDesktopFn    func(cfg *config.Config, profileName string) error
+	readClipboardFn   func() (string, error)
+	openIsolatedURLFn func(ctx context.Context, cfg *config.Config, profileName, targetURL string) (string, int, error)
+	openFallbackURLFn func(target host.InstalledBrowser, rawURL string) error
+
 	uiLocked         atomic.Bool
 	restarting       atomic.Bool
 	restartHook      func(ctx context.Context, managedBy string)
@@ -129,6 +142,8 @@ func New(cfg *config.Config, selfBin string) *Server {
 		doneCh:     make(chan struct{}),
 		usageCache: make(map[string]profile.UsageSnapshot),
 		remoteMgr:  remote.NewManager(),
+		cloudSync:  cloudsync.NewManager(),
+		routerHist: host.NewRouteHistory(),
 	}
 
 	gate.SetOnStateChange(func(open bool, reason string, res egress.ProbeResult) {
@@ -304,10 +319,11 @@ func (s *Server) swapConfigLocked(next config.Config) *config.Config {
 	return s.cfg
 }
 
-func (s *Server) Gate() *egress.Gate      { return s.gate }
-func (s *Server) Gateway() *proxy.Gateway { return s.gateway }
-func (s *Server) Audit() *audit.Store     { return s.audit }
-func (s *Server) Done() <-chan struct{}   { return s.doneCh }
+func (s *Server) Gate() *egress.Gate           { return s.gate }
+func (s *Server) Gateway() *proxy.Gateway      { return s.gateway }
+func (s *Server) Audit() *audit.Store          { return s.audit }
+func (s *Server) CloudSync() *cloudsync.Manager { return s.cloudSync }
+func (s *Server) Done() <-chan struct{}        { return s.doneCh }
 
 const usageCacheTTL = 2 * time.Minute
 
@@ -426,6 +442,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.goBG(s.retentionLoop)
 	if !s.customHome {
 		s.goBG(s.cliToolsCheckLoop)
+		s.goBG(s.networkWatchLoop)
+		s.goBG(s.cloudSyncLoop)
 	}
 	if !s.customHome && os.Getenv("PEACECLAUDE_NO_SYS_PAC") == "" && s.cfg.ShouldAutoEnableBrowserPAC() {
 		s.goBG(func(context.Context) {
@@ -441,7 +459,8 @@ func (s *Server) ensureDefaultBrowserPAC() {
 		return
 	}
 	st := host.InspectBrowserPAC(&cfg)
-	if st.MatchesPeace {
+	wantURL := host.PeaceVersionedPACURL(&cfg)
+	if st.MatchesPeace && st.CurrentPACURL == wantURL {
 		return
 	}
 	nextSt, _, err := host.SetSystemBrowserPAC(&cfg, true, false)
@@ -449,7 +468,22 @@ func (s *Server) ensureDefaultBrowserPAC() {
 		log.Printf("[browser-pac] auto-enable skipped: %v", err)
 		return
 	}
-	log.Printf("[browser-pac] auto-enabled default PAC (%s) on services=%v", nextSt.PACURL, nextSt.ActiveServices)
+	log.Printf("[browser-pac] auto-enabled default PAC (%s) on services=%v", wantURL, nextSt.ActiveServices)
+}
+
+func (s *Server) refreshSystemBrowserPAC() {
+	if s.customHome || os.Getenv("PEACECLAUDE_NO_SYS_PAC") != "" {
+		return
+	}
+	cfg := s.configSnapshot()
+	refreshed, st, err := host.RefreshSystemBrowserPAC(&cfg)
+	if err != nil {
+		log.Printf("[browser-pac] refresh skipped: %v", err)
+		return
+	}
+	if refreshed {
+		log.Printf("[browser-pac] refreshed versioned PAC (%s) on services=%v", st.CurrentPACURL, st.ActiveServices)
+	}
 }
 
 func (s *Server) retentionLoop(ctx context.Context) {
@@ -507,6 +541,7 @@ func (s *Server) Shutdown(ctx context.Context) {
 		if bgCancel != nil {
 			bgCancel()
 		}
+		s.finishTempAuthGuard("shutdown")
 		if s.cancel != nil {
 			s.cancel()
 		}
@@ -575,6 +610,48 @@ func (s *Server) probeLoop(ctx context.Context) {
 			curSnap := s.gate.Snapshot()
 			if curSnap.EffectiveTimezone != prevSnap.EffectiveTimezone || curSnap.EffectiveLanguage != prevSnap.EffectiveLanguage {
 				s.goBG(s.syncNativeBrowserShield)
+			}
+		}
+	}
+}
+
+func (s *Server) networkWatchLoop(ctx context.Context) {
+	prev := upstream.PhysicalNetworkFingerprint()
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cur := upstream.PhysicalNetworkFingerprint()
+			if cur == prev {
+				continue
+			}
+			old := prev
+			prev = cur
+			if cur == "" {
+				continue
+			}
+			log.Printf("[network-watch] physical interface changed (%q -> %q); draining warm pool & resetting route cache", old, cur)
+			if s.gateway != nil {
+				s.gateway.OnNetworkChange("physical_interface_changed")
+			}
+			if old != "" || s.gate != nil {
+				t := time.NewTimer(800 * time.Millisecond)
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return
+				case <-t.C:
+				}
+				if s.gate != nil {
+					if ok, _ := s.gate.AllowTraffic(); ok && s.gateway != nil {
+						s.goBG(func(bgCtx context.Context) {
+							s.gateway.WarmUpstream(bgCtx)
+						})
+					}
+				}
 			}
 		}
 	}

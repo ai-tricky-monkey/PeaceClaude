@@ -65,6 +65,24 @@ func (g *Gateway) UpdateConfig(cfg *config.Config) {
 	oldBackup.DrainPool()
 }
 
+// OnNetworkChange invalidates cached routes and drains zombie pre-warmed upstream connections
+// on host network changes so subsequent dials bind cleanly to the current interface.
+func (g *Gateway) OnNetworkChange(reason string) {
+	if g == nil {
+		return
+	}
+	g.mu.RLock()
+	d := g.dialer
+	bd := g.backupDialer
+	g.mu.RUnlock()
+	if d != nil {
+		d.OnNetworkChange(reason)
+	}
+	if bd != nil {
+		bd.OnNetworkChange(reason)
+	}
+}
+
 // WarmUpstream pre-warms TCP connections to the active remote upstream proxy
 // and checks once whether direct-http supports dual-protocol SOCKS5 bypass for OAuth domains.
 func (g *Gateway) WarmUpstream(ctx context.Context) {
@@ -208,6 +226,10 @@ func isTransientDialError(err error) bool {
 		"timeout",
 		"connection refused",
 		"network is unreachable",
+		"can't assign requested address",
+		"network is down",
+		"no route to host",
+		"host is down",
 		"socks5",
 		"connect response",
 	} {

@@ -279,3 +279,56 @@ func TestNormalizeAppearanceTextureArcSpacesAndProductProfiles(t *testing.T) {
 		t.Fatalf("invalid SurfaceTexture normalized to %q, want none", loaded.Appearance.SurfaceTexture)
 	}
 }
+
+func TestNormalizeLoopbackProxyAddrAndValidation(t *testing.T) {
+	validCases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"127.0.0.1:7897", "127.0.0.1:7897"},
+		{"http://127.0.0.1:7897/", "127.0.0.1:7897"},
+		{"https://LOCALHOST:7890", "localhost:7890"},
+		{"[::1]:1080", "[::1]:1080"},
+	}
+	for _, tc := range validCases {
+		got, err := NormalizeLoopbackProxyAddr(tc.in)
+		if err != nil {
+			t.Fatalf("NormalizeLoopbackProxyAddr(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("NormalizeLoopbackProxyAddr(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		cfg := Default()
+		cfg.Shield.PACFallbackProxy = tc.in
+		cfg.Normalize()
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("Validate with valid PACFallbackProxy %q failed: %v", tc.in, err)
+		}
+		if cfg.Shield.PACFallbackProxy != tc.want {
+			t.Fatalf("normalized cfg.Shield.PACFallbackProxy = %q, want %q", cfg.Shield.PACFallbackProxy, tc.want)
+		}
+	}
+
+	invalidCases := []string{
+		"192.168.1.2:7897",
+		"8.8.8.8:7897",
+		"evil.example:7897",
+		`127.0.0.1:7897"; alert(1);//`,
+		"socks5://127.0.0.1:7897",
+		"127.0.0.1:0",
+		"127.0.0.1:70000",
+		"127.0.0.1:18897", // collides with PeaceClaude HTTP port
+		"127.0.0.1:18898", // collides with PeaceClaude SOCKS5 port
+		"127.0.0.1:18899", // collides with PeaceClaude Control port
+	}
+	for _, bad := range invalidCases {
+		cfg := Default()
+		cfg.Shield.PACFallbackProxy = bad
+		cfg.Normalize()
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("Validate(%q) unexpectedly succeeded; want error", bad)
+		}
+	}
+}

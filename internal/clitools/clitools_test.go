@@ -156,8 +156,8 @@ func TestInspectAllToolsWithWrapperSymlinkAndSemverSort(t *testing.T) {
 
 	mgr := NewManager()
 	list, summary := mgr.CheckAll(context.Background(), env, true)
-	if len(list) != 3 {
-		t.Fatalf("expected 3 tools, got %d", len(list))
+	if len(list) != len(AllTools) {
+		t.Fatalf("expected %d tools, got %d", len(AllTools), len(list))
 	}
 	if summary.AvailableCount != 3 {
 		t.Fatalf("expected 3 available updates, got %+v", summary)
@@ -332,7 +332,13 @@ func TestManagerSummaryReflectsLocalAndCacheWithoutNetwork(t *testing.T) {
 		t.Fatalf("expected 1 update available, got %+v", sum1)
 	}
 	sum2 := mgr.Summary(env)
-	if sum2.AvailableCount != 1 || len(sum2.Items) != 3 || sum2.Items[0].LatestVersion != "2.1.105" {
+	var claudeItem UpdateItem
+	for _, it := range sum2.Items {
+		if it.ID == ToolClaude {
+			claudeItem = it
+		}
+	}
+	if sum2.AvailableCount != 1 || len(sum2.Items) != len(AllTools) || claudeItem.LatestVersion != "2.1.105" {
 		t.Fatalf("unexpected Summary: %+v", sum2)
 	}
 }

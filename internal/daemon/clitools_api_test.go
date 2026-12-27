@@ -202,8 +202,8 @@ exit 1
 	if err := json.Unmarshal(chkBytes, &chkPayload); err != nil {
 		t.Fatal(err)
 	}
-	if chkPayload.Summary.AvailableCount != 2 || len(chkPayload.Tools) != 3 {
-		t.Fatalf("expected 2 updates (claude + gemini), got %+v", chkPayload.Summary)
+	if chkPayload.Summary.AvailableCount != 2 || len(chkPayload.Tools) != len(clitools.AllTools) {
+		t.Fatalf("expected 2 updates (claude + gemini) across %d tools, got %+v", len(clitools.AllTools), chkPayload.Summary)
 	}
 
 	// /api/status must expose cli_updates

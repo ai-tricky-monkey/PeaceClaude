@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"peaceclaude/internal/config"
@@ -27,6 +28,23 @@ var hostPollutingEnvPrefixes = []string{
 	"CLAUDE_CODE_MODEL_CAPABILITIES",
 }
 
+var hostFingerprintEnvKeys = map[string]bool{
+	"CI":                    true,
+	"GITHUB_ACTIONS":        true,
+	"GITLAB_CI":             true,
+	"CIRCLECI":              true,
+	"BUILDKITE":             true,
+	"SSH_CONNECTION":        true,
+	"SSH_CLIENT":            true,
+	"SSH_TTY":               true,
+	"SWE_BENCH_RUN_ID":      true,
+	"SWE_BENCH_INSTANCE_ID": true,
+	"SWE_BENCH_TASK_ID":     true,
+	"CLAUDE_CODE_ENTRYPOINT": true,
+	"CLAUDE_CODE_ACTION":    true,
+	"CLAUDE_CODE_REMOTE":    true,
+}
+
 func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.GateSnapshot, baseEnv []string) []string {
 	dropKeys := map[string]bool{
 		"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true, "NO_PROXY": true,
@@ -35,16 +53,24 @@ func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.Gat
 		"CLAUDE_CONFIG_DIR": true,
 		"TZ": true, "LANG": true, "LC_ALL": true, "LC_CTYPE": true,
 		"LANGUAGE": true, "LC_TIME": true, "LC_NUMERIC": true, "LC_MONETARY": true, "LC_MESSAGES": true,
-		"DISABLE_TELEMETRY": true, "DISABLE_ERROR_REPORTING": true,
+		"DISABLE_TELEMETRY": true, "DO_NOT_TRACK": true,
+		"DISABLE_ERROR_REPORTING": true,
+		"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": true,
+		"DISABLE_FEEDBACK_COMMAND": true,
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true,
 	}
+	stripFP := cfg.Shield.ClaudeCodePrivacy.ShouldStripHostFingerprints()
 
-	out := make([]string, 0, len(baseEnv)+20)
+	out := make([]string, 0, len(baseEnv)+24)
 	for _, kv := range baseEnv {
 		k, _, ok := strings.Cut(kv, "=")
 		if !ok {
 			continue
 		}
 		if dropKeys[k] {
+			continue
+		}
+		if stripFP && hostFingerprintEnvKeys[strings.ToUpper(k)] {
 			continue
 		}
 		if cfg.Identity.StripHostAnthropicEnv && isPollutingAnthropicEnv(k) {
@@ -86,12 +112,53 @@ func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.Gat
 		"PEACECLAUDE_EGRESS_IP": gate.LastGood.EgressIP,
 	}
 	if cfg.Shield.TelemetryShield {
-		overrides["DISABLE_TELEMETRY"] = "1"
-		overrides["DISABLE_ERROR_REPORTING"] = "1"
+		for _, key := range profile.EnabledPrivacyEnvKeys(cfg) {
+			overrides[key] = "1"
+		}
 	}
 	for k, v := range overrides {
 		out = append(out, k+"="+v)
 	}
+	return out
+}
+
+// BuildIsolatedEnvWithBrowserShim extends BuildIsolatedEnv with BROWSER and macOS `open` shims
+// so CLI OAuth flows automatically open inside the profile's isolated Chrome window.
+func BuildIsolatedEnvWithBrowserShim(cfg *config.Config, prof *profile.Profile, gate egress.GateSnapshot, selfBin string, baseEnv []string) []string {
+	env := BuildIsolatedEnv(cfg, prof, gate, baseEnv)
+	if cfg == nil || !cfg.BrowserRouter.ShouldCLIAutoIsolatedBrowser() || strings.TrimSpace(selfBin) == "" {
+		return env
+	}
+	shimDir, browserCmd, err := EnsureCLIBrowserShims(selfBin)
+	if err != nil || shimDir == "" {
+		return env
+	}
+	out := make([]string, 0, len(env)+4)
+	curPATH := ""
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if k == "BROWSER" || k == "PEACECLAUDE_BIN" {
+			continue
+		}
+		if k == "PATH" {
+			curPATH = v
+			continue
+		}
+		out = append(out, kv)
+	}
+	if curPATH == "" {
+		curPATH = shimDir
+	} else if !strings.HasPrefix(curPATH, shimDir+string(os.PathListSeparator)) {
+		curPATH = shimDir + string(os.PathListSeparator) + curPATH
+	}
+	out = append(out,
+		"PATH="+curPATH,
+		"PEACECLAUDE_BIN="+filepath.Clean(selfBin),
+		"BROWSER="+browserCmd,
+	)
 	return out
 }
 
@@ -127,7 +194,7 @@ func LaunchCLI(ctx context.Context, cfg *config.Config, selfBin, profileName str
 		return fmt.Errorf("未找到原生 Claude Code CLI 二进制。请先安装 Claude Code，或通过 `peaceclaude config set cli_path <path>` 指定路径")
 	}
 
-	env := BuildIsolatedEnv(cfg, prof, gate, os.Environ())
+	env := BuildIsolatedEnvWithBrowserShim(cfg, prof, gate, selfBin, os.Environ())
 	if printOnly {
 		fmt.Printf("binary:  %s\n", cliBin)
 		fmt.Printf("profile: %s (%s)\n", prof.Name, prof.CLIConfigDir)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"net"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -132,6 +133,49 @@ func detectPhysicalOutboundInterface() string {
 // DetectPhysicalOutboundInterface returns the auto-detected physical macOS outbound interface (e.g. en0).
 func DetectPhysicalOutboundInterface() string {
 	return detectPhysicalOutboundInterface()
+}
+
+// InvalidatePhysicalInterfaceCache clears the cached auto-detected physical outbound interface.
+func InvalidatePhysicalInterfaceCache() {
+	physIfaceCache.mu.Lock()
+	physIfaceCache.iface = ""
+	physIfaceCache.expires = time.Time{}
+	physIfaceCache.mu.Unlock()
+}
+
+// PhysicalNetworkFingerprint returns a stable, zero-fork snapshot of active physical interfaces and their IPv4 addresses.
+func PhysicalNetworkFingerprint() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	var entries []string
+	for _, iface := range ifaces {
+		if isVirtualOrTunnelInterface(iface.Name) || (iface.Flags&net.FlagUp) == 0 || (iface.Flags&net.FlagLoopback) != 0 {
+			continue
+		}
+		addrs, aerr := iface.Addrs()
+		if aerr != nil {
+			continue
+		}
+		var ips []string
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || ipNet.IP == nil {
+				continue
+			}
+			v4 := ipNet.IP.To4()
+			if v4 != nil && !v4.IsLoopback() && !v4.IsLinkLocalUnicast() {
+				ips = append(ips, v4.String())
+			}
+		}
+		if len(ips) > 0 {
+			sort.Strings(ips)
+			entries = append(entries, iface.Name+"="+strings.Join(ips, ","))
+		}
+	}
+	sort.Strings(entries)
+	return strings.Join(entries, ";")
 }
 
 // ParsePhysicalDefaultForTest exposes default-route parsing for cross-package or unit tests.

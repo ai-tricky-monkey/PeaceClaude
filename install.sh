@@ -100,8 +100,8 @@ fi
 command -v go >/dev/null 2>&1 || { echo "✖ 缺少 go 工具链，请先安装 Go 1.25+" >&2; exit 1; }
 mkdir -p "$INSTALL_DIR"
 
-VER="$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION" 2>/dev/null || echo 0.3.1)"
-[ -n "$VER" ] || VER="0.3.1"
+VER="$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION" 2>/dev/null || echo 0.4.0)"
+[ -n "$VER" ] || VER="0.4.0"
 COMMIT="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo local)"
 
 echo "→ 编译 peaceclaude v${VER} (${COMMIT})..."

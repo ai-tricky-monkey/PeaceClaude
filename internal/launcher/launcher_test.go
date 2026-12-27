@@ -927,3 +927,65 @@ func TestInstallDesktopLauncherAppToCleansLegacyBundles(t *testing.T) {
 		t.Fatalf("symlink target outside targetDir must not be harmed: err=%v raw=%q", err, string(raw))
 	}
 }
+
+func TestIsolatedShieldAutoRecoveryAndCDPNavErrorClassifier(t *testing.T) {
+	bdir := filepath.Join(t.TempDir(), "browser-profile")
+	extDir, err := ensureBrowserShieldExtension(bdir, "en-US")
+	if err != nil {
+		t.Fatalf("ensureBrowserShieldExtension: %v", err)
+	}
+
+	mfRaw, err := os.ReadFile(filepath.Join(extDir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mf struct {
+		Version     string   `json:"version"`
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(mfRaw, &mf); err != nil {
+		t.Fatal(err)
+	}
+	if mf.Version != "1.2.0" {
+		t.Fatalf("expected isolated shield version 1.2.0, got %q", mf.Version)
+	}
+	hasWebNav := false
+	for _, p := range mf.Permissions {
+		if p == "webNavigation" {
+			hasWebNav = true
+		}
+	}
+	if !hasWebNav {
+		t.Fatalf("expected webNavigation permission in manifest, got %v", mf.Permissions)
+	}
+
+	bgPath := filepath.Join(extDir, "background.js")
+	bgRaw, err := os.ReadFile(bgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bgStr := string(bgRaw)
+	for _, needle := range []string{"ERR_NETWORK_CHANGED", "webNavigation.onErrorOccurred", "chrome.tabs.reload", "RETRY_DELAYS_MS"} {
+		if !strings.Contains(bgStr, needle) {
+			t.Fatalf("background.js missing %q", needle)
+		}
+	}
+	if nodeBin, lookErr := exec.LookPath("node"); lookErr == nil {
+		if out, err := exec.Command(nodeBin, "--check", bgPath).CombinedOutput(); err != nil {
+			t.Fatalf("node --check background.js failed: %v\n%s", err, string(out))
+		}
+	}
+
+	if !isTransientBrowserNavError("net::ERR_NETWORK_CHANGED") || !isTransientBrowserNavError("ERR_ABORTED") {
+		t.Fatal("expected ERR_NETWORK_CHANGED and ERR_ABORTED to be transient")
+	}
+	if isTransientBrowserNavError("net::ERR_CERT_AUTHORITY_INVALID") {
+		t.Fatal("cert error must not be treated as transient network jitter")
+	}
+	if !isCDPPageNavigationError(&cdpPageNavigationError{ErrorText: "net::ERR_NETWORK_CHANGED"}) {
+		t.Fatal("expected cdpPageNavigationError to match classifier")
+	}
+	if isCDPPageNavigationError(errors.New("websocket connection closed")) {
+		t.Fatal("transport websocket error must not match cdpPageNavigationError")
+	}
+}
