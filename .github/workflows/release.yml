@@ -1,4 +1,4 @@
-name: Verify v0.3.1 release artifacts
+name: Verify v0.3.1 universal build on Intel
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +31,7 @@ jobs:
 
   build-macos:
     needs: [test]
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
