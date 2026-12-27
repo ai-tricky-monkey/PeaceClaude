@@ -200,7 +200,7 @@
           <button class="btn btn-ghost btn-sm" id="btn-lock-toggle" type="button" title="Fail-Closed 紧急总闸：立即锁定出站并切断当前所有 Claude 连接，防止本机 IP 泄漏">紧急熔断</button>
         </div>
       </header>
-      <div class="gate-alert hidden" id="gate-alert"></div>
+      <div class="gate-alert hidden" id="gate-alert" data-severity="error"></div>
       <div class="inline-notice hidden" id="pac-external-banner" style="margin: -8px 0 var(--sp-4);">
         <div class="inline-notice-text">
           <span class="nav-ico" data-icon="alert-triangle"></span>
@@ -231,8 +231,36 @@
             <p class="muted">不改官方软件一行代码 · 一眼看懂 PeaceClaude 如何为你守住每个 AI 账号</p>
           </div>
           <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-open-setup-wizard" type="button">配置静态出口向导</button>
             <button class="btn btn-secondary btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
             <button class="btn btn-primary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
+          </div>
+        </div>
+
+        <div class="card guide-onboarding-banner hidden" id="guide-onboarding-banner">
+          <div class="onb-banner-head">
+            <div>
+              <span class="status-tag info">新设备接入引导</span>
+              <h2 id="onb-banner-title">新设备待配置静态出口（无需折腾，30 秒完成接入）</h2>
+              <p class="muted" id="onb-banner-desc">当前尚未绑定静态住宅 IP，并非软件出错。请选择最适合你的接入方式：</p>
+            </div>
+          </div>
+          <div class="onb-paths-grid">
+            <button type="button" class="onb-path-card" data-open-wizard="direct">
+              <span class="guide-act-step">方式 1 · 推荐</span>
+              <strong>直连静态住宅 IP</strong>
+              <span class="muted">直接粘贴一行 socks5:// 或 ip:port:user:pass 链接，自动测通识别 IP/城市/时区并锁定放行。</span>
+            </button>
+            <button type="button" class="onb-path-card" data-open-wizard="cloud">
+              <span class="guide-act-step">方式 2 · 老设备迁移</span>
+              <strong>GitHub 私有库云同步恢复</strong>
+              <span class="muted">登录同一 GitHub 账号，把老电脑的加密静态代理账密、隔离档案与隐私开关一键拉过来。</span>
+            </button>
+            <button type="button" class="onb-path-card" data-open-wizard="local">
+              <span class="guide-act-step">方式 3 · 自动探测</span>
+              <strong>接入本机已有代理软件</strong>
+              <span class="muted" id="onb-local-path-desc">自动扫描本机 Clash Verge / Surge / V2Ray 等监听端口（高危 7890 会主动提示）。</span>
+            </button>
           </div>
         </div>
 
@@ -2035,6 +2063,106 @@
         <div class="btn-row" style="justify-content:flex-end;">
           <button type="button" class="btn btn-ghost btn-sm" id="restart-btn-cancel">取消</button>
           <button type="button" class="btn btn-primary btn-sm" id="restart-btn-confirm">确认重启网关</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新设备 30 秒接入向导弹窗 -->
+  <div id="setup-wizard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wiz-modal-title">
+    <div class="modal-panel wizard-modal-panel card">
+      <div class="modal-head">
+        <div>
+          <h2 id="wiz-modal-title">新设备 30 秒接入向导</h2>
+          <p class="muted" id="wiz-modal-sub">无需手动修改配置文件，测通后自动锁定静态 IP 并解除门禁</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="wiz-modal-close">关闭</button>
+      </div>
+
+      <div class="wizard-tabs" id="wizard-tabs" role="tablist">
+        <button type="button" class="wizard-tab active" role="tab" aria-selected="true" data-wiz-tab="direct">1. 直连静态住宅 IP（推荐）</button>
+        <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-wiz-tab="cloud">2. 老设备云同步恢复</button>
+        <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-wiz-tab="local">3. 本机已有代理扫描</button>
+      </div>
+
+      <div class="wizard-pane" id="wiz-pane-direct">
+        <div class="field">
+          <label>快捷粘贴代理链接（自动拆解下方字段，密码不回显）</label>
+          <div class="wiz-uri-row">
+            <input type="text" id="wiz-raw-uri" autocomplete="off" spellcheck="false" placeholder="socks5://user:pass@ip:port 或 http://... 或 ip:port:user:pass" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-parse">自动解析</button>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="field">
+            <label>协议模式</label>
+            <select id="wiz-mode">
+              <option value="direct-socks5">direct-socks5（推荐，远端 DNS 解析）</option>
+              <option value="direct-http">direct-http（HTTP 静态代理）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>代理地址（host:port）*</label>
+            <input type="text" id="wiz-addr" placeholder="203.0.113.42:1080" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>用户名（可选）</label>
+            <input type="text" id="wiz-user" placeholder="静态代理用户名" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>密码（留空则沿用同地址已存密码）</label>
+            <input type="password" id="wiz-pass" placeholder="代理密码（永不明文回显）" autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="stack" style="gap:6px; margin-top:4px;">
+          <label class="switch-label" style="color:var(--text);">
+            <input type="checkbox" id="wiz-bypass-vpn" checked />
+            <span>绕过企业 VPN / 飞连（绑定物理网卡直出）</span>
+          </label>
+          <label class="switch-label" style="color:var(--text);">
+            <input type="checkbox" id="wiz-auto-ip" checked />
+            <span>测通后自动锁定实测静态 IP 为预期出口（防漂移串号）</span>
+          </label>
+          <label class="switch-label" style="color:var(--text);">
+            <input type="checkbox" id="wiz-allow-country" />
+            <span>如实测非美区静态出口，允许自动加入放行地区列表</span>
+          </label>
+        </div>
+        <div id="wiz-test-result" class="wizard-result hidden"></div>
+        <div class="btn-row" style="justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-wiz-cancel">取消</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-test">仅测试连通</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-save">测试并保存启用</button>
+        </div>
+      </div>
+
+      <div class="wizard-pane hidden" id="wiz-pane-cloud">
+        <div class="wiz-cloud-box">
+          <h3>从老设备一键恢复全部加密配置</h3>
+          <p class="muted">只需 3 步，通过你本人的 GitHub <strong>Private 私有仓库</strong>零后端恢复（上游账密采用 PBKDF2-SHA256 + AES-256-GCM 端到端加密，Desktop/浏览器 Cookie 绝不上传）：</p>
+          <ol class="wiz-cloud-steps">
+            <li>登录同一 GitHub 账号并绑定老设备使用的私有同步仓库；</li>
+            <li>输入你的加密口令解锁同步金库；</li>
+            <li>点击立即同步，自动恢复静态代理账密、预期 IP、隔离档案与隐私开关并触发放行。</li>
+          </ol>
+          <div class="btn-row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-ghost btn-sm" data-wiz-close>稍后再说</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-go-cloud">前往账号与多机同步登录恢复 →</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wizard-pane hidden" id="wiz-pane-local">
+        <div class="wiz-local-head">
+          <p class="muted" style="margin:0;">自动探测本机监听中的常见代理端口（PeaceClaude 自身使用 18897–18899，不会混淆）：</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-scan-local">重新扫描本机代理</button>
+        </div>
+        <div id="wiz-local-list" class="wiz-local-list">
+          <p class="muted">正在扫描本机常用代理端口…</p>
+        </div>
+        <div id="wiz-local-result" class="wizard-result hidden"></div>
+        <div class="btn-row" style="justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-wiz-close>关闭</button>
         </div>
       </div>
     </div>

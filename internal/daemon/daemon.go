@@ -103,8 +103,10 @@ type Server struct {
 	inspectPACFn      func(cfg *config.Config) host.BrowserPACStatus
 	focusDesktopFn    func(cfg *config.Config, profileName string) error
 	readClipboardFn   func() (string, error)
-	openIsolatedURLFn func(ctx context.Context, cfg *config.Config, profileName, targetURL string) (string, int, error)
-	openFallbackURLFn func(target host.InstalledBrowser, rawURL string) error
+	openIsolatedURLFn  func(ctx context.Context, cfg *config.Config, profileName, targetURL string) (string, int, error)
+	openFallbackURLFn  func(target host.InstalledBrowser, rawURL string) error
+	testProbeFn        func(ctx context.Context, cfg *config.Config) egress.ProbeResult
+	scanLocalProxiesFn func(ctx context.Context) []host.DetectedLocalProxy
 
 	uiLocked         atomic.Bool
 	restarting       atomic.Bool

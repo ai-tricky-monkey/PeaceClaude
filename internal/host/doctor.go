@@ -74,6 +74,7 @@ type DoctorReport struct {
 	PeaceTimezone   string               `json:"peace_timezone"`
 	PeaceLanguage   string               `json:"peace_language"`
 	Exposure        ExposureReport       `json:"exposure"`
+	Onboarding      OnboardingDiagnosis  `json:"onboarding"`
 }
 
 // FindRealClaudeCLI locates the latest native Claude Code CLI binary, skipping broken symlinks/wrappers.
@@ -286,6 +287,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 	hostTZ := HostTimezoneName()
 	preWG.Wait()
 
+	onbDiag := DiagnoseGateFailure(cfg, gateSnap, nil)
 	rep := DoctorReport{
 		GeneratedAt:   time.Now().UTC(),
 		Clash:         clash,
@@ -299,6 +301,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		PeaceTimezone: gateSnap.EffectiveTimezone,
 		PeaceLanguage: gateSnap.EffectiveLanguage,
 		Exposure:      InspectExposure(cfg),
+		Onboarding:    onbDiag,
 	}
 
 	var checks []CheckItem
@@ -351,6 +354,15 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		termOK, termDetail := probeLocalGatewayChannel(ctx, cfg)
 		if termOK {
 			add("terminal_channel", "2. 终端检测通道", "pass", termDetail, "", 10, true)
+		} else if !gateSnap.Open && onbDiag.Code != "ok" {
+			add("terminal_channel", "2. 终端检测通道", "fail",
+				fmt.Sprintf("本地代理门禁 (:%d) 运行正常，当前因「%s」处于 Fail-Closed 保护拦截状态", cfg.Listen.HTTPPort, onbDiag.Title),
+				onbDiag.Summary, 10, true)
+			if onbDiag.PrimaryAction != "" {
+				checks[len(checks)-1].Fixable = true
+				checks[len(checks)-1].FixLabel = onbDiag.PrimaryActionLabel
+				checks[len(checks)-1].FixAction = onbDiag.PrimaryAction
+			}
 		} else {
 			add("terminal_channel", "2. 终端检测通道", "fail", termDetail,
 				"一键重检出口并在必要时解锁门禁", 10, true)
@@ -503,16 +515,20 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		}
 		add("egress_rules_match", "11. 出口符合已保存规则", status, detail, hint, 14, true)
 	} else {
-		reason := gateSnap.LockReason
-		if reason == "" {
-			reason = gateSnap.LastProbe.FailureReason
+		detail := onbDiag.Title + "：" + onbDiag.Summary
+		if onbDiag.Detail != "" && onbDiag.Code != "needs_setup" {
+			detail += "（" + onbDiag.Detail + "）"
 		}
-		if !oauthOK {
-			reason += " | OAuth: " + oauthDetail
+		hint := onbDiag.Summary
+		if !oauthOK && onbDiag.Code != "needs_setup" && strings.TrimSpace(oauthDetail) != "" {
+			hint += " | OAuth: " + oauthDetail
 		}
-		add("egress_rules_match", "11. 出口符合已保存规则", "fail",
-			"出口规则核验未通过: "+reason,
-			"核对上游静态 IP 与 OAuth 连通性（Webshare 需用 SOCKS5 规避 *.claude.com RST）", 14, true)
+		add("egress_rules_match", "11. 出口符合已保存规则", "fail", detail, hint, 14, true)
+		if onbDiag.PrimaryAction != "" {
+			checks[len(checks)-1].Fixable = true
+			checks[len(checks)-1].FixLabel = onbDiag.PrimaryActionLabel
+			checks[len(checks)-1].FixAction = onbDiag.PrimaryAction
+		}
 	}
 
 	// =========================================================================

@@ -35,9 +35,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Guided Onboarding Overview (New in v0.4.0)
+### Guided Onboarding Overview &amp; 30-Second New-Device Wizard (New in v0.4.0)
 
-Open PeaceClaude and understand the entire safety loop in 10 seconds — no networking degree required. The new **Overview &amp; Guide** home screen explains in plain language how multi-account isolation, Fail-Closed locking, smart split routing, and zero-patch privacy guards work, displays live check cards for every active protection (gate status, `7890` exposure, `/etc/hosts`, MITM CA, official `Claude.app` signature, and privacy switch count), and offers a 3-step interactive quickstart.
+Open PeaceClaude on a brand-new machine and get running in 30 seconds — no raw `connection refused` walls or dead-end retry buttons. The new **Overview &amp; Guide** home screen detects fresh unconfigured installs (`needs_setup`), explains the 4-step safety loop in plain language, displays live protection status cards (`7890` exposure, `/etc/hosts`, MITM CA, official `Claude.app` signature, privacy switches), and launches a **3-Path Setup Wizard**: paste a single `socks5://user:pass@ip:port` or `ip:port:user:pass` line (auto-parsed, tested, and locked), migrate encrypted settings from an old device via GitHub private repo, or auto-scan active local proxy software (flagging high-risk `7890`). Security Doctor translates gate errors into plain-language Chinese diagnoses paired with working fix actions (`open_setup_wizard` / `enable_bypass_vpn`).
 
 [Zero-VM Comparison →](#supported-ai-surfaces--zero-vm-comparison) · [Install →](#install)
 

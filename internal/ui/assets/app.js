@@ -534,10 +534,13 @@
   function renderStatus(s) {
     statusData = s;
     const g = s.gate || {};
+    const onb = s.onboarding || null;
+    latestOnboarding = onb;
+    const isNeedsSetup = !!(onb && onb.needs_setup && !g.open);
     const banner = $('gate-banner');
-    banner.dataset.state = g.open ? 'open' : 'locked';
-    $('gate-dot').className = 'status-dot ' + (g.open ? 'ok' : 'bad');
-    $('gate-pill-text').textContent = g.open ? '静态出口放行' : '门禁已锁定';
+    banner.dataset.state = g.open ? 'open' : (isNeedsSetup ? 'setup' : 'locked');
+    $('gate-dot').className = 'status-dot ' + (g.open ? 'ok' : (isNeedsSetup ? 'warn' : 'bad'));
+    $('gate-pill-text').textContent = g.open ? '静态出口放行' : (isNeedsSetup ? '待配置静态出口' : '门禁已锁定');
 
     const ip = (g.last_good && g.last_good.egress_ip) || (g.last_probe && g.last_probe.egress_ip) || '—';
     const geo = g.last_good && g.last_good.country ? `${g.last_good.country} · ${g.last_good.city || ''}` : '—';
@@ -569,14 +572,21 @@
       }
     }
     const alertEl = $('gate-alert');
-    if (!g.open && g.lock_reason) {
-      alertEl.textContent = '已阻断 Claude 请求 · ' + g.lock_reason;
+    const diag = onb?.diagnosis || null;
+    renderOnboardingBanner(onb, g.open);
+    if (!g.open && diag && diag.code !== 'ok') {
+      renderGateAlertStructured(alertEl, diag);
+    } else if (!g.open && g.lock_reason) {
+      alertEl.dataset.severity = 'error';
+      alertEl.innerHTML = `<div class="gate-alert-main"><div class="gate-alert-title">已阻断受护 AI 请求</div><div class="gate-alert-desc">${esc(g.lock_reason)}</div></div>`;
       alertEl.classList.remove('hidden');
     } else if ((s.direct_leaks_count || 0) > 0) {
-      alertEl.textContent = `检测到 ${s.direct_leaks_count} 个宿主机直连 Anthropic Socket，请在「安全检测」或「泄漏审计」核对发起进程`;
+      alertEl.dataset.severity = 'warn';
+      alertEl.innerHTML = `<div class="gate-alert-main"><div class="gate-alert-title">检测到 ${esc(String(s.direct_leaks_count))} 个宿主机直连 Anthropic Socket</div><div class="gate-alert-desc">请在「安全检测」或「泄漏审计」核对发起进程，避免暴露真实本机 IP。</div></div><div class="gate-alert-actions"><button type="button" class="btn btn-secondary btn-sm" data-gate-act="open_security">查看安全检测</button></div>`;
       alertEl.classList.remove('hidden');
     } else {
       alertEl.classList.add('hidden');
+      alertEl.innerHTML = '';
     }
 
     const lockBtn = $('btn-lock-toggle');
@@ -584,8 +594,8 @@
     lockBtn.className = g.manual_lock ? 'btn btn-danger btn-sm' : 'btn btn-ghost btn-sm';
 
     $('version-badge').textContent = `${s.version || '0.1.0'} · PID ${s.pid}`;
-    $('sb-status-dot').className = 'status-dot ' + (g.open ? 'ok' : 'bad');
-    $('sb-gateway-status').textContent = g.open ? `已放行 · ${ip}` : '门禁已锁定';
+    $('sb-status-dot').className = 'status-dot ' + (g.open ? 'ok' : (isNeedsSetup ? 'warn' : 'bad'));
+    $('sb-gateway-status').textContent = g.open ? `已放行 · ${ip}` : (isNeedsSetup ? '待配置静态出口' : '门禁已锁定');
     const httpPort = s.config?.listen?.http_port || 18897;
     $('sb-gateway-ports').textContent = `:${httpPort}`;
     if ($('cli-http-proxy-addr')) $('cli-http-proxy-addr').textContent = `127.0.0.1:${httpPort}`;
@@ -646,6 +656,9 @@
   let latestRouterSummary = null;
   let latestPrivacySummary = null;
   let latestExposureData = null;
+  let latestOnboarding = null;
+  let currentWizardTab = 'direct';
+  let wizardLastDetectedCountry = '';
   let latestTempGuard = null;
   let tempGuardTimer = null;
   let routerStatusData = null;
@@ -1981,6 +1994,13 @@
     const dnt = navigator.doNotTrack === '1' ? 'on' : 'off';
     const gpc = navigator.globalPrivacyControl ? 'on' : 'off';
     const isUS = tz.startsWith('America/') && lang.toLowerCase().startsWith('en') && !hasCNLang && isNonCNIntl;
+    const isLoopbackPanel = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === '::1';
+    const adviceText = isUS
+      ? '已处于隔离低风险环境'
+      : isLoopbackPanel
+      ? '当前为控制面板宿主视图（管理台不走代理，显示本机时区属正常），请点右上「隔离浏览器实测」开 fuck-claude.app 验证'
+      : '请点右上「隔离浏览器实测」开 fuck-claude.app 验证';
+    const itemCls = (ok) => (ok ? 'ok' : (isLoopbackPanel ? 'info' : 'warn'));
     $('browser-fp-grid').innerHTML = [
       ['浏览器时区', tz, tz.startsWith('America/')],
       ['UTC 偏移 (分钟)', String(-new Date().getTimezoneOffset()), -new Date().getTimezoneOffset() !== 480],
@@ -1989,8 +2009,8 @@
       ['Intl Locale', intlLocale, isNonCNIntl],
       ['DNT / GPC 隐私信号', `DNT: ${dnt}, GPC: ${gpc}`, dnt === 'on' && gpc === 'on'],
       ['当前面板来源', location.origin, true],
-      ['隔离建议', isUS ? '已处于隔离低风险环境' : '请点右上「隔离浏览器实测」开 fuck-claude.app 验证', isUS],
-    ].map(([k, v, ok]) => `<div class="fp-item ${ok ? 'ok' : 'warn'}"><div class="fp-k">${esc(k)}</div><div class="fp-v">${esc(v)}</div></div>`).join('');
+      ['隔离建议', adviceText, isUS],
+    ].map(([k, v, ok]) => `<div class="fp-item ${itemCls(ok)}"><div class="fp-k">${esc(k)}</div><div class="fp-v">${esc(v)}</div></div>`).join('');
   }
 
   // --- Wire Events ---
@@ -2616,6 +2636,9 @@
     try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
     if (data.doctor) renderDoctor(data.doctor);
     await Promise.all([loadDoctor(), refreshAll(), loadAccounts(false)]);
+    if (data.open_wizard) {
+      openSetupWizard('direct');
+    }
     const acts = data.actions || [];
     const errs = data.errors || (data.error ? [data.error] : []);
     if (errs.length > 0 && acts.length === 0) {
@@ -2624,6 +2647,10 @@
     }
     if (errs.length > 0) {
       toast(`${acts.join('；')}（部分仍需处理：${errs.join('；')}）`, 'warn');
+      return;
+    }
+    if (data.open_wizard && acts.length === 0) {
+      toast('已为你打开「新设备 30 秒接入向导」，完成静态出口配置即可放行', 'ok');
       return;
     }
     toast(acts.length > 0 ? acts.join('；') : '当前无需要自动修复的风险项', acts.length > 0 ? 'ok' : 'warn');
@@ -2643,8 +2670,10 @@
   $('doctor-checks')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('button[data-doc-fix-id]');
     if (!btn) return;
+    const act = btn.dataset.docFixAct;
+    if (handleClientGuideAction(act)) return;
     withBtnBusy(btn, '修复中…', async () => {
-      await runDoctorFix({ check_id: btn.dataset.docFixId, action: btn.dataset.docFixAct });
+      await runDoctorFix({ check_id: btn.dataset.docFixId, action: act });
     });
   });
   $('host-sockets-banner')?.addEventListener('click', async (ev) => {
@@ -4999,10 +5028,16 @@
       $('guide-port-status').textContent = ps.port_7890_clean === false ? '暴露需改' : '未暴露';
       $('guide-port-status').style.color = ps.port_7890_clean === false ? 'var(--amber)' : 'var(--green)';
     }
+    const isNeedsSetup = !!(s.onboarding && s.onboarding.needs_setup && !g.open);
     const gateBadge = $('guide-gate-badge');
     if (gateBadge) {
-      gateBadge.className = g.open ? 'status-tag pass' : 'status-tag fail';
-      gateBadge.textContent = g.open ? `静态出口放行 · ${ip}` : 'Fail-Closed 门禁已锁定';
+      if (isNeedsSetup) {
+        gateBadge.className = 'status-tag info';
+        gateBadge.textContent = '待配置静态出口';
+      } else {
+        gateBadge.className = g.open ? 'status-tag pass' : 'status-tag fail';
+        gateBadge.textContent = g.open ? `静态出口放行 · ${ip}` : 'Fail-Closed 门禁已锁定';
+      }
     }
     const sigBadge = $('guide-sig-badge');
     if (sigBadge) {
@@ -5029,12 +5064,20 @@
     if (!guideGrid) return;
     const hasStatus = !!(statusData && statusData.gate);
     const gateOpen = !!(hasStatus && statusData.gate.open);
+    const needsSetup = !!(latestOnboarding && latestOnboarding.needs_setup && !gateOpen);
     const gateCard = !hasStatus
       ? {
           title: '静态 IP Fail-Closed 门禁',
           status: 'boundary',
           badge: '探测中',
           desc: '正在获取网关出口门禁状态…',
+        }
+      : needsSetup
+      ? {
+          title: '静态 IP Fail-Closed 门禁',
+          status: 'boundary',
+          badge: '待配置',
+          desc: '尚未绑定静态出口，点击上方「打开 30 秒接入向导」完成配置即可放行。',
         }
       : {
           title: '静态 IP Fail-Closed 门禁',
@@ -5191,6 +5234,280 @@
     await Promise.all([refreshAll(), loadDoctor()]);
     toast(resp.warning ? ('已保存（部分警告）: ' + resp.warning) : '已保存隐私开关并同步到全部隔离档案', resp.warning ? 'warn' : 'ok');
   }));
+
+  // ===== 新设备 30 秒接入向导与大白话横幅 =====
+  function handleClientGuideAction(act) {
+    if (act === 'open_setup_wizard') { openSetupWizard('direct'); return true; }
+    if (act === 'open_cloud_sync') { switchTab('cloud'); return true; }
+    if (act === 'open_network_upstream') { switchTab('network', 'upstream'); return true; }
+    if (act === 'open_security') { switchTab('security'); return true; }
+    return false;
+  }
+
+  function renderGateAlertStructured(alertEl, diag) {
+    if (!alertEl || !diag) return;
+    const sev = diag.severity === 'info' ? 'info' : (diag.severity === 'warn' ? 'warn' : 'error');
+    alertEl.dataset.severity = sev;
+    const tech = diag.detail && diag.code !== 'needs_setup'
+      ? `<details class="gate-alert-tech"><summary>查看技术细节</summary><code>${esc(diag.detail)}</code></details>`
+      : '';
+    const primBtn = diag.primary_action
+      ? `<button type="button" class="btn btn-primary btn-sm" data-gate-act="${esc(diag.primary_action)}">${esc(diag.primary_action_label || '立即处理')}</button>`
+      : '';
+    const secBtn = diag.secondary_action
+      ? `<button type="button" class="btn btn-secondary btn-sm" data-gate-act="${esc(diag.secondary_action)}">${esc(diag.secondary_action_label || '查看更多')}</button>`
+      : '';
+    alertEl.innerHTML = `<div class="gate-alert-main">
+      <div class="gate-alert-title">${esc(diag.title || '静态出口未就绪')}</div>
+      <div class="gate-alert-desc">${esc(diag.summary || '')}</div>
+      ${tech}
+    </div>
+    <div class="gate-alert-actions">${secBtn}${primBtn}</div>`;
+    alertEl.classList.remove('hidden');
+  }
+
+  function renderOnboardingBanner(onb, gateOpen) {
+    const banner = $('guide-onboarding-banner');
+    if (!banner) return;
+    const show = !!(onb && onb.needs_setup && !gateOpen);
+    banner.classList.toggle('hidden', !show);
+    if (!show) return;
+    const diag = onb.diagnosis || {};
+    if ($('onb-banner-title') && diag.title) $('onb-banner-title').textContent = `${diag.title}（30 秒完成接入）`;
+    if ($('onb-banner-desc') && diag.summary) $('onb-banner-desc').textContent = diag.summary;
+    const localCount = (onb.local_proxies || []).length;
+    if ($('onb-local-path-desc')) {
+      $('onb-local-path-desc').textContent = localCount > 0
+        ? `已在本机侦测到 ${localCount} 个运行中的代理端口（如 ${onb.local_proxies[0].name} ${onb.local_proxies[0].address}），点击一键接入。`
+        : '自动扫描本机 Clash Verge / Surge / V2Ray 等监听端口（高危 7890 会主动提示）。';
+    }
+  }
+
+  function switchWizardTab(tab) {
+    currentWizardTab = ['direct', 'cloud', 'local'].includes(tab) ? tab : 'direct';
+    document.querySelectorAll('#wizard-tabs [data-wiz-tab]').forEach((btn) => {
+      const active = btn.dataset.wizTab === currentWizardTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    ['direct', 'cloud', 'local'].forEach((k) => {
+      $(`wiz-pane-${k}`)?.classList.toggle('hidden', k !== currentWizardTab);
+    });
+    if (currentWizardTab === 'local') {
+      scanWizardLocalProxies(false);
+    }
+  }
+
+  function openSetupWizard(initialTab = 'direct') {
+    const modal = $('setup-wizard-modal');
+    if (!modal) return;
+    wizardLastDetectedCountry = '';
+    $('wiz-test-result')?.classList.add('hidden');
+    $('wiz-local-result')?.classList.add('hidden');
+    const curUp = statusData?.config?.upstream || {};
+    if (curUp.mode && curUp.mode !== 'local-proxy') {
+      if ($('wiz-mode')) $('wiz-mode').value = curUp.mode;
+      if ($('wiz-addr') && !$('wiz-addr').value) $('wiz-addr').value = curUp.address || '';
+    }
+    modal.classList.remove('hidden');
+    switchWizardTab(initialTab);
+    if (initialTab === 'direct') {
+      setTimeout(() => $('wiz-raw-uri')?.focus(), 40);
+    }
+  }
+
+  function closeSetupWizard() {
+    $('setup-wizard-modal')?.classList.add('hidden');
+    if ($('wiz-pass')) $('wiz-pass').value = '';
+    if ($('wiz-raw-uri')) $('wiz-raw-uri').value = '';
+  }
+
+  async function parseWizardURI(quiet = false) {
+    const raw = ($('wiz-raw-uri')?.value || '').trim();
+    if (!raw) {
+      if (!quiet) toast('请先粘贴代理链接（如 socks5://user:pass@ip:port 或 ip:port:user:pass）', 'warn');
+      return null;
+    }
+    try {
+      const resp = await api('/api/onboarding/parse-uri', { method: 'POST', body: JSON.stringify({ raw_uri: raw }) });
+      const p = resp.parsed || {};
+      if (p.mode === 'direct-http' || p.mode === 'direct-socks5') {
+        if ($('wiz-mode')) $('wiz-mode').value = p.mode;
+      }
+      if (p.address && $('wiz-addr')) $('wiz-addr').value = p.address;
+      if (p.username && $('wiz-user')) $('wiz-user').value = p.username;
+      if (p.mode === 'local-proxy') {
+        toast(`已识别为本机代理 ${p.address}，可在「3. 本机已有代理扫描」一键接入`, 'ok');
+      } else {
+        toast(`已自动解析：${p.mode} · ${p.address}${p.has_password ? '（已包含密码，不回显）' : ''}`, 'ok');
+      }
+      return p;
+    } catch (e) {
+      if (!quiet) toast('解析失败: ' + e.message, 'err');
+      return null;
+    }
+  }
+
+  function renderWizardResult(elId, resp) {
+    const el = $(elId);
+    if (!el || !resp) return;
+    const p = resp.probe || {};
+    const diag = resp.diagnosis || {};
+    if (resp.ok) {
+      el.className = 'wizard-result ok';
+      el.innerHTML = `<div class="wizard-result-head"><strong>${resp.saved ? '✔ 已保存并放行静态出口' : '✔ 连通性测试通过'}</strong><span class="status-tag pass">${esc(String(p.latency_ms || 0))}ms</span></div>
+        <div>实测静态 IP：<code class="mono">${esc(p.egress_ip || '—')}</code> · ${esc(p.country || '—')} ${esc(p.city || '')} · 时区 <code class="mono">${esc(p.timezone || '自动')}</code></div>
+        ${resp.saved ? '<div class="muted" style="margin-top:4px;">门禁已切换为放行，浏览器 PAC 与隐私护盾正在后台热同步。</div>' : ''}`;
+      el.classList.remove('hidden');
+      return;
+    }
+    if (resp.country_mismatch && resp.detected_country) {
+      wizardLastDetectedCountry = resp.detected_country;
+      el.className = 'wizard-result warn';
+      el.innerHTML = `<div class="wizard-result-head"><strong>⚠ 代理已连通，但出口地区为 ${esc(resp.detected_country)}（当前默认仅允许美区）</strong></div>
+        <div>实测出口 IP：<code class="mono">${esc(p.egress_ip || '—')}</code> · ${esc(p.country || '')} ${esc(p.city || '')}。如果这是你的合规独享静态 IP，可直接放行该地区并启用。</div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-allow-detected">放行 ${esc(resp.detected_country)} 并保存启用</button>
+        </div>`;
+      el.classList.remove('hidden');
+      return;
+    }
+    el.className = 'wizard-result err';
+    el.innerHTML = `<div class="wizard-result-head"><strong>✖ ${esc(diag.title || '连接失败')}</strong></div>
+      <div>${esc(diag.summary || p.failure_reason || '请核对地址、协议与账密后重试')}</div>
+      ${p.failure_reason ? `<details class="gate-alert-tech"><summary>查看技术细节</summary><code>${esc(p.failure_reason)}</code></details>` : ''}`;
+    el.classList.remove('hidden');
+  }
+
+  async function runWizardDirectTest(saveIfOk, allowDetectedOverride = false) {
+    const rawURI = ($('wiz-raw-uri')?.value || '').trim();
+    const payload = {
+      raw_uri: rawURI,
+      mode: $('wiz-mode')?.value || 'direct-socks5',
+      address: ($('wiz-addr')?.value || '').trim(),
+      username: ($('wiz-user')?.value || '').trim(),
+      password: $('wiz-pass')?.value || '',
+      bypass_vpn: !!$('wiz-bypass-vpn')?.checked,
+      auto_expected_ip: !!$('wiz-auto-ip')?.checked,
+      allow_detected_country: allowDetectedOverride || !!$('wiz-allow-country')?.checked,
+      save_if_ok: !!saveIfOk,
+    };
+    const resp = await api('/api/onboarding/test-upstream', { method: 'POST', body: JSON.stringify(payload) });
+    renderWizardResult('wiz-test-result', resp);
+    if (resp.saved) {
+      if ($('wiz-pass')) $('wiz-pass').value = '';
+      if ($('wiz-raw-uri')) $('wiz-raw-uri').value = '';
+      await Promise.all([refreshAll(), loadDoctor(), loadGuideOverview(true)]);
+      toast('静态出口已保存并放行，开始安心使用吧', 'ok');
+    }
+    return resp;
+  }
+
+  async function scanWizardLocalProxies(force = false) {
+    const listEl = $('wiz-local-list');
+    if (!listEl) return;
+    listEl.innerHTML = '<p class="muted">正在扫描本机常用代理端口…</p>';
+    try {
+      const st = await api(`/api/onboarding/state${force ? '?refresh=1' : ''}`);
+      latestOnboarding = st;
+      const items = st.local_proxies || [];
+      if (!items.length) {
+        listEl.innerHTML = '<div class="wizard-result">未检测到运行中的本机代理软件（Clash Verge / Surge / V2Ray 等）。建议切换到「<strong>1. 直连静态住宅 IP</strong>」或「<strong>2. 老设备云同步恢复</strong>」。</div>';
+        return;
+      }
+      listEl.innerHTML = items.map((p) => {
+        const riskLabel = p.risk === 'high' ? '高危端口' : (p.risk === 'medium' ? '中危默认端口' : '推荐安全端口');
+        const tagCls = p.risk === 'high' ? 'fail' : (p.risk === 'medium' ? 'warn' : 'pass');
+        return `<div class="wiz-local-row ${esc(p.risk || 'safe')}">
+          <div class="wiz-local-meta">
+            <div><strong>${esc(p.name)}</strong> <code class="mono">${esc(p.address)}</code> <span class="status-tag ${tagCls}">${riskLabel}</span></div>
+            <small>${esc(p.note || '')}</small>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-wiz-use-local="${esc(p.address)}">一键测试并接入</button>
+        </div>`;
+      }).join('');
+    } catch (e) {
+      listEl.innerHTML = `<div class="wizard-result err">扫描失败：${esc(e.message)}</div>`;
+    }
+  }
+
+  // Gate alert dynamic actions
+  $('gate-alert')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-gate-act]');
+    if (!btn) return;
+    const act = btn.dataset.gateAct;
+    if (handleClientGuideAction(act)) return;
+    withBtnBusy(btn, '处理中…', async () => {
+      await runDoctorFix({ action: act });
+    });
+  });
+
+  // Setup wizard events
+  $('btn-open-setup-wizard')?.addEventListener('click', () => openSetupWizard('direct'));
+  document.querySelectorAll('[data-open-wizard]').forEach((btn) => {
+    btn.addEventListener('click', () => openSetupWizard(btn.dataset.openWizard || 'direct'));
+  });
+  $('wiz-modal-close')?.addEventListener('click', closeSetupWizard);
+  $('btn-wiz-cancel')?.addEventListener('click', closeSetupWizard);
+  document.querySelectorAll('[data-wiz-close]').forEach((btn) => btn.addEventListener('click', closeSetupWizard));
+  $('setup-wizard-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('setup-wizard-modal')) closeSetupWizard();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !$('setup-wizard-modal')?.classList.contains('hidden')) {
+      closeSetupWizard();
+    }
+  });
+  $('wizard-tabs')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-wiz-tab]');
+    if (btn) switchWizardTab(btn.dataset.wizTab);
+  });
+  $('btn-wiz-parse')?.addEventListener('click', () => parseWizardURI(false));
+  $('wiz-raw-uri')?.addEventListener('change', () => {
+    if (($('wiz-raw-uri')?.value || '').trim()) parseWizardURI(true);
+  });
+  $('btn-wiz-test')?.addEventListener('click', () => withBtnBusy($('btn-wiz-test'), '测试中…', async () => {
+    try { await runWizardDirectTest(false, false); } catch (e) { toast('测试失败: ' + e.message, 'err'); }
+  }));
+  $('btn-wiz-save')?.addEventListener('click', () => withBtnBusy($('btn-wiz-save'), '测试并保存…', async () => {
+    try { await runWizardDirectTest(true, false); } catch (e) { toast('保存失败: ' + e.message, 'err'); }
+  }));
+  $('wiz-test-result')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('#btn-wiz-allow-detected');
+    if (!btn) return;
+    withBtnBusy(btn, '放行并保存…', async () => {
+      try { await runWizardDirectTest(true, true); } catch (e) { toast('保存失败: ' + e.message, 'err'); }
+    });
+  });
+  $('btn-wiz-go-cloud')?.addEventListener('click', () => {
+    closeSetupWizard();
+    switchTab('cloud');
+  });
+  $('btn-wiz-scan-local')?.addEventListener('click', () => withBtnBusy($('btn-wiz-scan-local'), '扫描中…', () => scanWizardLocalProxies(true)));
+  $('wiz-local-list')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-wiz-use-local]');
+    if (!btn) return;
+    const addr = btn.dataset.wizUseLocal;
+    withBtnBusy(btn, '接入中…', async () => {
+      try {
+        const resp = await api('/api/onboarding/test-upstream', {
+          method: 'POST',
+          body: JSON.stringify({
+            mode: 'local-proxy',
+            address: addr,
+            save_if_ok: true,
+          }),
+        });
+        renderWizardResult('wiz-local-result', resp);
+        if (resp.saved) {
+          await Promise.all([refreshAll(), loadDoctor(), loadGuideOverview(true)]);
+          toast(`已成功接入本机代理 ${addr}`, 'ok');
+        }
+      } catch (e) {
+        toast('接入失败: ' + e.message, 'err');
+      }
+    });
+  });
 
   // Boot & Theme Hydration
   try {

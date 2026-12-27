@@ -1052,6 +1052,87 @@ else
   fail "privacy_exposure_and_switches" "privacy exposure / switch sync contract failed"
 fi
 
+# 16j. v0.4.0 New-device onboarding wizard, fresh-state diagnostics, URI parser & CSRF guards
+FRESH_HOME="$(mktemp -d /tmp/peaceclaude-fresh.XXXXXX)"
+FRESH_EMPTY_OS_HOME="$(mktemp -d /tmp/peaceclaude-fresh-os.XXXXXX)"
+FRESH_HTTP=29987
+FRESH_SOCKS=29988
+FRESH_CTRL=29989
+FRESH_PID=""
+HOME="$FRESH_EMPTY_OS_HOME" PEACECLAUDE_HOME="$FRESH_HOME" "$BIN" config show >/dev/null
+python3 - "$FRESH_HOME/config.json" "$FRESH_HTTP" "$FRESH_SOCKS" "$FRESH_CTRL" <<'PY'
+import json, sys
+p, hp, sp, cp = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+d = json.loads(open(p).read())
+d["listen"]["http_port"] = hp
+d["listen"]["socks5_port"] = sp
+d["listen"]["control_port"] = cp
+d["upstream"]["mode"] = "local-proxy"
+d["upstream"]["address"] = "127.0.0.1:7897"
+d["upstream"]["username"] = ""
+d["upstream"]["password"] = ""
+d["egress"]["expected_ip"] = ""
+d["remote"]["enabled"] = False
+open(p, "w").write(json.dumps(d, indent=2))
+PY
+HOME="$FRESH_EMPTY_OS_HOME" PEACECLAUDE_HOME="$FRESH_HOME" PEACECLAUDE_NO_NOTIFY=1 PEACECLAUDE_DISABLE_KEYCHAIN=1 PEACECLAUDE_DISABLE_AUTO_PEACE=1 \
+  "$BIN" service run >"$FRESH_HOME/daemon.log" 2>&1 &
+FRESH_PID=$!
+FRESH_READY=0
+for _ in $(seq 1 40); do
+  if ! kill -0 "$FRESH_PID" 2>/dev/null; then
+    break
+  fi
+  if curl -fsS "http://127.0.0.1:${FRESH_CTRL}/api/health" >/dev/null 2>&1; then
+    FRESH_READY=1
+    break
+  fi
+  sleep 0.25
+done
+if [[ "$FRESH_READY" != "1" ]]; then
+  cat "$FRESH_HOME/daemon.log" >&2 || true
+  kill "$FRESH_PID" 2>/dev/null || true
+  wait "$FRESH_PID" 2>/dev/null || true
+  rm -rf "$FRESH_HOME" "$FRESH_EMPTY_OS_HOME"
+  fail "onboarding_wizard_and_diagnostics" "fresh-device sandbox daemon failed to start"
+else
+FRESH_STATUS="$(curl -fsS "http://127.0.0.1:${FRESH_CTRL}/api/status")"
+FRESH_ONB="$(curl -fsS "http://127.0.0.1:${FRESH_CTRL}/api/onboarding/state?refresh=1")"
+FRESH_DOC="$(curl -fsS "http://127.0.0.1:${FRESH_CTRL}/api/doctor")"
+PARSE_URI_1="$(curl -fsS -X POST "http://127.0.0.1:${FRESH_CTRL}/api/onboarding/parse-uri" -H "Content-Type: application/json" -d '{"raw_uri":"socks5://alice:topsecretpw1@198.51.100.42:1080"}')"
+PARSE_URI_2="$(curl -fsS -X POST "http://127.0.0.1:${FRESH_CTRL}/api/onboarding/parse-uri" -H "Content-Type: application/json" -d '{"raw_uri":"198.51.100.55:5432:bob:topsecretpw2"}')"
+TEST_UP_CROSS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${FRESH_CTRL}/api/onboarding/test-upstream" -H "Origin: http://localhost.evil.example" -H "Content-Type: application/json" -d '{"raw_uri":"socks5://u:p@198.51.100.42:1080"}')"
+TEST_UP_PLAIN="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${FRESH_CTRL}/api/onboarding/test-upstream" -H "Content-Type: text/plain" -d '{"raw_uri":"socks5://u:p@198.51.100.42:1080"}')"
+kill "$FRESH_PID" 2>/dev/null || true
+wait "$FRESH_PID" 2>/dev/null || true
+rm -rf "$FRESH_HOME" "$FRESH_EMPTY_OS_HOME"
+if python3 - "$FRESH_STATUS" "$FRESH_ONB" "$FRESH_DOC" "$PARSE_URI_1" "$PARSE_URI_2" "$TEST_UP_CROSS" "$TEST_UP_PLAIN" <<'PY'
+import json, sys
+st, onb, doc, p1_raw, p2_raw, c_cross, c_plain = sys.argv[1:]
+st_d = json.loads(st)
+onb_d = json.loads(onb)
+doc_d = json.loads(doc)
+assert st_d.get("onboarding", {}).get("needs_setup") is True, st_d.get("onboarding")
+assert onb_d.get("needs_setup") is True and onb_d["diagnosis"]["code"] == "needs_setup", onb_d
+assert onb_d["diagnosis"]["primary_action"] == "open_setup_wizard", onb_d
+checks = {c["id"]: c for c in doc_d.get("checks", [])}
+assert checks["terminal_channel"]["fix_action"] == "open_setup_wizard", checks["terminal_channel"]
+assert checks["egress_rules_match"]["fix_action"] == "open_setup_wizard", checks["egress_rules_match"]
+assert "topsecretpw1" not in p1_raw and "topsecretpw2" not in p2_raw, (p1_raw, p2_raw)
+p1 = json.loads(p1_raw)["parsed"]
+p2 = json.loads(p2_raw)["parsed"]
+assert p1["mode"] == "direct-socks5" and p1["address"] == "198.51.100.42:1080" and p1["has_password"] is True, p1
+assert p2["mode"] == "direct-socks5" and p2["address"] == "198.51.100.55:5432" and p2["username"] == "bob" and p2["has_password"] is True, p2
+assert c_cross == "403", c_cross
+assert c_plain == "415", c_plain
+PY
+then
+  ok "onboarding_wizard_and_diagnostics" "fresh-device needs_setup, Doctor open_setup_wizard actions, URI parse redaction, and 403/415 guards verified"
+else
+  fail "onboarding_wizard_and_diagnostics" "onboarding wizard / diagnostics contract failed"
+fi
+fi
+
 # 17. Ensure sandbox tests NEVER spawned or touched host Claude.app desktop processes
 if ps -axo command= | grep -F "$TMP_HOME" | grep -qv grep; then
   fail "sandbox_zero_desktop_interference" "sandbox regression spawned unexpected process referencing $TMP_HOME"

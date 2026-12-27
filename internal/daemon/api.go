@@ -82,6 +82,9 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/auth/open-clipboard-oauth", s.withCSRF(s.handleOpenClipboardOAuth))
 	mux.HandleFunc("/api/privacy/exposure", s.handlePrivacyExposure)
 	mux.HandleFunc("/api/privacy/claude-code", s.withCSRF(s.handlePrivacyClaudeCodeUpdate))
+	mux.HandleFunc("/api/onboarding/state", s.handleOnboardingState)
+	mux.HandleFunc("/api/onboarding/parse-uri", s.withCSRF(s.handleOnboardingParseURI))
+	mux.HandleFunc("/api/onboarding/test-upstream", s.withCSRF(s.handleOnboardingTestUpstream))
 	mux.HandleFunc("/api/native-browsers", s.handleNativeBrowsers)
 	mux.HandleFunc("/api/native-browsers/protect", s.withCSRF(s.handleNativeBrowsersProtect))
 	mux.HandleFunc("/api/native-browsers/guide", s.withCSRF(s.handleNativeBrowserGuide))
@@ -325,7 +328,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	cfg := s.configSnapshot()
 
 	profs, _ := profile.List(&cfg)
@@ -377,6 +380,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"cli_updates":         s.cliTools.Summary(s.effectiveCLIToolsEnv(&cfg)),
 		"cloud_sync":          s.cloudSync.Summary(),
 		"privacy_summary":     s.privacySummary(&cfg),
+		"onboarding":          s.onboardingState(r.Context(), &cfg, false),
 	})
 }
 
@@ -1153,9 +1157,48 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 	didRecheck := false
 	didTakeover := false
 	didPF := false
+	openWizard := false
 
 	applyAction := func(act string) {
 		switch act {
+		case "open_setup_wizard", "open_cloud_sync", "open_network_upstream":
+			openWizard = true
+			return
+		case "enable_bypass_vpn":
+			s.mu.Lock()
+			next := *s.cfg
+			bvTrue := true
+			next.Upstream.BypassVPN = &bvTrue
+			if err := s.saveConfig(&next); err != nil {
+				errorsList = append(errorsList, "开启物理网卡直出失败: "+err.Error())
+				s.mu.Unlock()
+				return
+			}
+			s.swapConfigLocked(next)
+			s.mu.Unlock()
+			s.gate.SetManualLock(false, "")
+			res := s.gate.Check(ctx, false)
+			if res.OK {
+				actions = append(actions, fmt.Sprintf("已开启物理网卡绕过企业 VPN 并恢复放行：%s (%s · %dms)", res.EgressIP, res.Country, res.LatencyMs))
+			} else {
+				actions = append(actions, "已开启物理网卡绕过企业 VPN，但出口探测仍未通过（建议打开接入向导排查）")
+				openWizard = true
+			}
+			return
+		case "unlock_gate":
+			cfgNow := s.configSnapshot()
+			if cfgNow.Remote.RequireMobileApproval && s.remoteMgr != nil && s.remoteMgr.HasPairedDevices() {
+				errorsList = append(errorsList, "已开启手机 FaceID 二次审批，请点击顶部「已熔断 · 点击恢复」发起审批")
+				return
+			}
+			s.gate.SetManualLock(false, "")
+			res := s.gate.Check(ctx, false)
+			if res.OK {
+				actions = append(actions, fmt.Sprintf("已解除熔断并复检放行：%s (%s · %dms)", res.EgressIP, res.Country, res.LatencyMs))
+			} else {
+				errorsList = append(errorsList, "已解除手动锁定，但出口校验仍未通过: "+res.FailureReason)
+			}
+			return
 		case "enable_hardening":
 			if didHardening {
 				return
@@ -1318,6 +1361,10 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 			if ck.Status == "pass" || !ck.Fixable {
 				continue
 			}
+			if ck.FixAction == "open_setup_wizard" || ck.FixAction == "open_cloud_sync" || ck.FixAction == "open_network_upstream" {
+				openWizard = true
+				continue
+			}
 			if ck.FixAction == "install_pf" || ck.FixAction == "install_pf_and_pac" {
 				if needPF == "" || ck.FixAction == "install_pf_and_pac" {
 					needPF = ck.FixAction
@@ -1358,11 +1405,12 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, statusCode, map[string]any{
-		"ok":      len(errorsList) == 0,
-		"error":   errMsg,
-		"actions": actions,
-		"errors":  errorsList,
-		"doctor":  freshRep,
+		"ok":          len(errorsList) == 0,
+		"error":       errMsg,
+		"actions":     actions,
+		"errors":      errorsList,
+		"open_wizard": openWizard,
+		"doctor":      freshRep,
 	})
 }
 
