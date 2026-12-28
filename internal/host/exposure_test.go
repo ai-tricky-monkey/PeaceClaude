@@ -59,8 +59,8 @@ peaceclau 456 user    6u  IPv4 0x2      0t0  TCP 127.0.0.1:18897 (LISTEN)
 	if !rep.DesktopSignature.Verified {
 		t.Fatalf("expected verified signature")
 	}
-	if rep.PrivacyEnabledCount != 5 || rep.PrivacyTotalCount != 6 {
-		t.Fatalf("expected default 5/6 privacy switches enabled, got %d/%d", rep.PrivacyEnabledCount, rep.PrivacyTotalCount)
+	if rep.PrivacyEnabledCount != 7 || rep.PrivacyTotalCount != 9 {
+		t.Fatalf("expected default 7/9 privacy switches enabled, got %d/%d", rep.PrivacyEnabledCount, rep.PrivacyTotalCount)
 	}
 }
 

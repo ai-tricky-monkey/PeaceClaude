@@ -252,12 +252,11 @@ func EnsureCLISettings(cfg *config.Config, cliDir string) error {
 		envMap["HTTPS_PROXY"] = cfg.HTTPProxyURL()
 		envMap["ALL_PROXY"] = cfg.SOCKS5ProxyURL()
 		envMap["NO_PROXY"] = BuildNoProxy(cfg)
-		if cfg.Shield.TelemetryShield {
-			envMap["DISABLE_TELEMETRY"] = "1"
-			envMap["DISABLE_ERROR_REPORTING"] = "1"
-		}
 	}
 	data["env"] = envMap
+	if cfg != nil && cfg.Shield.TelemetryShield {
+		_, _, _, _ = ApplyClaudeCodePrivacyToDoc(cfg, data)
+	}
 	b, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return err

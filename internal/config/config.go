@@ -91,18 +91,23 @@ type IdentityConfig struct {
 	SingleActiveDesktop   bool   `json:"single_active_desktop"`
 }
 
-// ClaudeCodePrivacyConfig controls official Claude Code CLI privacy/telemetry env switches
-// and stripping of host fingerprint environment variables (CI/SSH/SWE-bench).
-// NOTE: In Claude Code, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING and
-// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC treat ANY non-empty value (even "0") as enabled,
-// so disabling a switch must DELETE the key from settings.json env instead of setting "0".
+// ClaudeCodePrivacyConfig controls official Claude Code CLI privacy/telemetry env switches,
+// managed permissions.deny sensitive-file rules, and stripping of host fingerprint env vars
+// (IDE/terminal/CI/SSH/SWE-bench).
+// NOTE: In Claude Code, DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING, DISABLE_BUG_COMMAND,
+// DISABLE_AUTOUPDATER and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC treat ANY non-empty value
+// (even "0") as enabled, so disabling a switch must DELETE the key from settings.json env
+// instead of setting "0".
 type ClaudeCodePrivacyConfig struct {
 	DisableTelemetry           *bool `json:"disable_telemetry,omitempty"`
 	DisableErrorReporting      *bool `json:"disable_error_reporting,omitempty"`
 	DisableFeedbackSurvey      *bool `json:"disable_feedback_survey,omitempty"`
 	DisableFeedbackCommand     *bool `json:"disable_feedback_command,omitempty"`
+	DisableBugCommand          *bool `json:"disable_bug_command,omitempty"`
+	DisableAutoupdater         bool  `json:"disable_autoupdater,omitempty"`
 	DisableNonessentialTraffic bool  `json:"disable_nonessential_traffic,omitempty"`
 	StripHostFingerprints      *bool `json:"strip_host_fingerprints,omitempty"`
+	DenySensitiveFiles         *bool `json:"deny_sensitive_files,omitempty"`
 }
 
 func (c ClaudeCodePrivacyConfig) ShouldDisableTelemetry() bool {
@@ -133,9 +138,23 @@ func (c ClaudeCodePrivacyConfig) ShouldDisableFeedbackCommand() bool {
 	return true
 }
 
+func (c ClaudeCodePrivacyConfig) ShouldDisableBugCommand() bool {
+	if c.DisableBugCommand != nil {
+		return *c.DisableBugCommand
+	}
+	return true
+}
+
 func (c ClaudeCodePrivacyConfig) ShouldStripHostFingerprints() bool {
 	if c.StripHostFingerprints != nil {
 		return *c.StripHostFingerprints
+	}
+	return true
+}
+
+func (c ClaudeCodePrivacyConfig) ShouldDenySensitiveFiles() bool {
+	if c.DenySensitiveFiles != nil {
+		return *c.DenySensitiveFiles
 	}
 	return true
 }

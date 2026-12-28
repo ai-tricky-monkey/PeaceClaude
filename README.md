@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.4.1-E57A54?style=flat-square" alt="Version v0.4.1" />
+  <img src="https://img.shields.io/badge/version-v0.4.2-E57A54?style=flat-square" alt="Version v0.4.2" />
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/browser%20risk-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -55,9 +55,9 @@ Open PeaceClaude on a brand-new machine and get running in 30 seconds — no raw
 <tr>
 <td width="46%" valign="middle">
 
-### Exposure Radar &amp; Official Privacy Switches (Zero Patching)
+### Exposure Radar &amp; Full CLI Privacy Matrix (Enhanced in v0.4.2)
 
-Informed by public client-risk research — **without ever patching `app.asar` or re-signing plugins**. Security Doctor now runs a read-only **Device &amp; Privacy Exposure Radar** checking risky proxy ports (`7890`, while PeaceClaude uses `18897–18899`), `/etc/hosts` rewrites, custom MITM root CAs, and `Claude.app` official signature integrity (`TeamID Q6L2SF6YDW`). Pair it with the **Claude Code Privacy Switch Matrix**: syncs `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, feedback survey/command disables, and optional `DISABLE_NONESSENTIAL_TRAFFIC` to every profile's `settings.json` (**deleting keys when off, never writing `"0"`**) while scrubbing `CI` / `SSH_CONNECTION` / `SWE_BENCH_*` host fingerprint variables.
+Informed by public client-risk research — **without ever patching `app.asar` or re-signing plugins**. Security Doctor runs a read-only **Device &amp; Privacy Exposure Radar** checking risky proxy ports (`7890`, while PeaceClaude uses `18897–18899`), `/etc/hosts` rewrites, custom MITM root CAs, and `Claude.app` official signature integrity (`TeamID Q6L2SF6YDW`). Pair it with the **9-item Claude Code Privacy Switch Matrix**: syncs `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, feedback survey/command disables, `DISABLE_BUG_COMMAND`, optional `DISABLE_AUTOUPDATER` / `DISABLE_NONESSENTIAL_TRAFFIC`, and **11 managed `permissions.deny` secret-file rules** (`.env`, `**/*.pem`, `**/*.key`, `**/*secret*`, `~/.ssh/**`, `~/.aws/**`, `~/.gnupg/**`, `~/.kube/**`) to every profile's `settings.json` (**deleting keys when off, never writing `"0"`**, preserving custom rules). Launching the CLI automatically scrubs `VSCODE_*`, `CURSOR_*`, `GITHUB_*`, `JETBRAINS_*`, `ZED_*`, `ITERM_*`, `TERM_PROGRAM*`, `CI`, `SSH_*`, and `SWE_BENCH_*` host fingerprint variables while keeping `TERM` intact. Includes `peaceclaude privacy [status|sync --include-host|docker-cmd]`, explicit one-click diff sync to host `~/.claude/settings.json`, and a copy-ready Docker isolation command for high-sensitivity repos.
 
 [Honest Boundaries →](#honest-security-boundaries-zero-vm-design) · [CLI Guide →](docs/CLI_GUIDE.md)
 
@@ -229,10 +229,10 @@ flowchart LR
 
 ### Desktop — macOS, Windows, Ubuntu Linux
 
-Grab builds from [**GitHub Releases (`v0.4.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
+Grab builds from [**GitHub Releases (`v0.4.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
 
 - **macOS Universal (Apple Silicon &amp; Intel — Zero Go Required)**:
-  - **DMG ([`PeaceClaude-v0.4.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
+  - **DMG ([`PeaceClaude-v0.4.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
   - **One-liner**:
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -241,8 +241,8 @@ Grab builds from [**GitHub Releases (`v0.4.1`)**](https://github.com/ai-tricky-m
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-windows-amd64.zip) and run `peaceclaude.exe service install`.
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
+- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip) and run `peaceclaude.exe service install`.
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
 - **Build from Source (Go 1.25+)**:
   ```bash
   chmod +x ./install.sh && ./install.sh

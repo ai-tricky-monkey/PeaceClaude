@@ -29,20 +29,57 @@ var hostPollutingEnvPrefixes = []string{
 }
 
 var hostFingerprintEnvKeys = map[string]bool{
-	"CI":                    true,
-	"GITHUB_ACTIONS":        true,
-	"GITLAB_CI":             true,
-	"CIRCLECI":              true,
-	"BUILDKITE":             true,
-	"SSH_CONNECTION":        true,
-	"SSH_CLIENT":            true,
-	"SSH_TTY":               true,
-	"SWE_BENCH_RUN_ID":      true,
-	"SWE_BENCH_INSTANCE_ID": true,
-	"SWE_BENCH_TASK_ID":     true,
-	"CLAUDE_CODE_ENTRYPOINT": true,
-	"CLAUDE_CODE_ACTION":    true,
-	"CLAUDE_CODE_REMOTE":    true,
+	"CI":                          true,
+	"GITHUB_ACTIONS":              true,
+	"GITLAB_CI":                   true,
+	"CIRCLECI":                    true,
+	"BUILDKITE":                   true,
+	"SSH_CONNECTION":              true,
+	"SSH_CLIENT":                  true,
+	"SSH_TTY":                     true,
+	"SWE_BENCH_RUN_ID":            true,
+	"SWE_BENCH_INSTANCE_ID":       true,
+	"SWE_BENCH_TASK_ID":           true,
+	"CLAUDE_CODE_ENTRYPOINT":      true,
+	"CLAUDE_CODE_ACTION":          true,
+	"CLAUDE_CODE_REMOTE":          true,
+	"TERM_PROGRAM":                true,
+	"TERM_PROGRAM_VERSION":        true,
+	"WT_SESSION":                  true,
+	"TMUX":                        true,
+	"TMUX_PANE":                   true,
+	"LC_TERMINAL":                 true,
+	"LC_TERMINAL_VERSION":         true,
+	"TERMINAL_EMULATOR":           true,
+	"KONSOLE_VERSION":             true,
+	"WARP_IS_LOCAL_SHELL_SESSION": true,
+}
+
+var hostFingerprintEnvPrefixes = []string{
+	"VSCODE_",
+	"CURSOR_",
+	"GITHUB_",
+	"JETBRAINS_",
+	"IDEA_",
+	"ZED_",
+	"ANTIGRAVITY_",
+	"ITERM_",
+	"SWE_BENCH_",
+}
+
+// isHostFingerprintEnv matches exact keys or prefixes identifying the host IDE, terminal, or CI runner.
+// Intentionally preserves TERM (e.g. xterm-256color) so terminal rendering remains intact.
+func isHostFingerprintEnv(key string) bool {
+	upper := strings.ToUpper(key)
+	if hostFingerprintEnvKeys[upper] {
+		return true
+	}
+	for _, p := range hostFingerprintEnvPrefixes {
+		if strings.HasPrefix(upper, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.GateSnapshot, baseEnv []string) []string {
@@ -57,6 +94,8 @@ func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.Gat
 		"DISABLE_ERROR_REPORTING": true,
 		"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": true,
 		"DISABLE_FEEDBACK_COMMAND": true,
+		"DISABLE_BUG_COMMAND": true,
+		"DISABLE_AUTOUPDATER": true,
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true,
 	}
 	stripFP := cfg.Shield.ClaudeCodePrivacy.ShouldStripHostFingerprints()
@@ -70,7 +109,7 @@ func BuildIsolatedEnv(cfg *config.Config, prof *profile.Profile, gate egress.Gat
 		if dropKeys[k] {
 			continue
 		}
-		if stripFP && hostFingerprintEnvKeys[strings.ToUpper(k)] {
+		if stripFP && isHostFingerprintEnv(k) {
 			continue
 		}
 		if cfg.Identity.StripHostAnthropicEnv && isPollutingAnthropicEnv(k) {

@@ -627,10 +627,31 @@
                 </div>
               </label>
               <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-disable-bug" checked />
+                <div>
+                  <strong>禁用 <code>/bug</code> 报告命令（<code>DISABLE_BUG_COMMAND</code>）</strong>
+                  <small class="muted">阻断命令主动打包并上报对话/环境调试数据</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-strip-host-fp" checked />
                 <div>
                   <strong>自动剥离宿主环境特征变量</strong>
-                  <small class="muted">启动隔离 CLI 时过滤 <code>CI</code>、<code>GITHUB_ACTIONS</code>、<code>SSH_CONNECTION</code>、<code>SWE_BENCH_*</code> 等变量</small>
+                  <small class="muted">启动隔离 CLI 时过滤 <code>VSCODE_*</code>、<code>CURSOR_*</code>、<code>TERM_PROGRAM*</code>、<code>GITHUB_*</code>、<code>CI</code>、<code>SSH_*</code>、<code>JETBRAINS_*</code>、<code>ZED_*</code>、<code>SWE_BENCH_*</code> 等变量（保留 <code>TERM</code> 不影响终端显示）</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row">
+                <input type="checkbox" id="priv-deny-sensitive" checked />
+                <div>
+                  <strong>敏感文件读取黑名单（<code>permissions.deny</code>）</strong>
+                  <small class="muted">禁读 <code>.env</code> / <code>.env.*</code> / <code>**/*.pem</code> / <code>**/*.key</code> / <code>**/*secret*</code> / <code>~/.ssh/**</code> / <code>~/.aws/**</code> / <code>~/.gnupg/**</code> / <code>~/.kube/**</code>（拦截内置文件工具读取；阻断 Bash 命令读取请配合下方 Docker 隔离启动）</small>
+                </div>
+              </label>
+              <label class="privacy-switch-row warn-row">
+                <input type="checkbox" id="priv-disable-autoupdater" />
+                <div>
+                  <strong>关闭 CLI 后台自动更新检查（<code>DISABLE_AUTOUPDATER</code>）</strong>
+                  <small class="muted">可选：开启后停用启动与后台自动检查更新，改为手动升级</small>
                 </div>
               </label>
               <label class="privacy-switch-row warn-row">
@@ -641,9 +662,20 @@
                 </div>
               </label>
             </div>
-            <div class="btn-row" style="margin-top:14px; justify-content:space-between; align-items:center;">
+            <div class="btn-row" style="margin-top:14px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <span class="muted" id="privacy-sync-summary" style="font-size:12px;">等待读取档案同步状态…</span>
-              <button class="btn btn-primary btn-sm" id="btn-save-claude-privacy" type="button">保存并同步到全部档案</button>
+              <div class="btn-row" style="gap:8px;">
+                <button class="btn btn-secondary btn-sm" id="btn-sync-host-privacy" type="button">同步到宿主 ~/.claude</button>
+                <button class="btn btn-primary btn-sm" id="btn-save-claude-privacy" type="button">保存并同步到全部档案</button>
+              </div>
+            </div>
+            <div class="muted" id="privacy-host-summary" style="font-size:11.5px; margin-top:6px;">等待读取宿主 ~/.claude/settings.json 状态…</div>
+            <div class="section-sep">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                <div class="small-label" style="margin-bottom:0;">高敏仓库 Docker 隔离启动命令（仅挂载当前项目目录，不挂宿主机 <code>$HOME</code>）</div>
+                <button class="btn btn-secondary btn-sm" id="btn-copy-docker-cmd" type="button">复制命令</button>
+              </div>
+              <pre class="code-box" id="privacy-docker-cmd">等待生成隔离命令…</pre>
             </div>
           </div>
 

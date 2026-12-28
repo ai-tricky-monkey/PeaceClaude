@@ -64,15 +64,35 @@ func (s *Server) privacySummary(cfg *config.Config) privacySummaryView {
 	}
 }
 
+func (s *Server) activeProfileOrNil(cfg *config.Config) *profile.Profile {
+	if cfg == nil {
+		return nil
+	}
+	name := cfg.ActiveProfile
+	if name == "" {
+		name = "default"
+	}
+	p, err := profile.Load(cfg, name)
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
 func (s *Server) handlePrivacyExposure(w http.ResponseWriter, r *http.Request) {
 	cfg := s.configSnapshot()
 	force := r.URL.Query().Get("refresh") == "1"
 	exp := s.cachedExposure(&cfg, force)
 	syncRep := profile.InspectClaudeCodePrivacySettings(&cfg)
+	hostSt := profile.InspectHostClaudePrivacySettings(&cfg, "")
+	dockerCmd := profile.BuildDockerIsolationCommand(&cfg, s.activeProfileOrNil(&cfg), "")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"exposure":     exp,
-		"privacy_sync": syncRep,
-		"config":       cfg.Shield.ClaudeCodePrivacy,
+		"exposure":           exp,
+		"privacy_sync":       syncRep,
+		"host_privacy":       hostSt,
+		"managed_deny_rules": profile.ManagedSensitiveFileDenyRules,
+		"docker_command":     dockerCmd,
+		"config":             cfg.Shield.ClaudeCodePrivacy,
 	})
 }
 
@@ -82,8 +102,11 @@ func (s *Server) handlePrivacyClaudeCodeUpdate(w http.ResponseWriter, r *http.Re
 		DisableErrorReporting      *bool `json:"disable_error_reporting"`
 		DisableFeedbackSurvey      *bool `json:"disable_feedback_survey"`
 		DisableFeedbackCommand     *bool `json:"disable_feedback_command"`
+		DisableBugCommand          *bool `json:"disable_bug_command"`
+		DisableAutoupdater         *bool `json:"disable_autoupdater"`
 		DisableNonessentialTraffic *bool `json:"disable_nonessential_traffic"`
 		StripHostFingerprints      *bool `json:"strip_host_fingerprints"`
+		DenySensitiveFiles         *bool `json:"deny_sensitive_files"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeDecodeJSONError(w, err)
@@ -108,12 +131,23 @@ func (s *Server) handlePrivacyClaudeCodeUpdate(w http.ResponseWriter, r *http.Re
 		v := *body.DisableFeedbackCommand
 		next.Shield.ClaudeCodePrivacy.DisableFeedbackCommand = &v
 	}
+	if body.DisableBugCommand != nil {
+		v := *body.DisableBugCommand
+		next.Shield.ClaudeCodePrivacy.DisableBugCommand = &v
+	}
+	if body.DisableAutoupdater != nil {
+		next.Shield.ClaudeCodePrivacy.DisableAutoupdater = *body.DisableAutoupdater
+	}
 	if body.DisableNonessentialTraffic != nil {
 		next.Shield.ClaudeCodePrivacy.DisableNonessentialTraffic = *body.DisableNonessentialTraffic
 	}
 	if body.StripHostFingerprints != nil {
 		v := *body.StripHostFingerprints
 		next.Shield.ClaudeCodePrivacy.StripHostFingerprints = &v
+	}
+	if body.DenySensitiveFiles != nil {
+		v := *body.DenySensitiveFiles
+		next.Shield.ClaudeCodePrivacy.DenySensitiveFiles = &v
 	}
 	err := s.saveConfig(&next)
 	if err == nil {
@@ -128,15 +162,41 @@ func (s *Server) handlePrivacyClaudeCodeUpdate(w http.ResponseWriter, r *http.Re
 	syncRep, syncErr := profile.ApplyClaudeCodePrivacySettings(&next)
 	s.invalidateExposureCache()
 	exp := s.cachedExposure(&next, true)
+	hostSt := profile.InspectHostClaudePrivacySettings(&next, "")
+	dockerCmd := profile.BuildDockerIsolationCommand(&next, s.activeProfileOrNil(&next), "")
 
 	resp := map[string]any{
-		"ok":           syncErr == nil,
-		"exposure":     exp,
-		"privacy_sync": syncRep,
-		"config":       next.Redacted(),
+		"ok":                 syncErr == nil,
+		"exposure":           exp,
+		"privacy_sync":       syncRep,
+		"host_privacy":       hostSt,
+		"managed_deny_rules": profile.ManagedSensitiveFileDenyRules,
+		"docker_command":     dockerCmd,
+		"config":             next.Redacted(),
 	}
 	if syncErr != nil {
 		resp["warning"] = syncErr.Error()
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handlePrivacySyncHost(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	cfg := s.configSnapshot()
+	hostSt, err := profile.ApplyHostClaudePrivacySettings(&cfg, "")
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"ok":           false,
+			"error":        err.Error(),
+			"host_privacy": hostSt,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"host_privacy": hostSt,
+	})
 }

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.4.1-E57A54?style=flat-square" alt="Version v0.4.1" />
+  <img src="https://img.shields.io/badge/版本-v0.4.2-E57A54?style=flat-square" alt="Version v0.4.2" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -55,9 +55,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 风控暴露面体检雷达 + Claude Code 官方隐私开关（零改包）
+### 风控暴露面体检雷达 + Claude Code 全量隐私开关矩阵（v0.4.2 增强 · 零改包）
 
-汲取开源社区公开风控调研结论，**绝不修改 `app.asar`、绝不重签名注入插件**。在「安全检测」内置只读暴露面自检：`7890` 等常见代理特征端口扫描（PeaceClaude 使用 `18897–18899`）、`/etc/hosts` 污染检查、钥匙串 MITM 自定义抓包根证书检查、macOS `Claude.app` 官方签名校验（`TeamID Q6L2SF6YDW`）；同时提供 **Claude Code 隐私开关矩阵**，自动同步写入全部隔离档案 `settings.json`（**关闭项直接删除键，绝不写 `"0"`**），并在启动 CLI 时自动剥离 `CI` / `GITHUB_ACTIONS` / `SSH_CONNECTION` / `SWE_BENCH_*` 等宿主指纹变量。
+汲取开源社区公开风控调研结论，**绝不修改 `app.asar`、绝不重签名注入插件**。在「安全检测」内置只读暴露面自检：`7890` 等常见代理特征端口扫描（PeaceClaude 使用 `18897–18899`）、`/etc/hosts` 污染检查、钥匙串 MITM 自定义抓包根证书检查、macOS `Claude.app` 官方签名校验（`TeamID Q6L2SF6YDW`）；同时提供 **9 项 Claude Code 隐私开关矩阵**，自动同步写入全部隔离档案 `settings.json`（含 `DISABLE_TELEMETRY`、`DISABLE_ERROR_REPORTING`、调查/反馈禁用、`DISABLE_BUG_COMMAND`、可选 `DISABLE_AUTOUPDATER` / `DISABLE_NONESSENTIAL_TRAFFIC` 及 **11 条 `permissions.deny` 敏感文件读取黑名单**，**关闭项直接删除键，绝不写 `"0"`** 并完整保留用户自定义规则）。启动 CLI 时自动剥离 `VSCODE_*`、`CURSOR_*`、`GITHUB_*`、`JETBRAINS_*`、`ZED_*`、`ITERM_*`、`TERM_PROGRAM*`、`CI`、`SSH_*`、`SWE_BENCH_*` 等宿主指纹变量（保留 `TERM` 不影响终端显示）；新增 `peaceclaude privacy [status|sync --include-host|docker-cmd]`、宿主 `~/.claude/settings.json` 显式差量同步按钮与高敏仓库 Docker 隔离启动命令。
 
 [诚实安全边界 →](#诚实透明的安全边界零虚拟机设计) · [CLI 手册 →](docs/CLI_GUIDE.md)
 
@@ -227,10 +227,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.4.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.4.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.4.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.4.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -239,8 +239,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.1/PeaceClaude-v0.4.1-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.4.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh

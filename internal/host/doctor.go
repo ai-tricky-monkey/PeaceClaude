@@ -549,11 +549,20 @@ func RunDoctor(ctx context.Context, cfg *config.Config, daemonRunning bool, gate
 		if p.ShouldDisableFeedbackCommand() {
 			enabledNames = append(enabledNames, "DISABLE_FEEDBACK_COMMAND")
 		}
+		if p.ShouldDisableBugCommand() {
+			enabledNames = append(enabledNames, "DISABLE_BUG_COMMAND")
+		}
+		if p.DisableAutoupdater {
+			enabledNames = append(enabledNames, "DISABLE_AUTOUPDATER")
+		}
 		if p.DisableNonessentialTraffic {
 			enabledNames = append(enabledNames, "NONESSENTIAL_TRAFFIC")
 		}
 		if p.ShouldStripHostFingerprints() {
-			enabledNames = append(enabledNames, "剥离 CI/SSH/SWE_BENCH")
+			enabledNames = append(enabledNames, "剥离 IDE/终端/CI/SSH 指纹")
+		}
+		if p.ShouldDenySensitiveFiles() {
+			enabledNames = append(enabledNames, "permissions.deny 敏感文件保护")
 		}
 		detail := "网关拦截 sentry.io / statsig / segment"
 		if len(enabledNames) > 0 {

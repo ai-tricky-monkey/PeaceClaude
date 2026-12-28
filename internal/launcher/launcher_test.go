@@ -34,6 +34,18 @@ func TestBuildIsolatedEnvStripsHostPollutionAndInjectsPeace(t *testing.T) {
 	}
 	hostEnv := []string{
 		"PATH=/usr/bin:/bin",
+		"TERM=xterm-256color",
+		"TERM_PROGRAM=vscode",
+		"TERM_PROGRAM_VERSION=1.95.0",
+		"VSCODE_IPC_HOOK_CLI=/tmp/vscode.sock",
+		"CURSOR_TRACE_ID=cursor-trace-1",
+		"GITHUB_REPOSITORY=org/private-repo",
+		"JETBRAINS_IDE=Goland",
+		"ZED_TERM=true",
+		"ITERM_SESSION_ID=w0t0p0",
+		"CI=true",
+		"SSH_CONNECTION=1.2.3.4 5555 10.0.0.1 22",
+		"DISABLE_AUTOUPDATER=0",
 		"ANTHROPIC_BASE_URL=http://127.0.0.1:3425",
 		"ANTHROPIC_AUTH_TOKEN=host-relay-token",
 		"CLAUDE_CODE_USE_BEDROCK=1",
@@ -50,10 +62,19 @@ func TestBuildIsolatedEnvStripsHostPollutionAndInjectsPeace(t *testing.T) {
 		envMap[k] = v
 	}
 
-	for _, stripped := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "LC_TIME"} {
+	for _, stripped := range []string{
+		"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "LC_TIME",
+		"TERM_PROGRAM", "TERM_PROGRAM_VERSION", "VSCODE_IPC_HOOK_CLI", "CURSOR_TRACE_ID",
+		"GITHUB_REPOSITORY", "JETBRAINS_IDE", "ZED_TERM", "ITERM_SESSION_ID",
+		"CI", "SSH_CONNECTION", "DISABLE_AUTOUPDATER",
+	} {
 		if _, exists := envMap[stripped]; exists {
 			t.Fatalf("expected host env %s to be stripped", stripped)
 		}
+	}
+	// Regression guard: TERM must be preserved so terminal rendering keeps working.
+	if envMap["TERM"] != "xterm-256color" {
+		t.Fatalf("expected TERM=xterm-256color preserved, got %q", envMap["TERM"])
 	}
 	if envMap["LANGUAGE"] != "en_US:en" {
 		t.Fatalf("expected LANGUAGE=en_US:en, got %q", envMap["LANGUAGE"])
@@ -67,8 +88,21 @@ func TestBuildIsolatedEnvStripsHostPollutionAndInjectsPeace(t *testing.T) {
 	if envMap["CLAUDE_CONFIG_DIR"] != prof.CLIConfigDir {
 		t.Fatalf("CLAUDE_CONFIG_DIR=%q want %q", envMap["CLAUDE_CONFIG_DIR"], prof.CLIConfigDir)
 	}
-	if envMap["DISABLE_TELEMETRY"] != "1" {
-		t.Fatalf("expected DISABLE_TELEMETRY=1")
+	if envMap["DISABLE_TELEMETRY"] != "1" || envMap["DISABLE_BUG_COMMAND"] != "1" {
+		t.Fatalf("expected DISABLE_TELEMETRY=1 and DISABLE_BUG_COMMAND=1, got %+v", envMap)
+	}
+
+	// Verify StripHostFingerprints=false preserves IDE/terminal fingerprint vars.
+	f := false
+	cfg.Shield.ClaudeCodePrivacy.StripHostFingerprints = &f
+	outKeep := BuildIsolatedEnv(cfg, prof, gate, hostEnv)
+	keepMap := map[string]string{}
+	for _, kv := range outKeep {
+		k, v, _ := strings.Cut(kv, "=")
+		keepMap[k] = v
+	}
+	if keepMap["VSCODE_IPC_HOOK_CLI"] != "/tmp/vscode.sock" || keepMap["TERM_PROGRAM"] != "vscode" {
+		t.Fatalf("expected fingerprint env kept when StripHostFingerprints=false, got %+v", keepMap)
 	}
 }
 

@@ -101,6 +101,7 @@ type ExposureReport struct {
 	PrivacyEnabledCount   int                    `json:"privacy_enabled_count"`
 	PrivacyTotalCount     int                    `json:"privacy_total_count"`
 	StripHostFingerprints bool                   `json:"strip_host_fingerprints"`
+	DenySensitiveFiles    bool                   `json:"deny_sensitive_files"`
 	Items                 []ExposureItem         `json:"items"`
 }
 
@@ -297,13 +298,17 @@ func InspectExposureWithOpts(cfg *config.Config, opts ExposureOpts) ExposureRepo
 	// 6. Claude Code privacy switches summary.
 	p := cfg.Shield.ClaudeCodePrivacy
 	rep.StripHostFingerprints = p.ShouldStripHostFingerprints()
+	rep.DenySensitiveFiles = p.ShouldDenySensitiveFiles()
 	switches := []bool{
 		p.ShouldDisableTelemetry(),
 		p.ShouldDisableErrorReporting(),
 		p.ShouldDisableFeedbackSurvey(),
 		p.ShouldDisableFeedbackCommand(),
-		p.DisableNonessentialTraffic,
+		p.ShouldDisableBugCommand(),
 		rep.StripHostFingerprints,
+		rep.DenySensitiveFiles,
+		p.DisableAutoupdater,
+		p.DisableNonessentialTraffic,
 	}
 	rep.PrivacyTotalCount = len(switches)
 	for _, on := range switches {
@@ -424,7 +429,7 @@ func InspectExposureWithOpts(cfg *config.Config, opts ExposureOpts) ExposureRepo
 		Title:  "Claude Code 隐私开关与环境过滤",
 		Status: privacyStatus,
 		Value:  privacyVal,
-		Detail: "同步写入各隔离档案 settings.json（关闭项删除键，绝不写 \"0\"），并在启动 CLI 时自动过滤 CI / SSH / SWE-bench 宿主指纹变量。",
+		Detail: "同步写入各隔离档案 settings.json（关闭项删除键，绝不写 \"0\"），托管 permissions.deny 敏感文件黑名单，并在启动 CLI 时自动过滤 VSCODE_* / CURSOR_* / TERM_PROGRAM* / GITHUB_* / CI / SSH / SWE_BENCH 宿主指纹变量（保留 TERM）。",
 	})
 
 	langSummary := strings.Join(rep.HostLanguages, ", ")

@@ -99,6 +99,8 @@ func run(args []string) error {
 		return cmdProductProfile(rest)
 	case "rules":
 		return cmdRules(rest)
+	case "privacy":
+		return cmdPrivacy(rest)
 	case "clean", "fingerprint-clean":
 		return cmdClean(rest)
 	case "vm-proxy", "pf":
@@ -155,6 +157,7 @@ func usageText() string {
   product-profile <product> [list|create|use|delete]
                                                  管理 Claude/Codex/Gemini/Antigravity 多套隔离 Profile
   rules [status|on|off|sync]                     跨档案共享全局 CLAUDE.md / skills / agents / hooks
+  privacy [status|sync|docker-cmd]               查看/同步 Claude Code 隐私开关、permissions.deny 与 Docker 隔离命令
   clean [--profile P] [--dry-run] [--yes]        可恢复指纹清理（自动备份，保留配置与 skills）
 
 多 AI 与工作台接入:

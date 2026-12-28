@@ -1015,39 +1015,47 @@ else
   fail "products_overview_profile_crud_audit_filter_texture" "products/filter/texture regression failed"
 fi
 
-# 16i. v0.4.0 Privacy Exposure Radar & Claude Code Privacy Switches (keys deleted when off, never "0")
+# 16i. Privacy Exposure Radar & Claude Code Privacy Switches (keys deleted when off, never "0"; managed permissions.deny; sync-host CSRF)
 EXP_RAW="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/privacy/exposure?refresh=1")"
 PRIV_CROSS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Origin: http://localhost.evil.example" -H "Content-Type: application/json" -d '{"disable_telemetry":true}')"
+PRIV_HOST_CROSS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code/sync-host" -H "Origin: http://localhost.evil.example" -H "Content-Type: application/json" -d '{}')"
 PRIV_PLAIN="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Content-Type: text/plain" -d '{"disable_telemetry":true}')"
-PRIV_ON="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Content-Type: application/json" -d '{"disable_telemetry":true,"disable_error_reporting":true,"disable_feedback_survey":true,"disable_feedback_command":true,"disable_nonessential_traffic":false,"strip_host_fingerprints":true}')"
-PRIV_OFF="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Content-Type: application/json" -d '{"disable_telemetry":false}')"
+PRIV_ON="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Content-Type: application/json" -d '{"disable_telemetry":true,"disable_error_reporting":true,"disable_feedback_survey":true,"disable_feedback_command":true,"disable_bug_command":true,"disable_autoupdater":false,"disable_nonessential_traffic":false,"strip_host_fingerprints":true,"deny_sensitive_files":true}')"
+PRIV_OFF="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/privacy/claude-code" -H "Content-Type: application/json" -d '{"disable_telemetry":false,"deny_sensitive_files":false}')"
 STATUS_PRIV="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/status")"
-if python3 - "$EXP_RAW" "$PRIV_CROSS" "$PRIV_PLAIN" "$PRIV_ON" "$PRIV_OFF" "$STATUS_PRIV" "$TMP_HOME" <<'PY'
+if python3 - "$EXP_RAW" "$PRIV_CROSS" "$PRIV_HOST_CROSS" "$PRIV_PLAIN" "$PRIV_ON" "$PRIV_OFF" "$STATUS_PRIV" "$TMP_HOME" <<'PY'
 import glob, json, os, sys
-exp_raw, code_cross, code_plain, on_raw, off_raw, st_raw, tmp_home = sys.argv[1:]
+exp_raw, code_cross, code_host_cross, code_plain, on_raw, off_raw, st_raw, tmp_home = sys.argv[1:]
 exp_d = json.loads(exp_raw)
 assert "exposure" in exp_d and len(exp_d["exposure"]["items"]) >= 6, exp_d
+assert "docker run --rm -it" in exp_d.get("docker_command", ""), exp_d.get("docker_command")
+assert len(exp_d.get("managed_deny_rules") or []) == 11, exp_d.get("managed_deny_rules")
 assert code_cross == "403", code_cross
+assert code_host_cross == "403", code_host_cross
 assert code_plain == "415", code_plain
 on_d = json.loads(on_raw)
-assert on_d.get("ok") is True and on_d["exposure"]["privacy_enabled_count"] == 5, on_d
-# Regression guard: turning off DISABLE_TELEMETRY MUST delete the key, never write "0"
+assert on_d.get("ok") is True and on_d["exposure"]["privacy_enabled_count"] == 7 and on_d["exposure"]["privacy_total_count"] == 9, on_d
+# Confirm managed permissions.deny rules were written on PRIV_ON before PRIV_OFF removes them
+on_profiles = (on_d.get("privacy_sync") or {}).get("profiles") or []
+assert on_profiles and all(p.get("sensitive_files_denied") for p in on_profiles), on_profiles
+# Regression guard: turning off DISABLE_TELEMETRY / deny_sensitive_files MUST delete keys/rules, never write "0"
 off_d = json.loads(off_raw)
-assert off_d.get("ok") is True and off_d["exposure"]["privacy_enabled_count"] == 4, off_d
+assert off_d.get("ok") is True and off_d["exposure"]["privacy_enabled_count"] == 5, off_d
 paths = glob.glob(os.path.join(tmp_home, "profiles", "*", "claude-config", "settings.json"))
 assert paths, f"no settings.json under {tmp_home}"
 for p in paths:
     cfg = json.load(open(p))
     env = cfg.get("env", {})
     assert "DISABLE_TELEMETRY" not in env and "DO_NOT_TRACK" not in env, (p, env)
-    assert env.get("DISABLE_ERROR_REPORTING") == "1", (p, env)
-    assert "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" not in env, (p, env)
+    assert env.get("DISABLE_ERROR_REPORTING") == "1" and env.get("DISABLE_BUG_COMMAND") == "1", (p, env)
+    assert "DISABLE_AUTOUPDATER" not in env and "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" not in env, (p, env)
+    assert "permissions" not in cfg, (p, cfg.get("permissions"))
 st = json.loads(st_raw)
 ps = st.get("privacy_summary") or {}
-assert ps.get("total_count") == 6 and ps.get("enabled_count") == 4, ps
+assert ps.get("total_count") == 9 and ps.get("enabled_count") == 5, ps
 PY
 then
-  ok "privacy_exposure_and_switches" "exposure radar, privacy_summary, CSRF 403/415, and delete-not-zero settings.json sync verified"
+  ok "privacy_exposure_and_switches" "exposure radar, 9 privacy switches, permissions.deny, docker cmd, CSRF 403/415, and delete-not-zero sync verified"
 else
   fail "privacy_exposure_and_switches" "privacy exposure / switch sync contract failed"
 fi

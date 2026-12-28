@@ -5134,13 +5134,16 @@
     if ($('priv-disable-error')) $('priv-disable-error').checked = desired.disable_error_reporting !== undefined ? !!desired.disable_error_reporting : cfg.disable_error_reporting !== false;
     if ($('priv-disable-survey')) $('priv-disable-survey').checked = desired.disable_feedback_survey !== undefined ? !!desired.disable_feedback_survey : cfg.disable_feedback_survey !== false;
     if ($('priv-disable-feedback')) $('priv-disable-feedback').checked = desired.disable_feedback_command !== undefined ? !!desired.disable_feedback_command : cfg.disable_feedback_command !== false;
+    if ($('priv-disable-bug')) $('priv-disable-bug').checked = desired.disable_bug_command !== undefined ? !!desired.disable_bug_command : cfg.disable_bug_command !== false;
     if ($('priv-strip-host-fp')) $('priv-strip-host-fp').checked = desired.strip_host_fingerprints !== undefined ? !!desired.strip_host_fingerprints : cfg.strip_host_fingerprints !== false;
+    if ($('priv-deny-sensitive')) $('priv-deny-sensitive').checked = desired.deny_sensitive_files !== undefined ? !!desired.deny_sensitive_files : cfg.deny_sensitive_files !== false;
+    if ($('priv-disable-autoupdater')) $('priv-disable-autoupdater').checked = !!(desired.disable_autoupdater ?? cfg.disable_autoupdater);
     if ($('priv-disable-nonessential')) $('priv-disable-nonessential').checked = !!(desired.disable_nonessential_traffic ?? cfg.disable_nonessential_traffic);
 
     if ($('privacy-matrix-tag')) {
       const en = Number(exp.privacy_enabled_count || 0);
-      const tot = Number(exp.privacy_total_count || 6);
-      $('privacy-matrix-tag').className = en >= 5 ? 'status-tag pass' : 'status-tag warn';
+      const tot = Number(exp.privacy_total_count || 9);
+      $('privacy-matrix-tag').className = en >= 6 ? 'status-tag pass' : 'status-tag warn';
       $('privacy-matrix-tag').textContent = `已启用 ${en}/${tot}`;
     }
     if ($('privacy-sync-summary')) {
@@ -5148,8 +5151,24 @@
       if (sync.errors > 0) {
         $('privacy-sync-summary').textContent = `已同步 ${sync.synced || 0}/${profs.length} 个档案，${sync.errors} 个 JSON 异常未覆盖`;
       } else {
-        $('privacy-sync-summary').textContent = `已覆盖 ${profs.length} 个隔离档案 settings.json（关闭项删除键）`;
+        const denyTotal = Array.isArray(payload.managed_deny_rules) ? payload.managed_deny_rules.length : 11;
+        $('privacy-sync-summary').textContent = `已覆盖 ${profs.length} 个隔离档案 settings.json（${sync.synced || 0}/${profs.length} 已同步 · 托管 ${denyTotal} 条禁读规则，关闭项删除键）`;
       }
+    }
+    if ($('privacy-host-summary')) {
+      const hp = payload.host_privacy;
+      if (!hp) {
+        $('privacy-host-summary').textContent = '未获取到宿主 ~/.claude/settings.json 状态';
+      } else if (hp.error) {
+        $('privacy-host-summary').textContent = `宿主配置 (${hp.settings_path || '~/.claude/settings.json'}): 异常未覆盖 — ${hp.error}`;
+      } else if (hp.synced) {
+        $('privacy-host-summary').textContent = `宿主配置 (~/.claude/settings.json): 已同步（env ${Array.isArray(hp.enabled_keys) ? hp.enabled_keys.length : 0} 项 · 禁读 ${hp.deny_rules_count || 0} 条）`;
+      } else {
+        $('privacy-host-summary').textContent = `宿主配置 (~/.claude/settings.json): 未同步（默认不静默修改；点击「同步到宿主 ~/.claude」仅差量写入隐私开关，保留代理与 defaultMode）`;
+      }
+    }
+    if ($('privacy-docker-cmd') && payload.docker_command) {
+      $('privacy-docker-cmd').textContent = payload.docker_command;
     }
 
     const items = exp.items || [];
@@ -5248,7 +5267,10 @@
         disable_error_reporting: !!$('priv-disable-error')?.checked,
         disable_feedback_survey: !!$('priv-disable-survey')?.checked,
         disable_feedback_command: !!$('priv-disable-feedback')?.checked,
+        disable_bug_command: !!$('priv-disable-bug')?.checked,
+        disable_autoupdater: !!$('priv-disable-autoupdater')?.checked,
         strip_host_fingerprints: !!$('priv-strip-host-fp')?.checked,
+        deny_sensitive_files: !!$('priv-deny-sensitive')?.checked,
         disable_nonessential_traffic: !!$('priv-disable-nonessential')?.checked,
       }),
     });
@@ -5256,6 +5278,24 @@
     await Promise.all([refreshAll(), loadDoctor()]);
     toast(resp.warning ? ('已保存（部分警告）: ' + resp.warning) : '已保存隐私开关并同步到全部隔离档案', resp.warning ? 'warn' : 'ok');
   }));
+  $('btn-sync-host-privacy')?.addEventListener('click', () => withBtnBusy($('btn-sync-host-privacy'), '同步中…', async () => {
+    const resp = await api('/api/privacy/claude-code/sync-host', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    await loadPrivacyExposure(false);
+    toast(resp.ok ? '已差量同步隐私开关到宿主 ~/.claude/settings.json（保留原有代理与 defaultMode）' : ('宿主同步失败: ' + (resp.error || '未知错误')), resp.ok ? 'ok' : 'err');
+  }));
+  $('btn-copy-docker-cmd')?.addEventListener('click', async () => {
+    const text = $('privacy-docker-cmd')?.textContent?.trim() || '';
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已复制 Docker 隔离启动命令', 'ok');
+    } catch {
+      toast('复制失败，请手动选中命令复制', 'warn');
+    }
+  });
 
   // ===== 新设备 30 秒接入向导与大白话横幅 =====
   function handleClientGuideAction(act) {

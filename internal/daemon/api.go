@@ -82,6 +82,7 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/auth/open-clipboard-oauth", s.withCSRF(s.handleOpenClipboardOAuth))
 	mux.HandleFunc("/api/privacy/exposure", s.handlePrivacyExposure)
 	mux.HandleFunc("/api/privacy/claude-code", s.withCSRF(s.handlePrivacyClaudeCodeUpdate))
+	mux.HandleFunc("/api/privacy/claude-code/sync-host", s.withCSRF(s.handlePrivacySyncHost))
 	mux.HandleFunc("/api/onboarding/state", s.handleOnboardingState)
 	mux.HandleFunc("/api/onboarding/parse-uri", s.withCSRF(s.handleOnboardingParseURI))
 	mux.HandleFunc("/api/onboarding/test-upstream", s.withCSRF(s.handleOnboardingTestUpstream))
