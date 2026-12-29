@@ -47,6 +47,7 @@ const (
 const (
 	DefaultClaudeLatestURL          = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"
 	DefaultClaudeDesktopReleasesURL = "https://downloads.claude.ai/releases/darwin/universal/RELEASES.json"
+	DefaultHomebrewAPIBaseURL       = "https://formulae.brew.sh/api"
 	DefaultNPMRegistryURL           = "https://registry.npmjs.org"
 	defaultVersionTimeout           = 6 * time.Second
 	defaultHTTPTimeout              = 8 * time.Second
@@ -126,6 +127,7 @@ type EnvOptions struct {
 	HTTPProxyURL             string
 	NPMRegistryOverride string
 	ClaudeLatestURL     string
+	HomebrewAPIBaseURL  string
 	FallbackRegistryURL string
 	HTTPClient          *http.Client
 	VersionTimeout      time.Duration
@@ -147,6 +149,9 @@ func (o EnvOptions) Resolved() EnvOptions {
 	}
 	if o.ClaudeDesktopReleasesURL == "" {
 		o.ClaudeDesktopReleasesURL = DefaultClaudeDesktopReleasesURL
+	}
+	if o.HomebrewAPIBaseURL == "" {
+		o.HomebrewAPIBaseURL = DefaultHomebrewAPIBaseURL
 	}
 	if o.FallbackRegistryURL == "" {
 		o.FallbackRegistryURL = DefaultNPMRegistryURL
@@ -975,6 +980,37 @@ func CheckLatest(ctx context.Context, o EnvOptions, st ToolStatus) (latest, sour
 		return ver, src, errMsg
 	}
 
+	if st.InstallMethod == MethodHomebrew && spec.BrewName != "" {
+		srcName := "homebrew-formula"
+		if st.brewIsCask {
+			srcName = "homebrew-cask"
+		}
+		var lastErr error
+		if v, err := fetchHomebrewVersion(ctx, o, spec.BrewName, st.brewIsCask, false); err == nil && v != "" {
+			return v, srcName, ""
+		} else if err != nil {
+			lastErr = err
+		}
+		if o.HTTPProxyURL != "" && o.HTTPClient == nil {
+			if v, err := fetchHomebrewVersion(ctx, o, spec.BrewName, st.brewIsCask, true); err == nil && v != "" {
+				return v, srcName + "(proxy)", ""
+			} else if err != nil {
+				lastErr = err
+			}
+		}
+		if st.brewBinPath != "" {
+			if v, err := fetchHomebrewLocalInfoVersion(ctx, o, st.brewBinPath, spec.BrewName, st.brewIsCask); err == nil && v != "" {
+				return v, srcName + "(local)", ""
+			} else if err != nil && lastErr == nil {
+				lastErr = err
+			}
+		}
+		if lastErr != nil {
+			return "", "", SanitizeOutput(lastErr.Error(), 240)
+		}
+		return "", "", "未获取到 Homebrew 通道最新版本"
+	}
+
 	if st.ID == ToolClaude && (st.InstallMethod == MethodNative || !st.Installed) {
 		if v, err := fetchTextVersion(ctx, o, o.ClaudeLatestURL, false); err == nil {
 			return v, "claude-releases", ""
@@ -1105,6 +1141,98 @@ func fetchNPMVersion(ctx context.Context, o EnvOptions, targetURL string, usePro
 	v := ExtractVersion(payload.Version)
 	if !IsValidSemver(v) {
 		return "", errors.New("npm 元数据缺少有效 version")
+	}
+	return v, nil
+}
+
+func fetchHomebrewVersion(ctx context.Context, o EnvOptions, brewName string, isCask bool, useProxy bool) (string, error) {
+	base := strings.TrimRight(o.HomebrewAPIBaseURL, "/")
+	if base == "" {
+		base = DefaultHomebrewAPIBaseURL
+	}
+	kind := "formula"
+	if isCask {
+		kind = "cask"
+	}
+	raw, err := fetchBody(ctx, o, fmt.Sprintf("%s/%s/%s.json", base, kind, url.PathEscape(brewName)), useProxy)
+	if err != nil {
+		return "", err
+	}
+	if isCask {
+		var payload struct {
+			Version string `json:"version"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return "", err
+		}
+		v := ExtractVersion(payload.Version)
+		if !IsValidSemver(v) {
+			return "", errors.New("homebrew cask 元数据缺少有效 version")
+		}
+		return v, nil
+	}
+	var payload struct {
+		Versions struct {
+			Stable string `json:"stable"`
+		} `json:"versions"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return "", err
+	}
+	v := ExtractVersion(payload.Versions.Stable)
+	if !IsValidSemver(v) {
+		return "", errors.New("homebrew formula 元数据缺少有效 stable version")
+	}
+	return v, nil
+}
+
+func fetchHomebrewLocalInfoVersion(ctx context.Context, o EnvOptions, brewBin, brewName string, isCask bool) (string, error) {
+	infoCtx, cancel := context.WithTimeout(ctx, o.VersionTimeout)
+	defer cancel()
+	kindFlag := "--formula"
+	if isCask {
+		kindFlag = "--cask"
+	}
+	cmd := exec.CommandContext(infoCtx, brewBin, "info", "--json=v2", kindFlag, brewName)
+	cmd.Env = buildSafeCommandEnv(o, discoverBinDirs(o), filepath.Dir(brewBin), false, "")
+	raw, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	if isCask {
+		var payload struct {
+			Casks []struct {
+				Version string `json:"version"`
+			} `json:"casks"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return "", err
+		}
+		if len(payload.Casks) == 0 {
+			return "", errors.New("brew info 未返回 cask 信息")
+		}
+		v := ExtractVersion(payload.Casks[0].Version)
+		if !IsValidSemver(v) {
+			return "", errors.New("brew cask version 无效")
+		}
+		return v, nil
+	}
+	var payload struct {
+		Formulae []struct {
+			Versions struct {
+				Stable string `json:"stable"`
+			} `json:"versions"`
+		} `json:"formulae"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return "", err
+	}
+	if len(payload.Formulae) == 0 {
+		return "", errors.New("brew info 未返回 formula 信息")
+	}
+	v := ExtractVersion(payload.Formulae[0].Versions.Stable)
+	if !IsValidSemver(v) {
+		return "", errors.New("brew formula version 无效")
 	}
 	return v, nil
 }

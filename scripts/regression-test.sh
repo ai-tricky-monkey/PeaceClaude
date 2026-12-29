@@ -1273,6 +1273,13 @@ else
   fail "onestop_api_and_config_orchestration" "onestop API contract or config orchestration failed"
 fi
 
+# 16b. UI static invariants, Escape coverage, XSS & localization guards
+if go test ./internal/ui/... >/dev/null 2>&1; then
+  ok "ui_invariants_gate" "internal/ui static ID/Escape/stale-version/XSS/localization invariants passed"
+else
+  fail "ui_invariants_gate" "go test ./internal/ui/... failed"
+fi
+
 # 17. Ensure sandbox tests NEVER spawned or touched host Claude.app desktop processes
 if ps -axo command= | grep -F "$TMP_HOME" | grep -qv grep; then
   fail "sandbox_zero_desktop_interference" "sandbox regression spawned unexpected process referencing $TMP_HOME"

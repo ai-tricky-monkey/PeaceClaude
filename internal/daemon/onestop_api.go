@@ -342,3 +342,77 @@ func (s *Server) handleOneStopRetry(w http.ResponseWriter, _ *http.Request) {
 		"job": snap,
 	})
 }
+
+func (s *Server) handleOneStopLaunch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "仅支持 POST 请求"})
+		return
+	}
+	var body struct {
+		Product string `json:"product"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	id, ok := onestop.ParseProduct(body.Product)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok":    false,
+			"error": fmt.Sprintf("不支持的 AI 产品: %s（支持 claude / codex / antigravity / cursor）", body.Product),
+		})
+		return
+	}
+	if id == onestop.ProductClaude {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok":    false,
+			"error": "Claude Desktop 请通过 /api/launch/desktop 启动，以保持账号隔离与防串号护航",
+		})
+		return
+	}
+	cfg := s.configSnapshot()
+	env := s.effectiveOneStopEnv(&cfg)
+	var (
+		st  onestop.DesktopStatus
+		err error
+	)
+	if s.customHome && env.RunCmdFn == nil {
+		st = onestop.InspectDesktop(env, id)
+		if !st.Installed || strings.TrimSpace(st.Path) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"ok":    false,
+				"error": fmt.Sprintf("尚未检测到已安装的 %s，请先执行一站式安装", st.AppName),
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"product":  id,
+			"app_name": st.AppName,
+			"path":     st.Path,
+			"version":  st.Version,
+			"message":  fmt.Sprintf("已校验 %s（沙盒模式未拉起真实应用）", st.AppName),
+		})
+		return
+	}
+	st, err = onestop.LaunchDesktopApp(r.Context(), env, id)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok":    false,
+			"error": err.Error(),
+		})
+		return
+	}
+	ver := ""
+	if st.Version != "" {
+		ver = " v" + st.Version
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"product":  id,
+		"app_name": st.AppName,
+		"path":     st.Path,
+		"version":  st.Version,
+		"message":  fmt.Sprintf("已启动 %s%s", strings.TrimSuffix(st.AppName, ".app"), ver),
+	})
+}

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.5.0-E57A54?style=flat-square" alt="Version v0.5.0" />
+  <img src="https://img.shields.io/badge/版本-v0.5.1-E57A54?style=flat-square" alt="Version v0.5.1" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -233,10 +233,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.5.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.5.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.5.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.5.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装（自动解析最新官方 Release）**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -245,8 +245,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh

@@ -1,9 +1,13 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,5 +93,68 @@ func TestOneStopAPICSRFValidationAndConfigFlow(t *testing.T) {
 	packs := policy.EnabledPackSet(&cfg)
 	if !packs["openai"] || !packs["cursor"] {
 		t.Fatalf("expected openai and cursor packs enabled, got %+v", packs)
+	}
+}
+
+func TestOneStopLaunchAPI(t *testing.T) {
+	srv := newRouterTestServer(t)
+	appsDir := filepath.Join(srv.effectiveBaseDir(), "Applications")
+	cursorDir := filepath.Join(appsDir, "Cursor.app", "Contents")
+	if err := os.MkdirAll(cursorDir, 0o755); err != nil {
+		t.Fatalf("mkdir cursor bundle: %v", err)
+	}
+	plist := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.todesktop.230313mzl4w4u92</string>
+<key>CFBundleShortVersionString</key><string>0.49.1</string>
+</dict></plist>`
+	if err := os.WriteFile(filepath.Join(cursorDir, "Info.plist"), []byte(plist), 0o644); err != nil {
+		t.Fatalf("write Info.plist: %v", err)
+	}
+
+	var opened []string
+	srv.oneStopEnv.AppsDir = appsDir
+	srv.oneStopEnv.GOOS = "darwin"
+	srv.oneStopEnv.RunCmdFn = func(_ context.Context, name string, args []string, _ []string) ([]byte, error) {
+		opened = append(opened, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	h := srv.controlHandler()
+
+	// CSRF rejected
+	rrCross := doJSONPost(h, "/api/onestop/launch", "https://evil.example", map[string]any{"product": "cursor"})
+	if rrCross.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on cross-origin launch, got %d", rrCross.Code)
+	}
+
+	// GET rejected
+	reqGet := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18899/api/onestop/launch", nil)
+	rrGet := httptest.NewRecorder()
+	h.ServeHTTP(rrGet, reqGet)
+	if rrGet.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 on GET launch, got %d", rrGet.Code)
+	}
+
+	// Unknown product rejected
+	rrBad := doJSONPost(h, "/api/onestop/launch", "http://127.0.0.1:18899", map[string]any{"product": "evil-app"})
+	if rrBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid product, got %d", rrBad.Code)
+	}
+
+	// Claude redirected to isolated launcher
+	rrClaude := doJSONPost(h, "/api/onestop/launch", "http://127.0.0.1:18899", map[string]any{"product": "claude"})
+	if rrClaude.Code != http.StatusBadRequest || !strings.Contains(rrClaude.Body.String(), "/api/launch/desktop") {
+		t.Fatalf("expected claude redirect hint, got %d: %s", rrClaude.Code, rrClaude.Body.String())
+	}
+
+	// Cursor succeeds via mock RunCmdFn using strictly resolved path
+	rrOK := doJSONPost(h, "/api/onestop/launch", "http://127.0.0.1:18899", map[string]any{"product": "cursor"})
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 on cursor launch, got %d: %s", rrOK.Code, rrOK.Body.String())
+	}
+	want := "open -a " + filepath.Join(appsDir, "Cursor.app")
+	if len(opened) != 1 || opened[0] != want {
+		t.Fatalf("expected mock open %q, got %v", want, opened)
 	}
 }

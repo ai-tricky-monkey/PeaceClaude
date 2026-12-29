@@ -922,3 +922,36 @@ func InstallProductCLI(ctx context.Context, env InstallerEnv, productID string, 
 		Message:   fmt.Sprintf("已安装 %s%s 至 %s", spec.CLICommand, formatVerSuffix(ver), binPath),
 	}, nil
 }
+
+// LaunchDesktopApp opens an already-installed official desktop app resolved strictly
+// from the product whitelist and trusted application directories (never arbitrary paths).
+func LaunchDesktopApp(ctx context.Context, env InstallerEnv, productID string) (DesktopStatus, error) {
+	id, ok := ParseProduct(productID)
+	if !ok {
+		return DesktopStatus{}, fmt.Errorf("不支持的 AI 产品: %s（支持 claude / codex / antigravity / cursor）", productID)
+	}
+	if id == ProductClaude {
+		return DesktopStatus{}, errors.New("Claude Desktop 请通过隔离启动接口 /api/launch/desktop 启动，以启用账号隔离与防串号护航")
+	}
+	e := env.resolved()
+	st := InspectDesktop(e, id)
+	if !st.Installed || strings.TrimSpace(st.Path) == "" {
+		appName := st.AppName
+		if appName == "" {
+			appName = id
+		}
+		return st, fmt.Errorf("尚未检测到已安装的 %s，请先执行一站式安装", appName)
+	}
+	if e.GOOS != "darwin" {
+		return st, errors.New("当前系统暂不支持通过 open -a 自动拉起桌面端应用")
+	}
+	out, err := runCommand(ctx, e, "open", []string{"-a", st.Path}, nil)
+	if err != nil {
+		msg := strings.TrimSpace(clitools.SanitizeOutput(string(out), 240))
+		if msg != "" {
+			return st, fmt.Errorf("启动 %s 失败: %s", st.AppName, msg)
+		}
+		return st, fmt.Errorf("启动 %s 失败: %w", st.AppName, err)
+	}
+	return st, nil
+}

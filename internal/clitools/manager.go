@@ -3,6 +3,7 @@ package clitools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -301,20 +302,47 @@ func (m *Manager) UpgradeWithHooks(
 	}
 
 	post := InspectTool(o, id)
+	checkCtx, checkCancel := context.WithTimeout(ctx, 8*time.Second)
+	latest, src, checkErr := CheckLatest(checkCtx, o, post)
+	checkCancel()
+
+	now := time.Now()
+	nowStr := now.UTC().Format(time.RFC3339)
+
 	m.mu.Lock()
 	m.local[id] = localSnapshot{Known: true, Installed: post.Installed, Version: post.CurrentVersion}
 	cm := m.cache[id]
-	if post.CurrentVersion != "" && (cm.LatestVersion == "" || CompareSemver(cm.LatestVersion, post.CurrentVersion) < 0) {
+	if latest != "" {
+		cm.LatestVersion = latest
+		cm.LatestSource = src
+		cm.CheckError = ""
+	} else if post.CurrentVersion != "" && (cm.LatestVersion == "" || (res.OK && res.Upgraded && CompareSemver(cm.LatestVersion, post.CurrentVersion) < 0)) {
 		cm.LatestVersion = post.CurrentVersion
+	} else if checkErr != "" && cm.LatestVersion == "" {
+		cm.CheckError = checkErr
 	}
 	if res.OK && post.CurrentVersion != "" && cm.LatestVersion != "" && CompareSemver(post.CurrentVersion, cm.LatestVersion) >= 0 {
 		cm.CheckError = ""
 	}
-	cm.CheckedAt = time.Now().UTC().Format(time.RFC3339)
-	cm.CheckedTime = time.Now()
+	cm.CheckedAt = nowStr
+	cm.CheckedTime = now
 	m.cache[id] = cm
-	m.checkedAt = cm.CheckedAt
+	m.checkedAt = nowStr
+	cachedLatest := cm.LatestVersion
+	cachedSource := cm.LatestSource
 	m.mu.Unlock()
+
+	if res.OK && !res.Upgraded && post.CurrentVersion != "" && cachedLatest != "" {
+		if CompareSemver(post.CurrentVersion, cachedLatest) < 0 {
+			if post.InstallMethod == MethodHomebrew {
+				res.Message = fmt.Sprintf("%s 本机 Homebrew 通道仍停留在 %s（远端最新 %s），本地索引可能未更新，请先在终端运行 brew update 后重试", post.Name, post.CurrentVersion, cachedLatest)
+			} else {
+				res.Message = fmt.Sprintf("%s 升级后仍为 %s（远端最新 %s），可能是包源/镜像缓存尚未同步，请稍后重试", post.Name, post.CurrentVersion, cachedLatest)
+			}
+		} else if cachedSource != "" {
+			res.Message = fmt.Sprintf("%s（%s 通道）已是最新版本 %s", post.Name, cachedSource, post.CurrentVersion)
+		}
+	}
 
 	return res, nil
 }

@@ -123,6 +123,7 @@ func (s *Server) controlHandler() http.Handler {
 	mux.HandleFunc("/api/onestop/start", s.withCSRF(s.handleOneStopStart))
 	mux.HandleFunc("/api/onestop/cancel", s.withCSRF(s.handleOneStopCancel))
 	mux.HandleFunc("/api/onestop/retry", s.withCSRF(s.handleOneStopRetry))
+	mux.HandleFunc("/api/onestop/launch", s.withCSRF(s.handleOneStopLaunch))
 	mux.HandleFunc("/api/cloud/status", s.handleCloudStatus)
 	mux.HandleFunc("/api/cloud/auth/device/start", s.withCSRF(s.handleCloudDeviceStart))
 	mux.HandleFunc("/api/cloud/auth/device/poll", s.withCSRF(s.handleCloudDevicePoll))

@@ -342,3 +342,85 @@ func TestManagerSummaryReflectsLocalAndCacheWithoutNetwork(t *testing.T) {
 		t.Fatalf("unexpected Summary: %+v", sum2)
 	}
 }
+
+func TestHomebrewCaskCheckLatestAndUpgradeConsistency(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	brewBin := filepath.Join(root, "brew", "bin")
+	caskBin := filepath.Join(root, "brew", "Caskroom", "claude-code", "2.1.352", "claude")
+	writeExec(t, caskBin, "#!/bin/sh\necho '2.1.352 (Claude Code)'\n")
+	writeExec(t, filepath.Join(brewBin, "brew"), "#!/bin/sh\necho 'Warning: Not upgrading claude-code, the latest version is already installed'\nexit 0\n")
+
+	var mu sync.Mutex
+	caskVer := "2.1.352"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		cv := caskVer
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/@anthropic-ai/claude-code/latest":
+			_, _ = fmt.Fprint(w, `{"version":"2.1.358"}`)
+		case "/api/cask/claude-code.json":
+			_, _ = fmt.Fprintf(w, `{"token":"claude-code","version":"%s"}`, cv)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	env := EnvOptions{
+		HomeDir:             home,
+		PathEnv:             brewBin + ":/usr/bin:/bin",
+		ExtraBinDirs:        []string{brewBin},
+		ClaudeCLIPath:       caskBin,
+		FallbackRegistryURL: srv.URL,
+		HomebrewAPIBaseURL:  srv.URL + "/api",
+		HTTPClient:          srv.Client(),
+	}
+
+	// 1. 反例守卫：Homebrew cask 绝不能拿 npm 的 2.1.358 误报更新
+	st := InspectTool(env, ToolClaude)
+	if st.InstallMethod != MethodHomebrew || !st.brewIsCask {
+		t.Fatalf("expected homebrew cask install method, got %+v", st)
+	}
+	latest, src, errMsg := CheckLatest(context.Background(), env, st)
+	if errMsg != "" || latest != "2.1.352" || src != "homebrew-cask" {
+		t.Fatalf("expected homebrew-cask 2.1.352, got latest=%q src=%q err=%q", latest, src, errMsg)
+	}
+	if IsUpdateAvailable(st.CurrentVersion, latest) {
+		t.Fatalf("expected no update available when cask matches local 2.1.352")
+	}
+
+	// 2. 正例：旧缓存残留 npm 2.1.358 时点击升级，升级完成后缓存必须立刻同步为 cask 2.1.352
+	mgr := NewManager()
+	mgr.SeedForTest(ToolClaude, "2.1.358", "registry.npmjs.org", "", time.Now())
+	res, err := mgr.UpgradeWithHooks(context.Background(), env, ToolClaude, UpgradeHooks{})
+	if err != nil || !res.OK {
+		t.Fatalf("expected upgrade OK, got res=%+v err=%v", res, err)
+	}
+	if !strings.Contains(res.Message, "homebrew-cask") || !strings.Contains(res.Message, "2.1.352") {
+		t.Fatalf("expected channel-aligned latest message, got %q", res.Message)
+	}
+	list, sum := mgr.CachedList(env)
+	var claudeSt ToolStatus
+	for _, it := range list {
+		if it.ID == ToolClaude {
+			claudeSt = it
+		}
+	}
+	if claudeSt.LatestVersion != "2.1.352" || claudeSt.UpdateAvailable || sum.AvailableCount != 0 {
+		t.Fatalf("expected cache synced to 2.1.352 with 0 updates, got st=%+v sum=%+v", claudeSt, sum)
+	}
+
+	// 3. 滞后诚实提示守卫：远端 cask 已发 2.1.358，但本机 brew upgrade 未升到 2.1.358 时绝不谎称“已是最新版本”
+	mu.Lock()
+	caskVer = "2.1.358"
+	mu.Unlock()
+	resStale, err := mgr.UpgradeWithHooks(context.Background(), env, ToolClaude, UpgradeHooks{})
+	if err != nil || !resStale.OK {
+		t.Fatalf("expected stale upgrade call OK, got res=%+v err=%v", resStale, err)
+	}
+	if strings.Contains(resStale.Message, "已是最新版本") || !strings.Contains(resStale.Message, "brew update") || !strings.Contains(resStale.Message, "2.1.358") {
+		t.Fatalf("expected honest brew update hint message, got %q", resStale.Message)
+	}
+}

@@ -213,3 +213,77 @@ func TestManagerLifecycleAndRetry(t *testing.T) {
 		t.Fatalf("expected pack step done after retry, got %+v", st2.Steps[0])
 	}
 }
+
+func makeFakeAppBundle(t *testing.T, appsDir, appName, bundleID, ver string) string {
+	t.Helper()
+	appPath := filepath.Join(appsDir, appName)
+	plistDir := filepath.Join(appPath, "Contents")
+	if err := os.MkdirAll(plistDir, 0o755); err != nil {
+		t.Fatalf("mkdir app: %v", err)
+	}
+	plist := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>` + bundleID + `</string>
+<key>CFBundleShortVersionString</key><string>` + ver + `</string>
+</dict></plist>`
+	if err := os.WriteFile(filepath.Join(plistDir, "Info.plist"), []byte(plist), 0o644); err != nil {
+		t.Fatalf("write Info.plist: %v", err)
+	}
+	return appPath
+}
+
+func TestLaunchDesktopApp(t *testing.T) {
+	home := t.TempDir()
+	apps := filepath.Join(home, "Applications")
+	cursorPath := makeFakeAppBundle(t, apps, "Cursor.app", "com.todesktop.230313mzl4w4u92", "0.49.0")
+	agyPath := makeFakeAppBundle(t, apps, "Antigravity.app", "com.google.antigravity", "1.0.0")
+	gptPath := makeFakeAppBundle(t, apps, "ChatGPT.app", "com.openai.codex", "1.2026.1")
+
+	var calls []string
+	env := InstallerEnv{
+		HomeDir: home,
+		AppsDir: apps,
+		GOOS:    "darwin",
+		GOARCH:  "arm64",
+		RunCmdFn: func(_ context.Context, name string, args []string, _ []string) ([]byte, error) {
+			calls = append(calls, name+" "+strings.Join(args, " "))
+			return nil, nil
+		},
+	}
+
+	for _, tc := range []struct {
+		id       string
+		wantPath string
+	}{
+		{ProductCursor, cursorPath},
+		{ProductAntigravity, agyPath},
+		{ProductCodex, gptPath},
+	} {
+		st, err := LaunchDesktopApp(context.Background(), env, tc.id)
+		if err != nil {
+			t.Fatalf("launch %s failed: %v", tc.id, err)
+		}
+		if st.Path != tc.wantPath {
+			t.Fatalf("launch %s path mismatch: got %q want %q", tc.id, st.Path, tc.wantPath)
+		}
+	}
+	if len(calls) != 3 {
+		t.Fatalf("expected 3 open calls, got %v", calls)
+	}
+	if calls[0] != "open -a "+cursorPath || calls[1] != "open -a "+agyPath || calls[2] != "open -a "+gptPath {
+		t.Fatalf("unexpected open args: %v", calls)
+	}
+
+	if _, err := LaunchDesktopApp(context.Background(), env, ProductClaude); err == nil || !strings.Contains(err.Error(), "/api/launch/desktop") {
+		t.Fatalf("expected claude redirect hint error, got: %v", err)
+	}
+	if _, err := LaunchDesktopApp(context.Background(), env, "not-a-product"); err == nil {
+		t.Fatalf("expected unknown product rejected")
+	}
+
+	emptyEnv := InstallerEnv{HomeDir: t.TempDir(), AppsDir: filepath.Join(t.TempDir(), "Applications"), GOOS: "darwin", GOARCH: "arm64", RunCmdFn: env.RunCmdFn}
+	if _, err := LaunchDesktopApp(context.Background(), emptyEnv, ProductCursor); err == nil || !strings.Contains(err.Error(), "尚未检测到") {
+		t.Fatalf("expected missing app error, got: %v", err)
+	}
+}

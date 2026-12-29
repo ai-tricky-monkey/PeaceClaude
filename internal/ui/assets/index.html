@@ -30,9 +30,17 @@
         <img class="brand-logo-img" src="/peace-logo.png" alt="PeaceClaude" width="34" height="34" />
         <div class="brand-meta">
           <div class="brand-name">PeaceClaude</div>
-          <button class="brand-ver mono brand-ver-btn" id="version-badge" type="button" title="点击检查软件更新或查看版本说明">0.4.1</button>
+          <button class="brand-ver mono brand-ver-btn" id="version-badge" type="button" title="点击检查软件更新或查看版本说明">v—</button>
         </div>
       </div>
+
+      <button class="cmdk-trigger-btn" id="btn-open-cmdk" type="button" title="打开全局快速跳转与切号面板 (⌘K / Ctrl+K)">
+        <span class="cmdk-trigger-left">
+          <span class="nav-ico" data-icon="search"></span>
+          <span>快速跳转 / 切号</span>
+        </span>
+        <kbd class="keycap">⌘K</kbd>
+      </button>
 
       <div class="sidebar-scroll">
         <div class="nav-group-label">工作台</div>
@@ -103,7 +111,7 @@
         <button class="sb-update-btn" id="sb-update-btn" type="button" title="检查 PeaceClaude 软件更新或查看版本说明">
           <span class="sb-update-left">
             <span class="nav-ico" data-icon="download"></span>
-            <span class="mono" id="sb-update-ver">v0.4.1</span>
+            <span class="mono" id="sb-update-ver">检测中…</span>
             <span class="sb-update-label" id="sb-update-label">检查更新</span>
           </span>
           <span class="sb-update-dot hidden" id="sb-update-dot" aria-label="发现新版本"></span>
@@ -198,16 +206,16 @@
           </span>
           <span class="rail-sep" aria-hidden="true"></span>
           <div class="rail-metrics">
-            <span>出口 <strong class="mono" id="hero-ip">—</strong></span>
-            <span>节点 <strong id="hero-geo">—</strong></span>
-            <span>时区 <strong class="mono" id="hero-tz">—</strong></span>
-            <span>SSE <strong class="mono" id="hero-streams">0</strong></span>
+            <span class="rail-metric-keep" id="hero-ip-wrap">出口 <strong class="mono" id="hero-ip">—</strong></span>
+            <span class="rail-metric-flex" id="hero-geo-wrap">节点 <strong id="hero-geo">—</strong></span>
+            <span class="rail-metric-flex" id="hero-tz-wrap">时区 <strong class="mono" id="hero-tz">—</strong></span>
+            <span class="rail-metric-keep" id="hero-streams-wrap">SSE <strong class="mono" id="hero-streams">0</strong></span>
             <span class="rail-probe-meta mono" id="hero-probe-meta">探测中</span>
           </div>
         </div>
         <div class="rail-actions">
-          <button class="btn btn-primary btn-sm" id="btn-launch-desktop" type="button" title="在隔离目录与静态出口下启动或切回当前账号的官方 Claude Desktop">启动 Desktop</button>
-          <button class="btn btn-secondary btn-sm" id="btn-launch-browser" type="button" title="为当前账号开启独立 Cookie/时区/语言/静态 IP 隔离浏览器登录 claude.ai（不影响日常浏览器）">隔离浏览器</button>
+          <button class="btn btn-primary btn-sm" id="btn-launch-desktop" type="button" title="在隔离目录与静态出口下启动或切回当前账号的官方 Claude Desktop">启动 Claude</button>
+          <button class="btn btn-secondary btn-sm" id="btn-launch-browser" type="button" title="为当前账号开启独立 Cookie/时区/语言/静态 IP 隔离浏览器登录 claude.ai（不影响日常浏览器）">Claude 隔离浏览器</button>
           <button class="btn btn-ghost btn-sm" id="btn-recheck" type="button" title="立刻经上游静态代理并行测速，校验出口 IP 与延迟并刷新上方状态栏">重检出口</button>
           <button class="btn btn-ghost btn-sm" id="btn-restart-gateway" type="button" title="重启 PeaceClaude 后台安全网关（不影响已打开的 Claude Desktop 与隔离浏览器）">重启网关</button>
           <button class="btn btn-ghost btn-sm" id="btn-lock-toggle" type="button" title="Fail-Closed 紧急总闸：立即锁定出站并切断当前所有 Claude 连接，防止本机 IP 泄漏">紧急熔断</button>
@@ -244,6 +252,16 @@
           <button class="btn btn-ghost btn-sm" id="btn-self-update-ignore" type="button">忽略此版本</button>
         </div>
       </div>
+      <div class="inline-notice global-action-bar hidden" id="global-action-bar" style="margin: -8px 0 var(--sp-4);">
+        <div class="inline-notice-text">
+          <span class="nav-ico" data-icon="alert-triangle"></span>
+          <span id="global-action-text"></span>
+        </div>
+        <div class="btn-row" style="flex-shrink:0;">
+          <button class="btn btn-primary btn-sm" id="btn-global-action-go" type="button">立即处理</button>
+          <button class="btn btn-ghost btn-sm" id="btn-global-action-dismiss" type="button">本次忽略</button>
+        </div>
+      </div>
 
       <div id="toast" class="toast hidden" role="status"></div>
 
@@ -252,14 +270,11 @@
         <div class="page-head">
           <div>
             <h1>总览与引导</h1>
-            <p class="muted">不改官方软件一行代码 · 一眼看懂 PeaceClaude 如何为你守住每个 AI 账号</p>
+            <p class="muted">零改包、零虚拟机 · 一眼看懂 PeaceClaude 如何守住每个 AI 账号</p>
           </div>
           <div class="btn-row">
-            <button class="btn btn-primary btn-sm" id="btn-open-onestop-guide" type="button">⚡ 一站式配置 AI 产品</button>
-            <button class="btn btn-ghost btn-sm" id="btn-open-welcome-tour" type="button">新手交互引导</button>
-            <button class="btn btn-secondary btn-sm" id="btn-open-setup-wizard" type="button">配置静态出口向导</button>
-            <button class="btn btn-secondary btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
-            <button class="btn btn-secondary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
+            <button class="btn btn-secondary btn-sm" id="btn-open-onestop-guide" type="button">⚡ 一站式配置 AI 产品</button>
+            <button class="btn btn-primary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
           </div>
         </div>
 
@@ -303,7 +318,7 @@
                 <span class="status-tag muted-tag" id="guide-privacy-badge">隐私开关同步中</span>
               </div>
               <h2>用 ~18 MB 零虚拟机门禁，代替高风险的改包与重签名</h2>
-              <p class="muted">PeaceClaude 不破解 Claude、不注入插件、也不搞 HTTPS 解密抓包。它只在网络层锁死你的静态出口 IP、在环境层隔开多个账号并过滤敏感特征、在体检雷达里帮你盯紧官方会检查的风险项——让你安安心心用原版客户端。</p>
+              <p class="muted">零改包、零虚拟机、零 HTTPS 解密：只在网络层锁死静态出口，在环境层物理隔离每个 AI 账号。</p>
             </div>
           </div>
           <div class="guide-hero-metrics">
@@ -341,6 +356,14 @@
           </div>
           <div class="guide-checklist-list" id="guide-checklist-list">
             <p class="muted">正在读取新手上手进度…</p>
+          </div>
+          <div class="guide-checklist-tools">
+            <span class="muted" style="font-size:12px;">随时可按 <code>⌘K</code> 快速切号或跳页面</span>
+            <div class="btn-row">
+              <button class="btn btn-ghost btn-sm" id="btn-open-welcome-tour" type="button">新手交互引导</button>
+              <button class="btn btn-ghost btn-sm" id="btn-open-setup-wizard" type="button">30 秒出口向导</button>
+              <button class="btn btn-ghost btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
+            </div>
           </div>
         </div>
 
@@ -409,6 +432,7 @@
           </div>
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="btn-refresh-accounts" type="button">刷新额度</button>
+            <button class="btn btn-ghost btn-sm" id="btn-accounts-product-detail" type="button">产品详情</button>
             <button class="btn btn-primary btn-sm" id="btn-open-create-account" type="button">新增账号</button>
           </div>
         </div>
@@ -442,12 +466,15 @@
           <div class="home-prod-head">
             <div class="home-prod-title">
               <strong>多 AI 安心护航矩阵</strong>
-              <span class="muted">静态 IP 门禁与多产品隔离状态一览</span>
+              <span class="muted">点击产品卡片就地切换该产品的账号列表与产品详情（默认展示 Claude）</span>
             </div>
             <button class="btn btn-ghost btn-sm" id="btn-go-products-center" type="button">管理各产品与工作台</button>
           </div>
           <div class="home-prod-grid" id="home-prod-grid"></div>
         </section>
+
+        <!-- 可展开产品详情面板 -->
+        <section class="card prod-detail-panel hidden" id="accounts-product-detail-panel" aria-label="当前产品详情"></section>
 
         <!-- Moment: Active Default Account Hero Instrument Stage -->
         <div id="account-hero-slot">
@@ -463,7 +490,10 @@
           <div class="roster-rows" id="account-roster-rows"></div>
         </div>
 
-        <div class="cli-strip">
+        <!-- Non-Claude Product Accounts Stage -->
+        <div id="product-accounts-stage" class="hidden"></div>
+
+        <div class="cli-strip" id="account-claude-cli-strip">
           <div class="cli-strip-cmds">
             <span class="muted">终端直连</span>
             <code>peaceclaude cli</code>
@@ -484,7 +514,7 @@
           <div class="btn-row">
             <button class="btn btn-ghost btn-sm" id="btn-copy-report" type="button">复制报告</button>
             <button class="btn btn-secondary btn-sm" id="btn-pause-recheck" type="button">暂停并重检</button>
-            <button class="btn btn-accent btn-sm" id="btn-fix-all-doctor" type="button">一键修复全部</button>
+            <button class="btn btn-secondary btn-sm" id="btn-fix-all-doctor" type="button" disabled>检测中…</button>
             <button class="btn btn-primary btn-sm" id="btn-run-doctor" type="button">运行全部 11 项检测</button>
           </div>
         </div>
@@ -732,9 +762,12 @@
             <p class="muted">查看各 AI 工具发出的请求是否已走安全通道，点击任意记录从右侧查看脱敏详情（敏感令牌自动打码，保留 30 天）</p>
           </div>
           <div class="btn-row">
-            <label class="switch-label">
-              <input type="checkbox" id="toggle-capture" />
-              <span>开启抓包</span>
+            <label class="switch-label capture-toggle-pill" id="capture-toggle-pill" title="开启后实时记录经过 PeaceClaude 的脱敏请求；关闭时仅保留历史记录">
+              <span class="switch">
+                <input type="checkbox" id="toggle-capture" />
+                <span class="slider"></span>
+              </span>
+              <span id="capture-toggle-text">开启抓包</span>
             </label>
             <button class="btn btn-secondary btn-sm" id="btn-refresh-capture" type="button">刷新</button>
             <button class="btn btn-danger btn-sm" id="btn-clear-capture" type="button">清空</button>
@@ -800,7 +833,7 @@
                 <div class="stage-mini-main" id="stage-mini-main">
                   <div class="stage-rail" id="stage-mini-rail">
                     <span class="stage-rail-pill"><span class="stage-dot ok"></span>出口 203.0.113.42</span>
-                    <span class="stage-action-chip" id="stage-mini-btn">启动 Desktop</span>
+                    <span class="stage-action-chip" id="stage-mini-btn">启动 Claude</span>
                   </div>
                   <div class="stage-mini-card" id="stage-mini-card">
                     <div class="stage-card-row">
@@ -1048,6 +1081,7 @@
             <span class="nav-ico" data-icon="alert-triangle"></span>
             <span id="cloud-error-text"></span>
           </div>
+          <button class="btn btn-primary btn-sm hidden" id="btn-cloud-reauth" type="button" style="flex-shrink:0;">重新授权 GitHub</button>
         </div>
 
         <div class="cloud-top-grid">
@@ -1731,7 +1765,7 @@
             <div class="card-head">
               <div>
                 <h2>本机数据存储目录（非 SQLite）</h2>
-                <p class="muted">全部多账号元数据与隔离目录均存于用户本机 0700 私有目录，零云端同步</p>
+                <p class="muted">默认存于用户本机 0700 私有目录；仅在主动开启「账号与多机同步」时经端到端加密同步至个人私有仓库（不含 Desktop / 浏览器 Cookie）</p>
               </div>
             </div>
             <div class="kv-list" id="storage-paths-box"></div>
@@ -1775,11 +1809,6 @@
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="btn-cli-copy-active" type="button">复制当前账号 CLI 命令</button>
           </div>
-        </div>
-
-        <div class="int-alias-note">
-          <span class="nav-ico" data-icon="terminal"></span>
-          <span>主命令为 <code>peaceclaude</code>；兼容别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效，下方示例统一使用 <code>peaceclaude</code></span>
         </div>
 
         <div class="cli-warn-banner">
@@ -1830,6 +1859,8 @@
             <div class="cli-cmd-line"><code>peaceclaude status --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude status --check" type="button">复制</button></div>
             <div class="cli-cmd-line"><code>peaceclaude doctor --fix</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude doctor --fix" type="button">复制</button></div>
             <div class="cli-cmd-line"><code>peaceclaude diagnose</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude diagnose" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude upgrade --check</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude upgrade --check" type="button">复制</button></div>
+            <div class="cli-cmd-line"><code>peaceclaude upgrade</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude upgrade" type="button">复制</button></div>
             <div class="cli-cmd-line"><code>peaceclaude logs -n 80</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude logs -n 80" type="button">复制</button></div>
           </div>
 
@@ -1839,6 +1870,7 @@
             </div>
             <div class="cli-cmd-cols">
               <div class="cli-cmd-line"><code>peaceclaude run codex</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run codex" type="button">复制</button></div>
+              <div class="cli-cmd-line"><code>peaceclaude run codex --profile &lt;ID&gt;</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run codex --profile " type="button">复制</button></div>
               <div class="cli-cmd-line"><code>peaceclaude run gemini</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run gemini" type="button">复制</button></div>
               <div class="cli-cmd-line"><code>peaceclaude run antigravity</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude run antigravity" type="button">复制</button></div>
               <div class="cli-cmd-line"><code>peaceclaude product-profile codex list</code><button class="btn btn-ghost btn-sm" data-copy-cmd="peaceclaude product-profile codex list" type="button">复制</button></div>
@@ -2449,6 +2481,7 @@
 
       <!-- Stage 1: 选择产品与环节 -->
       <div id="os-stage-select">
+        <div id="os-ready-banner" class="os-ready-banner hidden" role="status"></div>
         <div class="os-section-label">1. 选择要安装 / 配置的 AI 产品（可多选）</div>
         <div class="os-products-grid" id="os-products-grid">
           <p class="muted">正在检测本机 AI 产品安装与配置状态…</p>
@@ -2466,7 +2499,7 @@
         </div>
 
         <div class="os-modal-footer">
-          <span class="muted" style="font-size:12px;">账号登录本身需在最后一步由你在官方隔离窗口内手动完成（绝不代输密码）。</span>
+          <span class="muted" id="os-select-hint" style="font-size:12px;">账号登录本身需在最后一步由你在官方隔离窗口内手动完成（绝不代输密码）。</span>
           <div class="btn-row">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-os-cancel-select">取消</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-os-start">开始一站式安装与配置</button>
@@ -2494,6 +2527,8 @@
           <pre class="os-logs-box mono" id="os-logs-box"></pre>
         </details>
 
+        <div id="os-next-actions" class="os-next-actions hidden"></div>
+
         <div class="os-modal-footer">
           <div class="btn-row">
             <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-os-back">← 返回重新选择</button>
@@ -2501,9 +2536,7 @@
           </div>
           <div class="btn-row">
             <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-abort">取消任务</button>
-            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-open-browser">打开隔离浏览器</button>
-            <button type="button" class="btn btn-primary btn-sm hidden" id="btn-os-launch-desktop">启动隔离 Desktop</button>
-            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-done">完成</button>
+            <button type="button" class="btn btn-primary btn-sm hidden" id="btn-os-done">完成</button>
           </div>
         </div>
       </div>
@@ -2525,6 +2558,23 @@
     </div>
     <div class="inspect-drawer-body" id="inspect-drawer-body"></div>
   </aside>
+
+  <!-- 全局 ⌘K 极速命令面板 -->
+  <div id="cmdk-modal" class="modal-backdrop cmdk-backdrop hidden" role="dialog" aria-modal="true" aria-label="快速跳转与操作面板">
+    <div class="cmdk-panel card">
+      <div class="cmdk-input-wrap">
+        <span class="nav-ico" data-icon="search"></span>
+        <input type="text" id="cmdk-input" class="cmdk-input" autocomplete="off" spellcheck="false" placeholder="搜索账号、AI 产品、页面或快捷操作…（↑↓ 选择，Enter 执行，Esc 关闭）" />
+        <button type="button" class="btn btn-ghost btn-sm" id="cmdk-close">Esc</button>
+      </div>
+      <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+      <div class="cmdk-foot muted">
+        <span><kbd class="keycap">↑↓</kbd> 移动</span>
+        <span><kbd class="keycap">Enter</kbd> 执行</span>
+        <span><kbd class="keycap">Esc</kbd> 关闭</span>
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

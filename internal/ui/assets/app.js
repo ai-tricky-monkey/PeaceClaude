@@ -196,7 +196,8 @@
     if (!n) return '0 B';
     if (n < 1024) return n + ' B';
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   };
 
   // --- Color Math Helpers ---
@@ -529,6 +530,7 @@
     if (tab === 'network') { loadNativeBrowsers(); loadBrowserRouter(); }
     if (tab === 'appearance') renderAppearanceUI();
     if (tab === 'storage') loadProductsOverview(false);
+    if (typeof renderGlobalActionBar === 'function') renderGlobalActionBar();
   }
 
   // --- Status, Bottom-Left Dock Tray & Lock Overlay ---
@@ -546,17 +548,30 @@
     const ip = (g.last_good && g.last_good.egress_ip) || (g.last_probe && g.last_probe.egress_ip) || '—';
     const geo = g.last_good && g.last_good.country ? `${g.last_good.country} · ${g.last_good.city || ''}` : '—';
     const expected = s.config?.egress?.expected_ip;
-    $('hero-ip').textContent = expected && ip !== expected ? `${ip} (!=${expected})` : ip;
+    const ipDisplay = expected && ip !== expected ? `${ip} (!=${expected})` : ip;
+    const tzOnly = g.effective_timezone || '—';
+    const langOnly = g.effective_language || 'en-US';
+    const tzFull = `${tzOnly} · ${langOnly}`;
+    $('hero-ip').textContent = ipDisplay;
+    if ($('hero-ip-wrap')) $('hero-ip-wrap').title = `当前静态出口 IP：${ipDisplay}`;
     $('hero-geo').textContent = geo;
-    $('hero-tz').textContent = `${g.effective_timezone || '—'} · ${g.effective_language || 'en-US'}`;
+    if ($('hero-geo-wrap')) $('hero-geo-wrap').title = `出口节点：${geo}`;
+    $('hero-tz').textContent = tzOnly;
+    if ($('hero-tz-wrap')) $('hero-tz-wrap').title = `隔离时区与语言：${tzFull}`;
     $('hero-streams').textContent = String(g.active_streams ?? 0);
+    if ($('hero-streams-wrap')) $('hero-streams-wrap').title = `当前活跃受护流 / SSE 连接数：${g.active_streams ?? 0}`;
     if ($('hero-probe-meta')) {
       const lp = g.last_probe || {};
       if (lp.checked_at) {
-        const lat = lp.latency_ms ? ` · ${lp.latency_ms}ms` : '';
-        $('hero-probe-meta').textContent = `校验 ${fmtTime(lp.checked_at)}${lat}`;
+        const ms = Number(lp.latency_ms || 0);
+        const latShort = ms > 0 ? (ms >= 1000 ? ` · ${(ms / 1000).toFixed(1)}s` : ` · ${ms}ms`) : '';
+        const tFull = fmtTime(lp.checked_at);
+        const tShort = String(tFull).slice(0, 5);
+        $('hero-probe-meta').textContent = `${tShort}${latShort}`;
+        $('hero-probe-meta').title = `最近出口校验：${tFull}${ms > 0 ? ` · 延迟 ${ms}ms` : ''}`;
       } else {
-        $('hero-probe-meta').textContent = '待首次校验';
+        $('hero-probe-meta').textContent = '待校验';
+        $('hero-probe-meta').title = '等待首次静态出口校验';
       }
     }
 
@@ -594,8 +609,15 @@
     lockBtn.textContent = g.manual_lock ? '已熔断 · 点击恢复' : '紧急熔断';
     lockBtn.className = g.manual_lock ? 'btn btn-danger btn-sm' : 'btn btn-ghost btn-sm';
 
-    $('version-badge').textContent = `${s.version || '0.4.1'} · PID ${s.pid}`;
-    renderSelfUpdateSummary(s.self_update || null, s.version || '0.4.1');
+    let lastKnownVer = '';
+    if (s.version) {
+      lastKnownVer = s.version;
+      try { localStorage.setItem('peaceclaude_last_version', s.version); } catch {}
+    } else {
+      try { lastKnownVer = localStorage.getItem('peaceclaude_last_version') || ''; } catch {}
+    }
+    $('version-badge').textContent = lastKnownVer ? `${lastKnownVer} · PID ${s.pid}` : `PID ${s.pid}`;
+    renderSelfUpdateSummary(s.self_update || null, lastKnownVer);
     $('sb-status-dot').className = 'status-dot ' + (g.open ? 'ok' : (isNeedsSetup ? 'warn' : 'bad'));
     $('sb-gateway-status').textContent = g.open ? `已放行 · ${ip}` : (isNeedsSetup ? '待配置静态出口' : '门禁已锁定');
     const httpPort = s.config?.listen?.http_port || 18897;
@@ -631,6 +653,8 @@
     $('nav-leak-count').textContent = String(stats.leak_count || 0);
     $('nav-cap-count').textContent = String(stats.capture_count || 0);
     $('toggle-capture').checked = !!stats.capture_enabled;
+    if ($('capture-toggle-text')) $('capture-toggle-text').textContent = stats.capture_enabled ? '抓包已开启' : '抓包已关闭';
+    $('capture-toggle-pill')?.classList.toggle('is-on', !!stats.capture_enabled);
 
     renderVMProxy(s.vm_proxy);
     renderRules(s.rules);
@@ -654,7 +678,83 @@
       else if (currentTab === 'security') loadDoctor();
     }
     prevGateOpen = nowOpen;
+    if (typeof renderGlobalActionBar === 'function') renderGlobalActionBar();
+
+    // 老用户启动直达核心工作台「多账号中心」（未配置静态出口的新设备仍停在总览与引导）
+    if (!autoRoutedFromGuide && !userManuallyPickedTab && !rawInitialHash && explicitGuidePref !== '0' && currentTab === 'guide') {
+      if (g.open && !(onb && onb.needs_setup)) {
+        autoRoutedFromGuide = true;
+        switchTab('accounts');
+      }
+    }
   }
+
+  let autoRoutedFromGuide = false;
+  let userManuallyPickedTab = false;
+  let guideChecklistForceExpand = false;
+  let globalActionDismissedKey = '';
+  let globalActionCurrent = null;
+  let explicitGuidePref = '';
+  try { explicitGuidePref = localStorage.getItem('peaceclaude_skip_guide') || ''; } catch {}
+  const rawInitialHash = (location.hash || '').replace(/^#/, '');
+
+  function renderGlobalActionBar() {
+    const bar = $('global-action-bar');
+    const txtEl = $('global-action-text');
+    const goBtn = $('btn-global-action-go');
+    if (!bar || !txtEl || !goBtn) return;
+    const rawCloudErr = (statusData?.cloud_sync && statusData.cloud_sync.last_error) || cloudData?.last_error || '';
+    const cloudAuthExpired = !!rawCloudErr && /401|Bad credentials|token|Unauthorized/i.test(rawCloudErr);
+    const cliUpdCount = Number(statusData?.cli_updates?.available_count || 0);
+
+    let next = null;
+    if (cloudAuthExpired && currentTab !== 'cloud') {
+      next = {
+        key: 'cloud-401',
+        severity: 'warn',
+        text: '账号与多机同步的 GitHub 授权已失效（401），同步已暂停。一键重新授权即可恢复，仓库与加密配置不会丢失。',
+        btnText: '一键重新授权',
+        action: async () => {
+          switchTab('cloud');
+          await loadCloud();
+          try { await api('/api/cloud/auth/logout', { method: 'POST', body: '{}' }); } catch {}
+          await startGitHubDeviceFlow('');
+        },
+      };
+    } else if (cliUpdCount > 0 && currentTab !== 'integrations') {
+      next = {
+        key: `cli-upd-${cliUpdCount}`,
+        severity: 'info',
+        text: `检测到 ${cliUpdCount} 个本机 AI 客户端 / CLI 有可用更新。`,
+        btnText: '前往升级',
+        action: async () => {
+          switchTab('integrations', 'cli');
+        },
+      };
+    }
+
+    if (!next || globalActionDismissedKey === next.key) {
+      globalActionCurrent = null;
+      bar.classList.add('hidden');
+      return;
+    }
+    globalActionCurrent = next;
+    bar.dataset.severity = next.severity;
+    txtEl.textContent = next.text;
+    goBtn.textContent = next.btnText;
+    bar.classList.remove('hidden');
+  }
+
+  $('btn-global-action-go')?.addEventListener('click', () => {
+    const act = globalActionCurrent?.action;
+    if (act) act();
+  });
+  $('btn-global-action-dismiss')?.addEventListener('click', () => {
+    if (globalActionCurrent?.key) {
+      globalActionDismissedKey = globalActionCurrent.key;
+    }
+    renderGlobalActionBar();
+  });
 
   let latestRouterSummary = null;
   let latestPrivacySummary = null;
@@ -985,13 +1085,19 @@
 
     $('nav-account-count').textContent = String(items.length);
     const rec = data.recommended_profile ? ` · 优先建议 ${data.recommended_profile}` : '';
-    $('accounts-summary-line').textContent = `${items.length} 个隔离档案 · ${activatedCount} 个已激活 · ${runningItems.length} 个 Desktop 运行中${rec}`;
-    $('account-multi-warn')?.classList.toggle('hidden', runningItems.length <= 1);
+    const isClaudeView = accountsSelectedProduct === 'claude';
+    if (isClaudeView) {
+      $('accounts-summary-line').textContent = `${items.length} 个隔离档案 · ${activatedCount} 个已激活 · ${runningItems.length} 个 Desktop 运行中${rec}`;
+      $('account-multi-warn')?.classList.toggle('hidden', runningItems.length <= 1);
+    } else {
+      $('account-multi-warn')?.classList.add('hidden');
+    }
 
     if (!items.length) {
       $('account-hero-slot').innerHTML = '<div class="card"><p class="muted">暂无账号，请点击右上角「新增账号」</p></div>';
       $('account-roster-wrap').classList.add('hidden');
       renderGuideChecklist();
+      if (typeof renderAccountsProductView === 'function') renderAccountsProductView();
       return;
     }
 
@@ -1155,6 +1261,7 @@
       }).join('');
     }
     renderGuideChecklist();
+    if (typeof renderAccountsProductView === 'function') renderAccountsProductView();
   }
 
   function renderAccountDetail(a) {
@@ -1286,7 +1393,9 @@
     const fixableCount = (doc.checks || []).filter((c) => c.status !== 'pass' && c.fixable && c.fix_action).length;
     if (fixAllBtn) {
       fixAllBtn.disabled = fixableCount === 0;
-      fixAllBtn.textContent = fixableCount > 0 ? `一键修复全部 (${fixableCount})` : '全部安全项已就绪';
+      fixAllBtn.className = fixableCount > 0 ? 'btn btn-accent btn-sm' : 'btn btn-installed-state btn-sm';
+      fixAllBtn.textContent = fixableCount > 0 ? `一键修复全部 (${fixableCount})` : '✓ 全部安全项已就绪';
+      fixAllBtn.title = fixableCount > 0 ? `自动修复 ${fixableCount} 项检测到的问题` : '全部可自动修复安全项已就绪';
     }
 
     $('doctor-checks').innerHTML = (doc.checks || []).map((c) => {
@@ -1972,17 +2081,40 @@
     if (k.includes('telemetry')) return ['隐私遥测已拦', 'warn'];
     if (k.includes('direct_socket') || k.includes('host_socket')) return ['发现绕过直连', 'fail'];
     if (k.includes('split')) return ['出口分裂拦截', 'fail'];
-    if (k.includes('fail_closed')) return ['安全熔断拦截', 'fail'];
+    if (k.includes('fail_closed') || k.includes('failclosed')) return ['门禁熔断拦截', 'fail'];
     if (k.includes('bypass') || k.includes('direct')) return ['直连风险拦截', 'warn'];
     return [kind || '安全审计事件', 'warn'];
   }
 
   function humanLeakAction(action) {
     const a = String(action || '').toLowerCase();
-    if (a === 'block' || a === 'blocked') return '已强制拦下';
+    if (a.startsWith('block')) return '已强制拦下';
     if (a === 'warn' || a === 'alert') return '仅风险提示';
     if (a === 'allow') return '已放行';
     return action || '—';
+  }
+
+  function humanLeakReason(reason) {
+    const r = String(reason || '').trim();
+    if (!r) return '已按安全策略拦截';
+    if (/initializing egress check/i.test(r)) {
+      return '网关初始化校验出口中，已按 Fail-Closed 策略安全拦截（未走本机直连）';
+    }
+    if (/manual lock/i.test(r)) {
+      return '已手动紧急熔断，阻断受护 AI 出站连接';
+    }
+    if (/^fail-closed:\s*/i.test(r)) {
+      return '门禁未放行已安全拦截：' + r.replace(/^fail-closed:\s*/i, '');
+    }
+    return r;
+  }
+
+  function formatCaptureProto(protocol, method) {
+    const p = String(protocol || '').trim().toUpperCase();
+    const m = String(method || '').trim().toUpperCase();
+    if (!p) return m || '—';
+    if (!m || m === p) return p === 'CONNECT' ? 'HTTPS 隧道' : p;
+    return `${p} ${m}`;
   }
 
   function humanCaptureAction(action) {
@@ -2073,7 +2205,7 @@
         <div class="drawer-kv-grid">
           <div class="drawer-kv-cell"><span>请求时间</span><code>${esc(fmtTime(item.timestamp))}</code></div>
           <div class="drawer-kv-cell"><span>归属 AI 产品</span><code>${esc(PRODUCT_LABELS[prod] || prod)}</code></div>
-          <div class="drawer-kv-cell"><span>目标地址</span><code>${esc(item.protocol || '')} ${esc(item.method || '')} ${esc(item.host || '')}${esc(item.path || '')}</code></div>
+          <div class="drawer-kv-cell"><span>目标地址</span><code>${esc(formatCaptureProto(item.protocol, item.method))} ${esc(item.host || '')}${esc(item.path || '')}</code></div>
           <div class="drawer-kv-cell"><span>出口 IP · 状态 / 耗时</span><code>${esc(item.egress_ip || '—')} · ${item.status_code || '—'} · ${item.duration_ms || 0}ms</code></div>
           <div class="drawer-kv-cell"><span>请求用途分类</span><code>${esc(humanCaptureCategory(item.category))}</code></div>
           <div class="drawer-kv-cell"><span>上下行流量</span><code>${fmtBytes(item.bytes_out)} 上传 / ${fmtBytes(item.bytes_in)} 下载</code></div>
@@ -2119,14 +2251,15 @@
         : events.map((ev) => {
           const [kindLabel, kindCls] = humanLeakKind(ev.kind);
           const actLabel = humanLeakAction(ev.action);
+          const reasonText = humanLeakReason(ev.reason);
           return `
             <tr class="clickable" data-leak-id="${esc(ev.id)}">
               <td class="mono">${esc(fmtTime(ev.timestamp))}</td>
               <td>${productBadgeHTML(ev.product)}</td>
               <td><span class="status-tag ${kindCls}">${esc(kindLabel)}</span></td>
               <td class="mono">${esc(ev.host)}${ev.process ? ' · ' + esc(ev.process) : ''}</td>
-              <td>${esc(actLabel)}</td>
-              <td>${esc(ev.reason)}</td>
+              <td class="nowrap">${esc(actLabel)}</td>
+              <td title="${esc(ev.reason || '')}">${esc(reasonText)}</td>
             </tr>`;
         }).join('');
     } catch (e) { toast(e.message, 'err'); }
@@ -2137,6 +2270,8 @@
       const d = await api(`/api/capture?limit=150&product=${encodeURIComponent(currentCaptureProduct)}`);
       renderProductFilterBar('capture-product-filters', d.product_counts, currentCaptureProduct, 'data-cap-prod');
       if ($('toggle-capture')) $('toggle-capture').checked = !!d.enabled;
+      if ($('capture-toggle-text')) $('capture-toggle-text').textContent = d.enabled ? '抓包已开启' : '抓包已关闭';
+      $('capture-toggle-pill')?.classList.toggle('is-on', !!d.enabled);
       const items = d.records || d.captures || [];
       cachedCapturesById = new Map(items.map((c) => [c.id, c]));
       $('capture-tbody').innerHTML = items.length === 0
@@ -2147,7 +2282,7 @@
             <tr class="clickable" data-cap-id="${esc(c.id)}">
               <td class="mono">${esc(fmtTime(c.timestamp))}</td>
               <td>${productBadgeHTML(c.product)}</td>
-              <td class="mono">${esc(c.protocol)} ${esc(c.method || '')}</td>
+              <td class="mono">${esc(formatCaptureProto(c.protocol, c.method))}</td>
               <td class="mono">${esc(c.host)}${c.path ? esc(c.path) : ''}</td>
               <td>${esc(humanCaptureCategory(c.category))}</td>
               <td><span class="status-tag ${actCls}">${esc(actLabel)}</span></td>
@@ -2193,7 +2328,10 @@
   hydrateIcons();
 
   document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      userManuallyPickedTab = true;
+      switchTab(btn.dataset.tab);
+    });
   });
   $('net-subtabs')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('button[data-net-sub]');
@@ -2527,9 +2665,21 @@
 
   // Accounts Actions
   $('btn-refresh-accounts').addEventListener('click', async () => {
+    if (accountsSelectedProduct !== 'claude') {
+      const prodObj = (productsOverviewData?.products || []).find((x) => x.id === accountsSelectedProduct);
+      const label = prodObj?.name || accountsSelectedProduct;
+      toast(`正在刷新 ${label} 账号与产品状态…`);
+      await loadProductsOverview(false);
+      toast(`已刷新 ${label} 账号与产品状态`, 'ok');
+      return;
+    }
     toast('正在刷新全部账号额度…');
-    await loadAccounts(true);
+    await Promise.all([loadAccounts(true), loadProductsOverview(true)]);
     toast('额度已更新');
+  });
+  $('btn-accounts-product-detail')?.addEventListener('click', () => {
+    accountsDetailOpen = !accountsDetailOpen;
+    renderAccountsProductView();
   });
   $('btn-converge-desktops').addEventListener('click', async () => {
     try {
@@ -2551,6 +2701,21 @@
   }
 
   $('btn-open-create-account').addEventListener('click', () => {
+    if (accountsSelectedProduct !== 'claude') {
+      const prodObj = (productsOverviewData?.products || []).find((x) => x.id === accountsSelectedProduct);
+      if (!prodObj?.supports_multi_profile) {
+        openOneStopModal([accountsSelectedProduct]);
+        return;
+      }
+      accountsProdCreateOpen = !accountsProdCreateOpen;
+      renderAccountsProductView();
+      if (accountsProdCreateOpen) {
+        requestAnimationFrame(() => {
+          $('product-accounts-stage')?.querySelector('[data-prod-input="name"]')?.focus();
+        });
+      }
+      return;
+    }
     $('create-name').value = suggestNextAccountName();
     $('create-display').value = '';
     $('create-note').value = '';
@@ -2681,16 +2846,33 @@
   $('account-detail-modal').addEventListener('click', (ev) => { if (ev.target === $('account-detail-modal')) $('account-detail-modal').classList.add('hidden'); });
   $('account-create-modal').addEventListener('click', (ev) => { if (ev.target === $('account-create-modal')) $('account-create-modal').classList.add('hidden'); });
 
-  document.addEventListener('keydown', (ev) => {
+  window.addEventListener('keydown', (ev) => {
+    if (ev.isComposing) return;
     const tag = document.activeElement?.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
     if (ev.key === 'Escape') {
       closeCommandSheet();
       closeInspectDrawer();
-      $('account-detail-modal').classList.add('hidden');
-      $('account-create-modal').classList.add('hidden');
+      $('account-detail-modal')?.classList.add('hidden');
+      $('account-create-modal')?.classList.add('hidden');
       $('identity-modal')?.classList.add('hidden');
+      $('cloud-vault-modal')?.classList.add('hidden');
+      if (typeof closeCmdK === 'function') closeCmdK();
+      else $('cmdk-modal')?.classList.add('hidden');
+      if (typeof closeSelfUpdateModal === 'function') closeSelfUpdateModal();
+      else $('self-update-modal')?.classList.add('hidden');
+      if (typeof closeOneStopModal === 'function') closeOneStopModal();
+      else $('onestop-setup-modal')?.classList.add('hidden');
       closeRestartConfirmModal();
+      if (accountsProdCreateOpen) {
+        accountsProdCreateOpen = false;
+        renderAccountsProductView();
+      }
+      return;
+    }
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
+      ev.preventDefault();
+      if (typeof toggleCmdK === 'function') toggleCmdK();
       return;
     }
     if (!typing && (ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'l') {
@@ -2701,7 +2883,7 @@
       ev.preventDefault();
       switchTab('network');
     }
-  });
+  }, true);
 
   $('det-btn-refresh-usage').addEventListener('click', async () => {
     if (!currentDetailName) return;
@@ -2994,8 +3176,7 @@
   $('home-prod-grid')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-home-prod]');
     if (!btn) return;
-    highlightedProductID = btn.dataset.homeProd || '';
-    switchTab('integrations', 'products');
+    selectAccountsProduct(btn.dataset.homeProd || 'claude');
   });
   $('btn-products-refresh')?.addEventListener('click', () => withBtnBusy($('btn-products-refresh'), '刷新中…', async () => {
     await loadProductsOverview(false);
@@ -3482,34 +3663,364 @@
   let productsSig = '';
   let highlightedProductID = '';
   let prodExpandedCreate = '';
+  let accountsSelectedProduct = 'claude';
+  let accountsDetailOpen = false;
+  let accountsProdCreateOpen = false;
   const prodExpandedProfiles = new Set();
+
+  const PRODUCT_BADGE_MONO = {
+    claude: { glyph: 'C', bg: 'rgba(224, 122, 85, 0.16)', fg: '#e07a55' },
+    antigravity: { glyph: 'A', bg: 'rgba(99, 102, 241, 0.16)', fg: '#818cf8' },
+    codex: { glyph: 'G', bg: 'rgba(16, 185, 129, 0.16)', fg: '#34d399' },
+    gemini: { glyph: '✦', bg: 'rgba(56, 189, 248, 0.16)', fg: '#38bdf8' },
+    cursor: { glyph: '⌘', bg: 'rgba(168, 85, 247, 0.16)', fg: '#c084fc' },
+  };
+
+  function selectAccountsProduct(productID) {
+    const nextID = productID || 'claude';
+    if (accountsSelectedProduct !== nextID) {
+      accountsSelectedProduct = nextID;
+      accountsProdCreateOpen = false;
+    }
+    renderProductsOverview(null, true);
+    renderAccountsProductView();
+  }
+
+  function renderAccountsProductDetail(p) {
+    const panel = $('accounts-product-detail-panel');
+    if (!panel) return;
+    if (!accountsDetailOpen || !p) {
+      panel.classList.add('hidden');
+      panel.innerHTML = '';
+      return;
+    }
+    const t = p.traffic || {};
+    const doms = p.protected_domains || [];
+    const cli = p.cli_tool;
+    const desk = p.desktop_tool;
+    const deskInstall = p.desktop_install || null;
+    let deskText = '桌面端未检测';
+    if (desk && desk.installed) {
+      deskText = desk.update_available
+        ? `Desktop ${desk.current_version || '已装'} → ${desk.latest_version}`
+        : `Desktop ${desk.current_version || '已安装'}`;
+    } else if (deskInstall) {
+      deskText = deskInstall.installed
+        ? `Desktop ${deskInstall.version || '已安装'}`
+        : (deskInstall.supported ? '桌面端未安装' : '仅 CLI / 网页');
+    }
+    const cliText = cli
+      ? (cli.installed ? (cli.update_available ? `CLI ${cli.current_version} → ${cli.latest_version}` : `CLI ${cli.current_version || '已安装'}`) : 'CLI 未安装')
+      : '无独立 CLI';
+    const rootDir = p.profiles_root || p.native_dir || '';
+    const packCtrl = p.pack_required
+      ? `<span class="status-tag pass">必选护航域包</span>`
+      : `<label class="prod-detail-pack-toggle" title="开关 ${esc(p.name)} 静态出口安全域包"><input type="checkbox" data-acc-prod-pack="${esc(p.pack_id)}"${p.pack_enabled ? ' checked' : ''} /><span>${p.pack_enabled ? '域包已开启' : '域包未开启'}</span></label>`;
+    const oneStopBtn = deskInstall
+      ? `<button type="button" class="btn ${p.onestop_ready ? 'btn-installed-state' : 'btn-secondary'} btn-sm" data-prod-act="onestop" data-product="${esc(p.id)}">${p.onestop_ready ? '✓ 已配置就绪' : '⚡ 一键安装配置'}</button>`
+      : '';
+    panel.classList.remove('hidden');
+    panel.innerHTML = `
+      <div class="prod-detail-head">
+        <div class="prod-detail-title">
+          <strong>${esc(p.name)} 产品详情</strong>
+          <span class="status-tag muted-tag">${esc(ISOLATION_MODE_LABELS[p.isolation_mode] || p.isolation_mode || '隔离模式')}</span>
+          ${packCtrl}
+        </div>
+        <div class="btn-row" style="flex-shrink:0;">
+          ${oneStopBtn}
+          <button type="button" class="btn btn-ghost btn-sm" data-acc-detail-act="go-matrix" data-product="${esc(p.id)}">前往产品与工作台 →</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-acc-detail-act="close">收起</button>
+        </div>
+      </div>
+      <div class="prod-detail-grid">
+        <div class="prod-detail-cell">
+          <small class="muted">客户端与 CLI 版本</small>
+          <div><strong>${esc(deskText)}</strong> · <span class="muted">${esc(cliText)}</span></div>
+        </div>
+        <div class="prod-detail-cell">
+          <small class="muted">实时流量统计</small>
+          <div class="prod-detail-inline">
+            <span class="mono">放行 ${t.proxied || 0} · 拦截 ${t.blocked || 0}</span>
+            <button type="button" class="btn btn-ghost btn-sm" data-prod-act="go-capture" data-pack="${esc(p.pack_id)}">抓包</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-prod-act="go-leaks" data-pack="${esc(p.pack_id)}">审计</button>
+          </div>
+        </div>
+        <div class="prod-detail-cell prod-detail-wide">
+          <small class="muted">隔离机制</small>
+          <div>${esc(p.isolation_note || '—')}</div>
+        </div>
+        <div class="prod-detail-cell prod-detail-wide">
+          <small class="muted">配置根目录</small>
+          <div class="prod-detail-inline">
+            <code class="prod-path-inline" title="${esc(rootDir)}">${esc(midTrunc(rootDir || '—', 72))}</code>
+            ${rootDir ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="copy-path" data-path="${esc(rootDir)}">复制</button><button type="button" class="btn btn-ghost btn-sm" data-prod-act="open-path" data-path="${esc(rootDir)}">Finder</button>` : ''}
+          </div>
+        </div>
+      </div>
+      ${doms.length ? `<div class="prod-detail-domains"><small class="muted">受护域名（${doms.length}）</small><div class="prod-domain-pills">${doms.map((d) => `<span class="prod-domain-pill mono">${esc(d)}</span>`).join('')}</div></div>` : ''}`;
+  }
+
+  function renderAccountsProductView() {
+    const products = productsOverviewData?.products || [];
+    const selID = accountsSelectedProduct || 'claude';
+    const selProd = products.find((x) => x.id === selID) || null;
+    const isClaude = selID === 'claude';
+
+    const detailBtn = $('btn-accounts-product-detail');
+    if (detailBtn) {
+      detailBtn.textContent = accountsDetailOpen ? '收起产品详情' : '产品详情';
+      detailBtn.classList.toggle('btn-secondary', accountsDetailOpen);
+      detailBtn.classList.toggle('btn-ghost', !accountsDetailOpen);
+    }
+
+    renderAccountsProductDetail(selProd);
+
+    const heroSlot = $('account-hero-slot');
+    const rosterWrap = $('account-roster-wrap');
+    const claudeStrip = $('account-claude-cli-strip');
+    const prodStage = $('product-accounts-stage');
+    const refreshBtn = $('btn-refresh-accounts');
+    const createBtn = $('btn-open-create-account');
+    const summaryEl = $('accounts-summary-line');
+
+    if (isClaude) {
+      heroSlot?.classList.remove('hidden');
+      claudeStrip?.classList.remove('hidden');
+      prodStage?.classList.add('hidden');
+      if (prodStage) prodStage.innerHTML = '';
+      if (refreshBtn) refreshBtn.textContent = '刷新额度';
+      if (createBtn) {
+        createBtn.classList.remove('hidden');
+        createBtn.textContent = '新增账号';
+      }
+      if (accountsData) {
+        const items = accountsData.accounts || [];
+        const runningItems = items.filter((a) => !!a.running_desktop_pid);
+        const activatedCount = items.filter(isAccountActivated).length;
+        const rec = accountsData.recommended_profile ? ` · 优先建议 ${accountsData.recommended_profile}` : '';
+        if (summaryEl) {
+          summaryEl.textContent = `${items.length} 个隔离档案 · ${activatedCount} 个已激活 · ${runningItems.length} 个 Desktop 运行中${rec}`;
+        }
+        $('account-multi-warn')?.classList.toggle('hidden', runningItems.length <= 1);
+        rosterWrap?.classList.toggle('hidden', items.length <= 1);
+      }
+      return;
+    }
+
+    heroSlot?.classList.add('hidden');
+    rosterWrap?.classList.add('hidden');
+    claudeStrip?.classList.add('hidden');
+    $('account-multi-warn')?.classList.add('hidden');
+    prodStage?.classList.remove('hidden');
+    if (refreshBtn) refreshBtn.textContent = '刷新状态';
+
+    if (!selProd) {
+      if (prodStage) prodStage.innerHTML = '<div class="card"><p class="muted">正在加载该产品账号与隔离档案…</p></div>';
+      if (createBtn) createBtn.classList.add('hidden');
+      return;
+    }
+
+    const profs = selProd.profiles || [];
+    const activeProf = profs.find((x) => x.active) || profs[0] || {
+      product: selProd.id,
+      name: selProd.active_profile || 'default',
+      display_name: selProd.active_profile || 'default',
+      path: selProd.active_path || selProd.native_dir || '',
+      auth_detected: !!selProd.active_auth_detected,
+      auth_hint: selProd.active_auth_hint || '',
+      launch_command: selProd.launch_command || selProd.launch_hint || '',
+      is_default: true,
+      active: true,
+    };
+    const otherProfs = profs.filter((x) => x.name !== activeProf.name);
+
+    if (summaryEl) {
+      if (selProd.supports_multi_profile) {
+        summaryEl.textContent = `${selProd.name} · ${profs.length || 1} 个隔离档案 · 当前使用 @${activeProf.name} · ${selProd.pack_enabled ? '安全域包已护航' : '安全域包未开启'}`;
+      } else {
+        summaryEl.textContent = `${selProd.name} · 本机原生账号目录 · ${selProd.pack_enabled ? '安全域包已护航' : '安全域包未开启'}`;
+      }
+    }
+    if (createBtn) {
+      createBtn.classList.toggle('hidden', !selProd.supports_multi_profile);
+      if (selProd.supports_multi_profile) {
+        createBtn.textContent = `新增 ${selProd.name} 账号`;
+      }
+    }
+
+    const mono = PRODUCT_BADGE_MONO[selProd.id] || { glyph: selProd.name.slice(0, 1), bg: 'var(--bg-subtle)', fg: 'var(--text)' };
+    const launchMeta = OS_LAUNCH_META[selProd.id] || null;
+    const deskInstalled = !!(selProd.desktop_install && selProd.desktop_install.installed);
+    const launchBtns = [];
+    if (launchMeta && deskInstalled && launchMeta.desktopLabel) {
+      launchBtns.push(`<button type="button" class="btn btn-primary btn-sm" data-acc-launch-kind="desktop" data-acc-launch-product="${esc(selProd.id)}">${esc(launchMeta.desktopLabel)}</button>`);
+    }
+    if (launchMeta && launchMeta.webURL && launchMeta.webLabel) {
+      const cls = launchBtns.length ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+      launchBtns.push(`<button type="button" class="${cls}" data-acc-launch-kind="browser" data-acc-launch-product="${esc(selProd.id)}">${esc(launchMeta.webLabel)}</button>`);
+    }
+    if (selProd.id !== 'cursor' && activeProf.launch_command) {
+      launchBtns.push(`<button type="button" class="btn btn-secondary btn-sm" data-prod-act="copy-path" data-path="${esc(activeProf.launch_command)}">复制 CLI</button>`);
+    }
+    launchBtns.push(`<button type="button" class="btn btn-ghost btn-sm" data-acc-detail-act="toggle">${accountsDetailOpen ? '收起详情' : '产品详情'}</button>`);
+
+    const envHint = selProd.env_var_name
+      ? `${selProd.env_var_name}${activeProf.env_value ? '=' + activeProf.env_value : ''}`
+      : '使用本机原生配置目录';
+
+    const createFormHTML = (accountsProdCreateOpen && selProd.supports_multi_profile) ? `
+      <div class="card prod-acc-create-card">
+        <div class="roster-head" style="margin-bottom:10px;">
+          <span class="roster-title">新增 ${esc(selProd.name)} 隔离账号档案</span>
+          <span class="muted">自动创建独立配置目录，与现有账号登录态互不覆盖</span>
+        </div>
+        <div class="prod-inline-form" data-prod-form="${esc(selProd.id)}" data-acc-stage-form="1">
+          <input type="text" data-prod-input="name" placeholder="档案英文 ID（如 work-2）" />
+          <input type="text" data-prod-input="display_name" placeholder="展示名称（可选）" />
+          <input type="text" data-prod-input="note" placeholder="备注说明（可选）" />
+          <div class="prod-inline-form-actions">
+            <label class="muted" style="display:inline-flex;align-items:center;gap:5px;margin-right:auto;font-size:12px;">
+              <input type="checkbox" data-prod-input="use_now" checked /> 创建后设为当前使用
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" data-prod-act="toggle-create" data-product="${esc(selProd.id)}">取消</button>
+            <button type="button" class="btn btn-primary btn-sm" data-prod-act="create-submit" data-product="${esc(selProd.id)}">确认创建</button>
+          </div>
+        </div>
+      </div>` : '';
+
+    let rosterInnerHTML = '';
+    if (otherProfs.length > 0) {
+      rosterInnerHTML = otherProfs.map((prof) => {
+        const delKey = `${selProd.id}:${prof.name}`;
+        const confirming = pendingConfirm.prodDelete === delKey;
+        const canDel = !prof.is_default && !prof.active;
+        return `
+          <div class="roster-row">
+            <div class="roster-col-id">
+              <div class="prod-acc-avatar sm" style="background:${mono.bg};color:${mono.fg};">${esc(mono.glyph)}</div>
+              <div style="min-width:0;">
+                <div class="roster-name-line">
+                  <strong class="name-ellipsis" title="${esc(prof.display_name || prof.name)}">${esc(prof.display_name || prof.name)}</strong>
+                  <span class="mono muted" style="font-size:11.5px;">@${esc(prof.name)}</span>
+                  <span class="status-tag ${prof.auth_detected ? 'pass' : 'muted-tag'}" style="font-size:10.5px;">${prof.auth_detected ? '已检测到凭据' : '待登录'}</span>
+                </div>
+                <div class="roster-sub" title="${esc(prof.path || '')}">${esc(prof.auth_hint || midTrunc(prof.path || '', 68))}</div>
+              </div>
+            </div>
+            <div class="roster-col-state" style="min-width:170px;">
+              <span class="mono-tag" title="${esc(prof.path || '')}">${esc(midTrunc(prof.path || '', 34))}</span>
+            </div>
+            <div class="btn-row">
+              ${prof.launch_command ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="copy-path" data-path="${esc(prof.launch_command)}">复制命令</button>` : ''}
+              ${prof.path ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="open-path" data-path="${esc(prof.path)}">Finder</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" data-prod-act="use" data-product="${esc(selProd.id)}" data-profile="${esc(prof.name)}">设为使用</button>
+              ${canDel ? `<button type="button" class="btn btn-danger-ghost btn-sm${confirming ? ' confirming' : ''}" data-prod-act="delete" data-product="${esc(selProd.id)}" data-profile="${esc(prof.name)}">${confirming ? '确认删除?' : '删除'}</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    } else if (selProd.supports_multi_profile) {
+      rosterInnerHTML = `
+        <div class="prod-acc-empty-hint">
+          <span class="muted">当前仅启用默认档案，新增后即可为 ${esc(selProd.name)} 创建独立隔离目录，账号登录态与会话互不覆盖。</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-prod-act="toggle-create" data-product="${esc(selProd.id)}">新增隔离账号</button>
+        </div>`;
+    } else {
+      rosterInnerHTML = `
+        <div class="prod-acc-empty-hint">
+          <span class="muted">${esc(selProd.name)} 使用本机原生账号目录（<code>${esc(selProd.native_dir || '~/.cursor')}</code>），网络出口与登录路由全程由 PeaceClaude 安全域包护航；切换账号请直接在 ${esc(selProd.name)} 应用内操作。</span>
+        </div>`;
+    }
+
+    const cliStripHTML = selProd.id === 'cursor'
+      ? `<div class="cli-strip"><div class="cli-strip-cmds"><span class="muted">护航方式</span><code>cursor 安全域包</code><code>${esc(selProd.native_dir || '~/.cursor')}</code></div><span class="muted">${esc(selProd.isolation_note || '')}</span></div>`
+      : `<div class="cli-strip"><div class="cli-strip-cmds"><span class="muted">终端直连</span><code>peaceclaude run ${esc(selProd.id)}</code><code>peaceclaude run ${esc(selProd.id)} --profile &lt;ID&gt;</code></div><span class="muted">各档案物理隔离目录，互不覆盖登录态与历史会话</span></div>`;
+
+    if (prodStage) {
+      prodStage.innerHTML = `
+        <article class="card prod-acc-hero">
+          <div class="prod-acc-hero-top">
+            <div class="prod-acc-hero-id">
+              <div class="prod-acc-avatar" style="background:${mono.bg};color:${mono.fg};">${esc(mono.glyph)}</div>
+              <div style="min-width:0;">
+                <div class="prod-acc-title-row">
+                  <strong class="name-ellipsis" title="${esc(activeProf.display_name || activeProf.name)}">${esc(activeProf.display_name || activeProf.name)}</strong>
+                  <span class="mono muted" style="font-size:12px;">@${esc(activeProf.name)}</span>
+                  <span class="active-use-badge">当前使用</span>
+                  <span class="status-tag ${activeProf.auth_detected ? 'pass' : 'muted-tag'}">${activeProf.auth_detected ? '● 已检测到凭据' : '○ 待登录'}</span>
+                </div>
+                <div class="prod-acc-sub">${esc(activeProf.auth_hint || selProd.isolation_note || '')}</div>
+              </div>
+            </div>
+            <div class="btn-row prod-acc-actions">${launchBtns.join('')}</div>
+          </div>
+          <div class="prod-acc-meta-row">
+            <div class="prod-acc-meta-cell">
+              <small class="muted">隔离环境变量 / 策略</small>
+              <code class="prod-path-inline" title="${esc(envHint)}">${esc(midTrunc(envHint, 58))}</code>
+            </div>
+            <div class="prod-acc-meta-cell">
+              <small class="muted">档案配置目录</small>
+              <div class="prod-detail-inline">
+                <code class="prod-path-inline" title="${esc(activeProf.path || '')}">${esc(midTrunc(activeProf.path || '—', 58))}</code>
+                ${activeProf.path ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="copy-path" data-path="${esc(activeProf.path)}">复制</button><button type="button" class="btn btn-ghost btn-sm" data-prod-act="open-path" data-path="${esc(activeProf.path)}">Finder</button>` : ''}
+              </div>
+            </div>
+          </div>
+        </article>
+        ${createFormHTML}
+        <div class="card roster-card" style="margin-top:var(--sp-3);">
+          <div class="roster-head">
+            <span class="roster-title">${selProd.supports_multi_profile ? `其他 ${esc(selProd.name)} 隔离档案` : `${esc(selProd.name)} 账号模式说明`}</span>
+            <span class="muted">${selProd.supports_multi_profile ? (otherProfs.length ? `共 ${otherProfs.length} 个待命档案` : '暂无其他待命档案') : '原生单目录'}</span>
+          </div>
+          <div class="roster-rows">${rosterInnerHTML}</div>
+        </div>
+        ${cliStripHTML}`;
+    }
+  }
 
   function renderProductsOverview(data, force = false) {
     if (data) productsOverviewData = data;
     if (!productsOverviewData) return;
     const products = productsOverviewData.products || [];
-    const sig = JSON.stringify([products, prodExpandedCreate, Array.from(prodExpandedProfiles).sort(), highlightedProductID, pendingConfirm.prodDelete, Array.from(intOpenPacks)]);
+    updateOneStopEntryButtons(products);
+    const sig = JSON.stringify([
+      products,
+      prodExpandedCreate,
+      Array.from(prodExpandedProfiles).sort(),
+      highlightedProductID,
+      pendingConfirm.prodDelete,
+      Array.from(intOpenPacks),
+      accountsSelectedProduct,
+      accountsDetailOpen,
+      accountsProdCreateOpen,
+      (accountsData?.accounts || []).length,
+    ]);
     updateIntSubBadges();
     if (sig === productsSig && !force) return;
     productsSig = sig;
 
-    // 1. 首页多 AI 护航矩阵状态带
+    // 1. 多账号中心：顶部多 AI 护航矩阵产品切换卡
     const homeGrid = $('home-prod-grid');
     if (homeGrid) {
       homeGrid.innerHTML = products.map((p) => {
         const t = p.traffic || {};
-        const cli = p.cli_tool;
-        const desktop = p.desktop_tool;
-        const deskUpdMark = desktop && desktop.installed && desktop.update_available ? ' ↑' : '';
-        const verPart = cli && cli.installed
-          ? `${cli.current_version || '已装'}${cli.update_available || deskUpdMark ? ' ↑' : ''}`
-          : (p.isolation_mode === 'isolated_home' ? 'HOME 沙盒' : '原生目录');
+        const isSel = p.id === accountsSelectedProduct;
         const stDot = p.pack_enabled ? 'ok' : 'warn';
         const stText = p.pack_enabled ? '已护航' : '未开启';
-        const subPrefix = p.active_profile ? `档案: ${p.active_profile}` : '原生配置';
-        const subFull = verPart && !subPrefix.includes(verPart) ? `${subPrefix} · ${verPart}` : subPrefix;
+        let subFull = '';
+        if (p.id === 'claude') {
+          const cnt = (accountsData?.accounts?.length) || (p.profiles || []).length || 1;
+          subFull = `${cnt} 个账号 · 当前: ${p.active_profile || 'default'}`;
+        } else if (p.supports_multi_profile) {
+          const cnt = (p.profiles || []).length || 1;
+          subFull = `${cnt} 个档案 · 当前: ${p.active_profile || 'default'}`;
+        } else {
+          subFull = `原生目录 · ${p.active_auth_detected ? '已登录' : '待检测'}`;
+        }
         return `
-          <button type="button" class="home-prod-chip" data-home-prod="${esc(p.id)}" title="${esc(p.name)} · ${esc(p.active_path || p.native_dir || '')}">
+          <button type="button" class="home-prod-chip${isSel ? ' active' : ''}" data-home-prod="${esc(p.id)}" aria-pressed="${isSel ? 'true' : 'false'}" title="${esc(p.name)} · 点击查看该产品账号列表与详情">
             <div class="home-prod-chip-top">
               <span class="home-prod-chip-name">${esc(p.name)}</span>
               <span class="status-tag ${p.pack_enabled ? 'pass' : 'muted-tag'}" style="padding:1px 6px;font-size:10.5px;">
@@ -3521,6 +4032,7 @@
           </button>`;
       }).join('') || '<span class="muted">暂无 AI 产品信息</span>';
     }
+    renderAccountsProductView();
 
     // 2. AI 产品与工作台中心：受护 AI 产品矩阵
     const matrix = $('int-products-matrix');
@@ -3556,7 +4068,7 @@
           }
         }
         const oneStopBtn = deskInstall
-          ? `<button type="button" class="btn ${p.onestop_ready ? 'btn-ghost' : 'btn-secondary'} btn-sm prod-onestop-btn" data-prod-act="onestop" data-product="${esc(p.id)}">${p.onestop_ready ? '检查配置' : '⚡ 一键安装配置'}</button>`
+          ? `<button type="button" class="btn ${p.onestop_ready ? 'btn-installed-state' : 'btn-secondary'} btn-sm prod-onestop-btn" data-prod-act="onestop" data-product="${esc(p.id)}" title="${esc(p.onestop_ready ? '已安装并配置完成，无需重复点击；点击可查看详情或快捷启动' : '一键下载、校验并配置该产品')}">${p.onestop_ready ? '✓ 已配置就绪' : '⚡ 一键安装配置'}</button>`
           : '';
         const isoLabel = ISOLATION_MODE_LABELS[p.isolation_mode] || p.isolation_mode || '隔离模式';
         const isCreating = prodExpandedCreate === p.id;
@@ -3770,8 +4282,12 @@
       </div>` : '';
     const rbConfirm = pendingConfirm.intRollback === c.id;
     const canRollback = installed && (attached || c.last_backup || c.status === 'error');
+    const isSynced = c.status === 'integrated';
+    const applyBtnCls = isSynced ? 'btn btn-installed-state btn-sm' : 'btn btn-primary btn-sm';
+    const applyBtnText = isSynced ? '✓ 已接入' : (c.status === 'out_of_sync' ? '更新接入' : (isWb ? '一键安全接入' : '一键接入'));
+    const applyBtnTitle = isSynced ? '已安全接入且配置同步，无需重复点击；点击可幂等复检' : '';
     const btns = `
-      <button class="btn btn-primary btn-sm" type="button" data-int-act="apply" data-client="${esc(c.id)}"${installed ? '' : ' disabled'}>${isWb ? '一键安全接入' : '一键接入'}</button>
+      <button class="${applyBtnCls}" type="button" data-int-act="apply" data-client="${esc(c.id)}" title="${esc(applyBtnTitle)}"${installed ? '' : ' disabled'}>${applyBtnText}</button>
       ${isWb ? `<button class="btn btn-secondary btn-sm" type="button" data-int-act="sync" data-client="${esc(c.id)}" title="仅将 ${esc(name)} 重新绑定到当前激活的 Claude / Codex 档案"${attached ? '' : ' disabled'}>同步当前档案</button>` : ''}
       <button class="btn btn-danger-ghost btn-sm${rbConfirm ? ' confirming' : ''}" type="button" data-int-act="rollback" data-client="${esc(c.id)}"${canRollback ? '' : ' disabled'}>${rbConfirm ? '确认回滚?' : '回滚到接入前'}</button>`;
     return `
@@ -3796,6 +4312,21 @@
     if (data) intData = { ...(intData || {}), ...data };
     if (!intData) return;
     const clients = [...(intData.clients || [])].sort((a, b) => INT_CLIENT_ORDER.indexOf(a.id) - INT_CLIENT_ORDER.indexOf(b.id));
+    const applyAllBtn = $('btn-int-apply-all');
+    if (applyAllBtn && !intBusy) {
+      const installedList = clients.filter((c) => c.status !== 'not_installed');
+      const integratedList = installedList.filter((c) => c.status === 'integrated');
+      const pendingCount = installedList.length - integratedList.length;
+      const allDone = installedList.length > 0 && pendingCount === 0;
+      applyAllBtn.classList.toggle('btn-installed-state', allDone);
+      applyAllBtn.classList.toggle('btn-primary', !allDone);
+      applyAllBtn.textContent = allDone
+        ? `✓ 全部工作台已接入 (${integratedList.length}/${installedList.length})`
+        : (pendingCount > 0 ? `全部一键接入 (${pendingCount} 项待接入)` : '全部一键接入');
+      applyAllBtn.title = allDone
+        ? '所有已安装工作台均已安全接入并同步，无需重复点击；点击可幂等复检'
+        : '一键安全接入所有待接入或待同步的工作台';
+    }
     const sig = JSON.stringify([clients, intData.active_profile, intData.auto_sync, intData.backup_root, pendingConfirm.intRollback, intLastResults]);
     updateIntNavBadge();
     if (sig === intSig && !force) return;
@@ -3836,26 +4367,6 @@
     const sig = JSON.stringify(packs);
     if (sig === packSig && !force) return;
     packSig = sig;
-    const grid = $('int-pack-grid');
-    if (!grid) return;
-    grid.innerHTML = packs.map((p) => {
-      const domains = p.domains || [];
-      const all = domains.join('\n');
-      const descText = INT_PACK_DESC_OVERRIDES[p.id] || p.desc || '';
-      return `
-        <div class="int-pack${p.enabled ? ' on' : ''}" data-pack="${esc(p.id)}">
-          <div class="int-pack-head">
-            <div class="int-pack-name">${p.required ? '<span class="nav-ico" data-icon="lock" title="必选，不可关闭"></span>' : ''}<span class="txt" title="${esc(p.name)}">${esc(p.name)}</span>${p.required ? '<span class="status-tag muted-tag">必选</span>' : ''}</div>
-            <label class="switch" title="${p.required ? '必选安全域包，始终走静态 IP' : ''}"><input type="checkbox" data-int-act="pack" data-pack="${esc(p.id)}"${p.enabled ? ' checked' : ''}${p.required ? ' disabled' : ''} /><span class="slider"></span></label>
-          </div>
-          <p class="int-pack-desc">${esc(descText)}</p>
-          <details data-pack-details="${esc(p.id)}"${intOpenPacks.has(p.id) ? ' open' : ''}>
-            <summary title="${esc(all)}"><span>受护域名 ${domains.length} 个</span><span class="preview">${esc(domains.slice(0, 3).join('  '))}${domains.length > 3 ? ' …' : ''}</span></summary>
-            <div class="int-domain-list">${domains.map((d) => `<span title="${esc(d)}">${esc(d)}</span>`).join('')}</div>
-          </details>
-        </div>`;
-    }).join('') || '<p class="muted">暂无安全域包</p>';
-    hydrateIcons(grid);
   }
 
   async function loadIntegrations(silent = true) {
@@ -4005,13 +4516,22 @@
       return;
     }
     if (act === 'toggle-create') {
+      if (btn.closest('#product-accounts-stage')) {
+        accountsProdCreateOpen = !accountsProdCreateOpen;
+        renderAccountsProductView();
+        if (accountsProdCreateOpen) {
+          requestAnimationFrame(() => $('product-accounts-stage')?.querySelector('[data-prod-input="name"]')?.focus());
+        }
+        return;
+      }
       prodExpandedCreate = prodExpandedCreate === prod ? '' : prod;
       renderProductsOverview(null, true);
       return;
     }
     if (act === 'create-submit') {
-      const form = document.querySelector(`.prod-inline-form[data-prod-form="${prod}"]`);
+      const form = btn.closest('.prod-inline-form') || document.querySelector(`.prod-inline-form[data-prod-form="${prod}"]`);
       if (!form) return;
+      const fromAccStage = !!form.dataset.accStageForm;
       const name = form.querySelector('[data-prod-input="name"]')?.value?.trim() || '';
       const displayName = form.querySelector('[data-prod-input="display_name"]')?.value?.trim() || '';
       const note = form.querySelector('[data-prod-input="note"]')?.value?.trim() || '';
@@ -4022,7 +4542,8 @@
           method: 'POST',
           body: JSON.stringify({ product: prod, name, display_name: displayName, note, use_now: useNow }),
         });
-        prodExpandedCreate = '';
+        if (fromAccStage) accountsProdCreateOpen = false;
+        else prodExpandedCreate = '';
         await Promise.all([loadProductsOverview(false), loadIntegrations(false), refreshAll()]);
         if (prod === 'claude') await loadAccounts(false);
         notifySyncResults(res, `已创建 ${prod} 隔离档案：${res.profile?.name || name}`);
@@ -4071,6 +4592,51 @@
   $('storage-product-profiles-box')?.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-prod-act]');
     if (btn) handleProductAction(btn);
+  });
+
+  const handleAccountsStageClick = (ev) => {
+    const detBtn = ev.target.closest('[data-acc-detail-act]');
+    if (detBtn) {
+      const act = detBtn.dataset.accDetailAct;
+      if (act === 'close') { accountsDetailOpen = false; renderAccountsProductView(); return; }
+      if (act === 'toggle') { accountsDetailOpen = !accountsDetailOpen; renderAccountsProductView(); return; }
+      if (act === 'go-matrix') {
+        highlightedProductID = detBtn.dataset.product || accountsSelectedProduct || '';
+        switchTab('integrations', 'products');
+        return;
+      }
+    }
+    const launchBtn = ev.target.closest('[data-acc-launch-product][data-acc-launch-kind]');
+    if (launchBtn) {
+      launchOneStopProduct(launchBtn.dataset.accLaunchProduct, launchBtn.dataset.accLaunchKind, launchBtn);
+      return;
+    }
+    const prodBtn = ev.target.closest('[data-prod-act]');
+    if (prodBtn) handleProductAction(prodBtn);
+  };
+  $('accounts-product-detail-panel')?.addEventListener('click', handleAccountsStageClick);
+  $('product-accounts-stage')?.addEventListener('click', handleAccountsStageClick);
+  $('accounts-product-detail-panel')?.addEventListener('change', async (ev) => {
+    const el = ev.target.closest('input[data-acc-prod-pack]');
+    if (!el) return;
+    const id = el.dataset.accProdPack;
+    const packs = (packData?.packs && packData.packs.length)
+      ? packData.packs
+      : (productsOverviewData?.products || []).map((p) => ({ id: p.pack_id, name: p.name, enabled: p.pack_enabled }));
+    const target = packs.find((x) => x.id === id);
+    const enabledIDs = packs.filter((x) => (x.id === id ? el.checked : x.enabled)).map((x) => x.id);
+    el.disabled = true;
+    try {
+      const r = await api('/api/providers/update', { method: 'POST', body: JSON.stringify({ enabled_provider_packs: enabledIDs }) });
+      toast(`已${el.checked ? '启用' : '关闭'} ${target?.name || id} 安全域包，PAC 与网关已热生效`, 'ok');
+      if (r && r.packs) renderPacks(r, true);
+      await Promise.all([loadProviders(false), loadProductsOverview(false), refreshAll()]);
+    } catch (e) {
+      toast(`切换安全域包失败: ${e.message}`, 'err');
+      await Promise.all([loadProviders(false), loadProductsOverview(false)]);
+    } finally {
+      el.disabled = false;
+    }
   });
 
   $('tab-integrations')?.addEventListener('change', async (ev) => {
@@ -4334,12 +4900,29 @@
     });
   });
 
+  function compareSemverSimple(a, b) {
+    const parse = (v) => String(v || '').trim().replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
+    const pa = parse(a);
+    const pb = parse(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const da = pa[i] || 0;
+      const db = pb[i] || 0;
+      if (da !== db) return da > db ? 1 : -1;
+    }
+    return 0;
+  }
+
   function cliToolCardHTML(t) {
     const curVer = t.installed ? (t.current_version || '未知版本') : '未安装';
     const hasUpd = !!t.update_available;
     const upgrading = !!t.upgrading || cliToolsUpgradingIDs.has(t.id);
     const anyBusy = cliToolsBusy > 0 || cliToolsUpgradingIDs.size > 0 || cliToolsChecking;
     const methodLabel = CLI_METHOD_LABELS[t.install_method] || t.install_method || '—';
+    const pkgLabel = (t.install_method === 'homebrew' && t.upgrade_command)
+      ? (t.upgrade_command.trim().split(/\s+/).pop() || t.package_name || t.command)
+      : (t.package_name || t.command);
+    const localNewer = !hasUpd && t.installed && t.current_version && t.latest_version && compareSemverSimple(t.current_version, t.latest_version) > 0;
 
     let statusBadge = '<span class="status-tag muted-tag">未安装</span>';
     if (upgrading) {
@@ -4355,9 +4938,12 @@
     let verLine = `<span class="cli-ver-cur">${esc(curVer)}</span>`;
     if (hasUpd && t.latest_version) {
       verLine += `<span class="cli-ver-arrow">→</span><span class="cli-ver-next">${esc(t.latest_version)}</span>`;
+    } else if (localNewer) {
+      verLine += `<span class="cli-ver-arrow">·</span><span class="muted">稳定通道 ${esc(t.latest_version)}（本机更新）</span>`;
     } else if (t.latest_version) {
       verLine += `<span class="cli-ver-arrow">·</span><span class="muted">最新 ${esc(t.latest_version)}</span>`;
     }
+    const verTitle = t.latest_source ? `版本检查源：${t.latest_source}` : '';
 
     const canBtn = t.installed && t.can_upgrade && !upgrading && !anyBusy;
     const btnCls = (hasUpd ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm') + (upgrading ? ' is-loading' : '');
@@ -4389,14 +4975,14 @@
               <div class="cli-tool-name-row">
                 <h3 title="${esc(t.name)}">${esc(t.name)}</h3>
               </div>
-              <div class="cli-tool-pkg" title="${esc(`${methodLabel} · ${t.package_name || t.command}`)}">${esc(methodLabel)} · ${esc(t.package_name || t.command)}</div>
+              <div class="cli-tool-pkg" title="${esc(`${methodLabel} · ${pkgLabel}`)}">${esc(methodLabel)} · ${esc(pkgLabel)}</div>
             </div>
           </div>
           <div class="cli-tool-actions">
             <button class="${btnCls}" type="button" data-cli-tool-upgrade="${esc(t.id)}"${upgrading ? ' aria-busy="true"' : ''}${canBtn ? '' : ' disabled'}>${btnHTML}</button>
           </div>
         </div>
-        <div class="cli-ver-row"><span class="cli-ver-pair">${verLine}</span>${statusBadge}</div>
+        <div class="cli-ver-row" title="${esc(verTitle)}"><span class="cli-ver-pair">${verLine}</span>${statusBadge}</div>
         ${progressLine}${pathLine}${wrapLine}${noteLine}${errLine}
       </article>`;
   }
@@ -4423,15 +5009,28 @@
     const upgradeAllBtn = $('btn-cli-tools-upgrade-all');
     if (upgradeAllBtn) {
       const anyUpgradable = tools.some((t) => t.installed && t.can_upgrade && !t.upgrading);
+      const allUpToDate = avail === 0 && !!cliToolsData.checked_at && anyUpgradable;
       upgradeAllBtn.classList.toggle('is-loading', cliToolsUpgradingAll);
       if (cliToolsUpgradingAll) {
         upgradeAllBtn.disabled = true;
+        upgradeAllBtn.classList.remove('btn-installed-state');
+        upgradeAllBtn.classList.add('btn-primary');
         upgradeAllBtn.setAttribute('aria-busy', 'true');
         upgradeAllBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>全部升级中…</span>';
+      } else if (allUpToDate) {
+        upgradeAllBtn.removeAttribute('aria-busy');
+        upgradeAllBtn.classList.remove('btn-primary');
+        upgradeAllBtn.classList.add('btn-installed-state');
+        upgradeAllBtn.disabled = true;
+        upgradeAllBtn.textContent = '✓ 全部已是最新';
+        upgradeAllBtn.title = '全部已安装客户端与 CLI 均为最新，无需升级；如需强制复检可点单卡重新校验';
       } else {
         upgradeAllBtn.removeAttribute('aria-busy');
-        upgradeAllBtn.disabled = !anyUpgradable || anyBusy;
+        upgradeAllBtn.classList.remove('btn-installed-state');
+        upgradeAllBtn.classList.add('btn-primary');
+        upgradeAllBtn.disabled = !anyUpgradable || anyBusy || avail === 0;
         upgradeAllBtn.textContent = avail > 0 ? `全部升级 (${avail})` : '全部升级';
+        upgradeAllBtn.title = avail > 0 ? `升级 ${avail} 个有可用更新的客户端/CLI` : '请先点击「检查更新」';
       }
     }
 
@@ -4561,10 +5160,13 @@
     renderCLITools({ tools: resp.tools, summary: resp.summary, checked_at: resp.summary?.checked_at || cliToolsData?.checked_at }, true);
     const failCount = results.filter((r) => !r.ok).length;
     const upgraded = results.filter((r) => r.upgraded).length;
+    const staleWarn = results.some((r) => /brew update|镜像缓存尚未同步|索引可能未更新/.test(r.message || ''));
     if (failCount > 0) {
       toast(`部分升级失败（${failCount} 项），详情见卡片下方日志`, 'err');
     } else if (upgraded > 0) {
       toast(`升级完成：${upgraded} 项已更新到最新版本`, 'ok');
+    } else if (staleWarn) {
+      toast(results.find((r) => /brew update|镜像缓存尚未同步|索引可能未更新/.test(r.message || ''))?.message || '本地包源索引尚未更新', 'warn');
     } else {
       toast(results[0]?.message || '检查升级完成', 'ok');
     }
@@ -4749,9 +5351,17 @@
       else $('nav-cloud-badge').textContent = warnCount > 0 ? `${devices.length}机·${warnCount}!` : `${devices.length}机`;
     }
     if ($('cloud-error-banner')) {
-      $('cloud-error-banner').classList.toggle('hidden', !st.last_error);
-      if ($('cloud-error-text')) $('cloud-error-text').textContent = st.last_error || '';
+      const rawErr = st.last_error || '';
+      const isAuthExpired = !!rawErr && /401|Bad credentials|token|Unauthorized/i.test(rawErr);
+      $('cloud-error-banner').classList.toggle('hidden', !rawErr);
+      if ($('cloud-error-text')) {
+        $('cloud-error-text').textContent = isAuthExpired
+          ? 'GitHub 授权凭证已过期或失效（401），多机同步已暂停。点击右侧一键重新授权即可恢复，现有仓库与加密配置不会丢失。'
+          : rawErr;
+      }
+      $('btn-cloud-reauth')?.classList.toggle('hidden', !isAuthExpired);
     }
+    if (typeof renderGlobalActionBar === 'function') renderGlobalActionBar();
     ['btn-cloud-sync-now', 'btn-cloud-push', 'btn-cloud-pull'].forEach((id) => {
       $(id)?.classList.toggle('hidden', !loggedIn);
       if ($(id)) $(id).disabled = cloudBusy || !!st.syncing;
@@ -5024,6 +5634,12 @@
       renderCloud(await api('/api/cloud/auth/device/cancel', { method: 'POST', body: '{}' }));
     } catch {}
   });
+  $('btn-cloud-reauth')?.addEventListener('click', () => withBtnBusy($('btn-cloud-reauth'), '清理并跳转…', async () => {
+    try {
+      await api('/api/cloud/auth/logout', { method: 'POST', body: '{}' });
+    } catch {}
+    await startGitHubDeviceFlow('');
+  }));
 
   $('btn-cloud-login-gh')?.addEventListener('click', async () => {
     cloudBusy = true;
@@ -5283,6 +5899,7 @@
       renderGuideShieldGrid(latestExposureData.exposure?.items || []);
     }
     renderGuideChecklist();
+    if (typeof renderAccountsProductView === 'function') renderAccountsProductView();
   }
 
   function renderGuideShieldGrid(items) {
@@ -5404,6 +6021,7 @@
 
     renderGuideShieldGrid(items);
     renderGuideChecklist();
+    if (typeof renderAccountsProductView === 'function') renderAccountsProductView();
   }
 
   async function loadPrivacyExposure(force = false) {
@@ -5421,6 +6039,7 @@
         api('/api/doctor').catch(() => null),
         api('/api/accounts').catch(() => null),
         loadPrivacyExposure(force),
+        loadProductsOverview(true),
       ]);
       if (acctRes && Array.isArray(acctRes.accounts)) {
         accountsData = acctRes;
@@ -5658,6 +6277,11 @@
   function renderGuideChecklist() {
     const listEl = $('guide-checklist-list');
     if (!listEl) return;
+    if (!statusData) {
+      listEl.innerHTML = `<div class="guide-check-item" style="opacity:0.75;"><div class="guide-check-body"><strong>正在检测本机静态出口与保护状态…</strong><p class="muted" style="margin:2px 0 0;">稍候片刻即可查看你的真实完成进度。</p></div></div>`;
+      if ($('guide-checklist-progress')) $('guide-checklist-progress').textContent = '检测中…';
+      return;
+    }
     const g = statusData?.gate || {};
     const gateOpen = !!g.open;
     const ip = (g.last_good && g.last_good.egress_ip) || (g.last_probe && g.last_probe.egress_ip) || '—';
@@ -5774,7 +6398,18 @@
     if ($('guide-checklist-progress')) $('guide-checklist-progress').textContent = `已完成 ${doneCount} / ${steps.length} 步`;
     if ($('guide-checklist-bar')) $('guide-checklist-bar').style.width = `${Math.round((doneCount / steps.length) * 100)}%`;
 
-    listEl.innerHTML = steps.map((st) => {
+    if (doneCount === steps.length && !guideChecklistForceExpand) {
+      listEl.innerHTML = `<div class="guide-check-compact-bar">
+        <span>✓ 新手 ${steps.length} 步已全部完成，静态出口、浏览器路由与隐私防线均已就绪</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-cl-act="expand-all">展开复检</button>
+      </div>`;
+      return;
+    }
+
+    const collapseRow = doneCount === steps.length
+      ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><button type="button" class="btn btn-ghost btn-sm" data-cl-act="collapse-all">收起清单</button></div>`
+      : '';
+    listEl.innerHTML = collapseRow + steps.map((st) => {
       const cls = st.done ? 'is-done' : (st.idx === firstPending ? 'is-current' : 'is-pending');
       const nextTag = !st.done && st.idx === firstPending ? '<span class="status-tag info">当前下一步</span>' : '';
       const badge = st.done ? '✓' : String(st.idx);
@@ -5936,6 +6571,8 @@
     const btn = ev.target.closest('button[data-cl-act]');
     if (!btn) return;
     const act = btn.dataset.clAct;
+    if (act === 'expand-all') { guideChecklistForceExpand = true; renderGuideChecklist(); return; }
+    if (act === 'collapse-all') { guideChecklistForceExpand = false; renderGuideChecklist(); return; }
     if (act === 'wizard') { openSetupWizard('direct'); return; }
     if (act === 'cloud') { switchTab('cloud'); return; }
     if (act === 'security') { switchTab('security'); return; }
@@ -6177,14 +6814,16 @@
   }
 
   function renderSelfUpdateSummary(sum, fallbackVer) {
-    const curVer = sum?.current_version || fallbackVer || '0.4.1';
+    let cachedVer = '';
+    try { cachedVer = localStorage.getItem('peaceclaude_last_version') || ''; } catch {}
+    const curVer = sum?.current_version || fallbackVer || cachedVer || '';
     const latestVer = sum?.latest_version || '';
     const hasUpdate = !!sum?.update_available;
     const shouldNotify = !!sum?.should_notify;
     const running = !!sum?.running;
     const pct = Number(sum?.percent || 0);
 
-    if ($('sb-update-ver')) $('sb-update-ver').textContent = `v${curVer}`;
+    if ($('sb-update-ver')) $('sb-update-ver').textContent = curVer ? `v${curVer}` : '检测中…';
     const btn = $('sb-update-btn');
     const dot = $('sb-update-dot');
     const lbl = $('sb-update-label');
@@ -6228,55 +6867,199 @@
     return s.replace(/\u0000SU(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
   }
 
+  function renderReleaseHeroTitle(escapedLine) {
+    const rendered = renderInlineReleaseMd(escapedLine);
+    const tokens = [];
+    const protectedText = rendered.replace(/<(a|code)\b[^>]*>[\s\S]*?<\/\1>/g, (m) => {
+      const idx = tokens.push(m) - 1;
+      return `\u0000HV${idx}\u0000`;
+    });
+    const withBadge = protectedText.replace(
+      /(^|[\s（(—–-])(v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?=$|[\s）)—–\-:：,，.。])/g,
+      '$1<span class="su-md-ver-pill">$2</span>'
+    );
+    return withBadge.replace(/\u0000HV(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
+  }
+
+  function renderReleaseItemText(escapedLine) {
+    const rendered = renderInlineReleaseMd(escapedLine);
+    return rendered.replace(/^<strong>([^<]+)<\/strong>/, '<strong class="su-md-lead">$1</strong>');
+  }
+
+  function renderReleaseCodeBlock(lang, lines) {
+    let minIndent = Infinity;
+    for (const ln of lines) {
+      if (!ln.trim()) continue;
+      const m = ln.match(/^[ \t]*/);
+      const len = m ? m[0].length : 0;
+      if (len < minIndent) minIndent = len;
+    }
+    const strip = Number.isFinite(minIndent) ? minIndent : 0;
+    const body = lines.map((ln) => esc(ln.slice(strip))).join('\n');
+    const safeLang = String(lang || '').replace(/[^a-zA-Z0-9_+-]/g, '');
+    const head = safeLang
+      ? `<div class="su-md-codehead"><span class="su-md-lang">${esc(safeLang)}</span></div>`
+      : '';
+    return `<div class="su-md-codeblock">${head}<pre class="su-md-pre"><code>${body}</code></pre></div>`;
+  }
+
   function renderReleaseNotesMarkdown(rawText) {
     const text = String(rawText || '').replace(/\r\n?/g, '\n').trim();
     if (!text) return '<p class="su-md-p muted">暂无详细更新日志。</p>';
     const lines = text.split('\n');
     const out = [];
-    let inList = false;
+    let listTag = '';
     let inSub = false;
     let liOpen = false;
+    let lastLiColon = false;
+    let inCode = false;
+    let codeLang = '';
+    let codeLines = [];
+    let codeInsideLi = false;
+    let quoteLines = [];
+    let inDetails = false;
+    let hasContent = false;
+
     const closeSub = () => { if (inSub) { out.push('</ul>'); inSub = false; } };
-    const closeLi = () => { closeSub(); if (liOpen) { out.push('</li>'); liOpen = false; } };
-    const closeList = () => { closeLi(); if (inList) { out.push('</ul>'); inList = false; } };
+    const closeLi = () => { closeSub(); if (liOpen) { out.push('</li>'); liOpen = false; lastLiColon = false; } };
+    const closeList = () => { closeLi(); if (listTag) { out.push(`</${listTag}>`); listTag = ''; } };
+    const flushQuote = () => {
+      if (!quoteLines.length) return;
+      const html = quoteLines.map((ln) => renderInlineReleaseMd(esc(ln))).join('<br />');
+      out.push(`<blockquote class="su-md-quote">${html}</blockquote>`);
+      quoteLines = [];
+      hasContent = true;
+    };
+    const flushCode = () => {
+      if (!inCode) return;
+      out.push(renderReleaseCodeBlock(codeLang, codeLines));
+      inCode = false;
+      codeLang = '';
+      codeLines = [];
+      codeInsideLi = false;
+      hasContent = true;
+    };
+    const closeDetails = () => {
+      if (!inDetails) return;
+      flushQuote();
+      closeList();
+      out.push('</div></details>');
+      inDetails = false;
+    };
 
     for (const rawLine of lines) {
       const line = rawLine.trimEnd();
-      if (!line.trim()) {
+      const fence = line.match(/^([ \t]*)```([a-zA-Z0-9_+-]*)[ \t]*$/);
+      if (fence) {
+        if (inCode) {
+          flushCode();
+        } else {
+          flushQuote();
+          const indentLen = fence[1].length;
+          codeInsideLi = liOpen && (indentLen >= 2 || lastLiColon);
+          if (!codeInsideLi) {
+            closeList();
+          } else {
+            closeSub();
+          }
+          inCode = true;
+          codeLang = fence[2] || '';
+          codeLines = [];
+        }
         continue;
       }
+      if (inCode) {
+        codeLines.push(rawLine);
+        continue;
+      }
+      if (!line.trim()) {
+        flushQuote();
+        continue;
+      }
+      const qm = line.match(/^\s*>\s?(.*)$/);
+      if (qm) {
+        closeList();
+        quoteLines.push(qm[1].trim());
+        continue;
+      }
+      flushQuote();
+
       if (/^---+$/.test(line.trim())) {
         closeList();
         out.push('<hr class="su-md-hr" />');
+        hasContent = true;
         continue;
       }
       const h = line.match(/^(#{2,4})\s+(.*)$/);
       if (h) {
         closeList();
         const lvl = h[1].length;
-        const cls = lvl === 2 ? 'su-md-h2' : (lvl === 3 ? 'su-md-h3' : 'su-md-h4');
-        const tag = lvl === 2 ? 'h3' : (lvl === 3 ? 'h4' : 'h5');
-        out.push(`<${tag} class="${cls}">${renderInlineReleaseMd(esc(h[2].trim()))}</${tag}>`);
+        const headingText = h[2].trim();
+        if (lvl === 2) {
+          closeDetails();
+          out.push(`<div class="su-md-hero"><span class="su-md-hero-dot" aria-hidden="true"></span><h3 class="su-md-h2">${renderReleaseHeroTitle(esc(headingText))}</h3></div>`);
+        } else if (lvl === 3) {
+          if (hasContent && /\bEnglish\b/i.test(headingText)) {
+            closeDetails();
+            out.push(`<details class="su-md-details"><summary class="su-md-summary">${renderInlineReleaseMd(esc(headingText))}</summary><div class="su-md-details-body">`);
+            inDetails = true;
+          } else {
+            out.push(`<h4 class="su-md-h3">${renderInlineReleaseMd(esc(headingText))}</h4>`);
+          }
+        } else {
+          out.push(`<h5 class="su-md-h4">${renderInlineReleaseMd(esc(headingText))}</h5>`);
+        }
+        hasContent = true;
         continue;
       }
       const subItem = line.match(/^(?:\s{2,}|\t+)[-*]\s+(.*)$/);
-      if (subItem && inList) {
+      if (subItem && listTag) {
         if (!inSub) { out.push('<ul class="su-md-sublist">'); inSub = true; }
-        out.push(`<li>${renderInlineReleaseMd(esc(subItem[1].trim()))}</li>`);
+        out.push(`<li>${renderReleaseItemText(esc(subItem[1].trim()))}</li>`);
+        lastLiColon = false;
+        hasContent = true;
         continue;
       }
-      const item = line.match(/^[-*]\s+(.*)$/);
-      if (item) {
-        if (!inList) { out.push('<ul class="su-md-list">'); inList = true; }
-        else { closeLi(); }
-        out.push(`<li>${renderInlineReleaseMd(esc(item[1].trim()))}`);
+      const ulItem = line.match(/^[-*]\s+(.*)$/);
+      if (ulItem) {
+        if (listTag !== 'ul') {
+          closeList();
+          out.push('<ul class="su-md-list">');
+          listTag = 'ul';
+        } else {
+          closeLi();
+        }
+        const content = ulItem[1].trim();
+        out.push(`<li>${renderReleaseItemText(esc(content))}`);
         liOpen = true;
+        lastLiColon = /[:：]\s*$/.test(content);
+        hasContent = true;
+        continue;
+      }
+      const olItem = line.match(/^\d+\.\s+(.*)$/);
+      if (olItem) {
+        if (listTag !== 'ol') {
+          closeList();
+          out.push('<ol class="su-md-olist">');
+          listTag = 'ol';
+        } else {
+          closeLi();
+        }
+        const content = olItem[1].trim();
+        out.push(`<li>${renderReleaseItemText(esc(content))}`);
+        liOpen = true;
+        lastLiColon = /[:：]\s*$/.test(content);
+        hasContent = true;
         continue;
       }
       closeList();
       out.push(`<p class="su-md-p">${renderInlineReleaseMd(esc(line.trim()))}</p>`);
+      hasContent = true;
     }
+    flushCode();
+    flushQuote();
     closeList();
+    closeDetails();
     return out.join('');
   }
 
@@ -6289,7 +7072,7 @@
   function renderSelfUpdateModal(st) {
     if (!st) return;
     selfUpdateState = st;
-    const curVer = st.current_version || statusData?.version || '0.5.0';
+    const curVer = st.current_version || statusData?.version || '0.5.1';
     const latestVer = st.latest_version || curVer;
     const hasUpdate = !!st.update_available;
     const prog = st.progress || {};
@@ -6604,6 +7387,179 @@
   let oneStopPollTimer = null;
   let oneStopFocusHandler = null;
   let oneStopLastJobStatus = 'idle';
+  let oneStopLastJob = null;
+
+  const OS_LAUNCH_META = {
+    claude: {
+      label: 'Claude',
+      desktopLabel: '启动隔离 Claude Desktop',
+      webURL: 'https://claude.ai/login',
+      webLabel: '隔离浏览器打开 claude.ai',
+      hint: '桌面端与隔离浏览器均走当前隔离档案与静态出口',
+    },
+    codex: {
+      label: 'GPT · Codex',
+      desktopLabel: '打开 ChatGPT 桌面端',
+      webURL: 'https://chatgpt.com/',
+      webLabel: '隔离浏览器打开 chatgpt.com',
+      hint: '受 openai 域包护航；终端运行 codex 自动走隔离目录与静态出口',
+    },
+    antigravity: {
+      label: 'Antigravity',
+      desktopLabel: '打开 Antigravity',
+      webURL: '',
+      webLabel: '',
+      hint: '桌面端由 antigravity 安全域包护航（Google 登录页保持本机直连）',
+    },
+    cursor: {
+      label: 'Cursor',
+      desktopLabel: '打开 Cursor',
+      webURL: 'https://www.cursor.com/',
+      webLabel: '隔离浏览器打开 cursor.com',
+      hint: '桌面端受 cursor 安全域包护航，登录与 API 请求自动走静态出口',
+    },
+  };
+
+  function updateOneStopEntryButtons(products) {
+    const items = (products || []).filter((p) => p && p.desktop_install);
+    const total = items.length;
+    if (!total) return;
+    const readyCount = items.filter((p) => p.onestop_ready).length;
+    const pendingCount = total - readyCount;
+    const allReady = pendingCount === 0;
+    const prodBtn = $('btn-open-onestop-products');
+    if (prodBtn) {
+      prodBtn.classList.toggle('btn-installed-state', allReady);
+      prodBtn.classList.toggle('btn-primary', !allReady);
+      prodBtn.textContent = allReady
+        ? `✓ AI 产品已全部就绪 (${readyCount}/${total})`
+        : `⚡ 一站式安装与配置（${pendingCount} 项待配）`;
+      prodBtn.title = allReady
+        ? '全部 AI 产品已安装并配置完成，无需重复运行；点击可查看状态或快捷启动'
+        : `还有 ${pendingCount} 个 AI 产品待安装或补齐配置`;
+    }
+    const guideBtn = $('btn-open-onestop-guide');
+    if (guideBtn) {
+      guideBtn.classList.toggle('btn-installed-state', allReady);
+      guideBtn.classList.toggle('btn-primary', !allReady);
+      guideBtn.textContent = allReady
+        ? `✓ AI 产品已全部就绪 (${readyCount}/${total})`
+        : `⚡ 一站式配置 AI 产品（${pendingCount} 项待配）`;
+      guideBtn.title = allReady
+        ? '全部 AI 产品已安装并配置完成，无需重复运行；点击可查看状态或快捷启动'
+        : `还有 ${pendingCount} 个 AI 产品待安装或补齐配置`;
+    }
+  }
+
+  function findOneStopCatalogItem(productId) {
+    return oneStopCatalog.find((x) => x.id === productId) || null;
+  }
+
+  function inferDesktopInstalledForJob(productId, job) {
+    const cat = findOneStopCatalogItem(productId);
+    if (cat) return !!cat.desktop_installed;
+    if (job && Array.isArray(job.steps)) {
+      const deskStep = job.steps.find((s) => s.product === productId && s.kind === 'desktop');
+      if (deskStep && (deskStep.status === 'done' || (deskStep.status === 'skipped' && /已检测|已跳过下载/.test(deskStep.detail || '')))) {
+        return true;
+      }
+    }
+    return productId === 'claude';
+  }
+
+  function buildOneStopLaunchButtonsHTML(productId, job, compact = false) {
+    const meta = OS_LAUNCH_META[productId];
+    if (!meta) return '';
+    const deskInstalled = inferDesktopInstalledForJob(productId, job);
+    const btns = [];
+    if (deskInstalled && meta.desktopLabel) {
+      const cls = productId === 'claude' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      btns.push(`<button type="button" class="${cls}" data-os-launch-kind="desktop" data-os-launch-product="${esc(productId)}">${esc(meta.desktopLabel)}</button>`);
+    }
+    if (meta.webURL && meta.webLabel) {
+      const cls = (compact || deskInstalled) ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+      btns.push(`<button type="button" class="${cls}" data-os-launch-kind="browser" data-os-launch-product="${esc(productId)}">${esc(meta.webLabel)}</button>`);
+    }
+    return btns.join('');
+  }
+
+  async function launchOneStopProduct(productId, kind, triggerBtn) {
+    const meta = OS_LAUNCH_META[productId];
+    if (!meta) { toast('未知的 AI 产品', 'err'); return; }
+    const busyText = kind === 'desktop' ? '启动中…' : '打开中…';
+    const run = async () => {
+      if (kind === 'desktop') {
+        if (productId === 'claude') {
+          await launchDesktopWithRouterGuard({
+            profileName: statusData?.active_profile || 'default',
+            body: '{}',
+            onSuccess: async (r) => {
+              closeOneStopModal();
+              toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
+              loadAccounts(false);
+            },
+          });
+          return;
+        }
+        const r = await api('/api/onestop/launch', {
+          method: 'POST',
+          body: JSON.stringify({ product: productId }),
+        });
+        closeOneStopModal();
+        toast(r?.message || `已启动 ${meta.label}`, 'ok');
+        return;
+      }
+      if (!meta.webURL) return;
+      const r = await api('/api/launch/browser', {
+        method: 'POST',
+        body: JSON.stringify({ url: meta.webURL }),
+      });
+      closeOneStopModal();
+      const bName = (r.browser || '').split('/').pop() || 'Browser';
+      let hostLabel = meta.webURL;
+      try { hostLabel = new URL(meta.webURL).host; } catch {}
+      notifyBrowserLaunch(r, `已打开隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），正在访问 ${hostLabel}`);
+    };
+    if (triggerBtn) await withBtnBusy(triggerBtn, busyText, run);
+    else await run();
+  }
+
+  function renderOneStopNextActions(job) {
+    const box = $('os-next-actions');
+    if (!box) return;
+    const status = job?.status || 'idle';
+    const products = Array.isArray(job?.products) ? job.products : [];
+    if (!job || status === 'running' || status === 'canceled' || !products.length) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const rows = products.map((pid) => {
+      const meta = OS_LAUNCH_META[pid] || { label: pid, hint: '' };
+      const btns = buildOneStopLaunchButtonsHTML(pid, job, false);
+      if (!btns) return '';
+      return `
+        <div class="os-next-row">
+          <div class="os-next-info">
+            <strong>${esc(meta.label)}</strong>
+            <small>${esc(meta.hint || '')}</small>
+          </div>
+          <div class="os-next-btns">${btns}</div>
+        </div>`;
+    }).filter(Boolean).join('');
+    if (!rows) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="os-next-head">
+        <strong>下一步：选择要启动的产品</strong>
+        <small>每个按钮对应具体产品；「隔离浏览器」指带静态出口的独立 Chrome（用于网页登录）。</small>
+      </div>
+      ${rows}`;
+  }
 
   const OS_STEP_ICON = {
     pending: '○',
@@ -6616,7 +7572,7 @@
   const OS_JOB_TAG = {
     idle: ['status-tag info', '一站式部署中心'],
     running: ['status-tag info', '正在安装与配置…'],
-    done: ['status-tag pass', '✓ 全部完成'],
+    done: ['status-tag pass', '✓ 已全部就绪'],
     partial: ['status-tag warn', '部分完成 / 待确认'],
     failed: ['status-tag fail', '执行失败'],
     canceled: ['status-tag warn', '已取消'],
@@ -6659,7 +7615,7 @@
         ? `<div class="os-prod-warn">${esc(item.desktop_unsupported_reason)}</div>`
         : '';
       return `
-        <label class="os-prod-card${checked ? ' selected' : ''}" data-os-prod="${esc(item.id)}">
+        <label class="os-prod-card${checked ? ' selected' : ''}${item.ready ? ' is-ready' : ''}" data-os-prod="${esc(item.id)}">
           <div class="os-prod-head">
             <div>
               <strong>${esc(item.name)}</strong>
@@ -6669,15 +7625,85 @@
           </div>
           <div class="os-prod-badges">
             ${deskBadge}${cliBadge}${packBadge}
-            ${item.ready ? '<span class="status-tag pass">✓ 已就绪</span>' : ''}
+            ${item.ready ? '<span class="status-tag pass">✓ 已完成 · 无需重复配置</span>' : ''}
           </div>
           ${warn}
         </label>`;
     }).join('');
-    if ($('btn-os-start')) {
-      const n = oneStopSelected.size;
-      $('btn-os-start').disabled = n === 0;
-      $('btn-os-start').textContent = n > 0 ? `开始一站式安装与配置（${n} 项）` : '请至少选择 1 个产品';
+
+    const allReady = oneStopCatalog.length > 0 && oneStopCatalog.every((x) => x.ready);
+    const selectedItems = oneStopCatalog.filter((x) => oneStopSelected.has(x.id));
+    const n = selectedItems.length;
+    const needItems = selectedItems.filter((x) => !x.ready);
+    const selectedAllReady = n > 0 && needItems.length === 0;
+
+    const banner = $('os-ready-banner');
+    if (banner) {
+      if (allReady && n === 0) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `
+          <div class="os-ready-copy">
+            <strong>✓ 全部 ${oneStopCatalog.length} 个 AI 产品均已安装并配置完成，无需重复运行</strong>
+            <small>直接关闭窗口即可使用；如需快速打开或复检，可勾选下方某个产品。</small>
+          </div>`;
+      } else if (selectedAllReady) {
+        const names = selectedItems.map((x) => x.name).join('、');
+        const quickBtns = n === 1 ? buildOneStopLaunchButtonsHTML(selectedItems[0].id, null, true) : '';
+        banner.classList.remove('hidden');
+        banner.innerHTML = `
+          <div class="os-ready-copy">
+            <strong>✓ 所选的 ${esc(names)} 已全部安装并配置完成，无需重复点击</strong>
+            <small>下方直接启动使用即可；只有怀疑配置被外部改坏时才需要「重新检查配置」。</small>
+          </div>
+          ${quickBtns ? `<div class="os-ready-actions">${quickBtns}</div>` : ''}`;
+      } else {
+        banner.classList.add('hidden');
+        banner.innerHTML = '';
+      }
+    }
+
+    const hintEl = $('os-select-hint');
+    if (hintEl) {
+      if (allReady && n === 0) {
+        hintEl.textContent = '已全部就绪，无需重复运行；关闭窗口即可正常使用。';
+      } else if (selectedAllReady) {
+        hintEl.textContent = '所选产品均已就绪，通常无需再次点击；如确需复检请点右侧次要按钮。';
+      } else if (needItems.length > 0 && needItems.length < n) {
+        hintEl.textContent = `含 ${needItems.length} 项待安装/补配置，其余 ${n - needItems.length} 项已就绪将自动跳过。`;
+      } else {
+        hintEl.textContent = '账号登录本身需在最后一步由你在官方隔离窗口内手动完成（绝不代输密码）。';
+      }
+    }
+
+    const startBtn = $('btn-os-start');
+    const cancelBtn = $('btn-os-cancel-select');
+    if (startBtn) {
+      startBtn.classList.remove('btn-primary', 'btn-secondary', 'btn-installed-state');
+      if (n === 0) {
+        startBtn.disabled = true;
+        if (allReady) {
+          startBtn.classList.add('btn-installed-state');
+          startBtn.textContent = '✓ 已全部就绪，无需运行';
+        } else {
+          startBtn.classList.add('btn-secondary');
+          startBtn.textContent = '请至少选择 1 个产品';
+        }
+      } else if (selectedAllReady) {
+        startBtn.disabled = false;
+        startBtn.classList.add('btn-secondary');
+        startBtn.textContent = `重新检查配置（${n} 项已就绪，通常无需点击）`;
+      } else {
+        startBtn.disabled = false;
+        startBtn.classList.add('btn-primary');
+        startBtn.textContent = needItems.length < n
+          ? `开始一站式安装与配置（${needItems.length} 项待配置）`
+          : `开始一站式安装与配置（${n} 项）`;
+      }
+    }
+    if (cancelBtn) {
+      cancelBtn.classList.toggle('btn-primary', selectedAllReady || (allReady && n === 0));
+      cancelBtn.classList.toggle('btn-secondary', !(selectedAllReady || (allReady && n === 0)));
+      cancelBtn.textContent = (selectedAllReady || (allReady && n === 0)) ? '知道了，关闭' : '取消';
     }
   }
 
@@ -6688,6 +7714,7 @@
 
   function renderOneStopJob(job) {
     if (!job) return;
+    oneStopLastJob = job;
     const status = job.status || 'idle';
     const [tagCls, tagText] = OS_JOB_TAG[status] || OS_JOB_TAG.idle;
     if ($('os-status-tag')) {
@@ -6699,7 +7726,7 @@
     if ($('os-progress-bar')) $('os-progress-bar').style.width = `${pct}%`;
     if ($('os-current-text')) {
       const doneHeadline = status === 'done'
-        ? '一站式安装与配置已全部完成'
+        ? '✓ 已全部就绪，无需重复配置'
         : (status === 'partial'
             ? '主要步骤已完成，部分项待确认或重试'
             : (status === 'canceled' ? '任务已取消，已完成步骤已保留' : '部分步骤执行失败，可查看日志后重试'));
@@ -6708,7 +7735,12 @@
         : doneHeadline;
     }
     if ($('os-summary-text')) {
-      $('os-summary-text').textContent = job.summary || (status === 'running' ? '请保持应用开启，完成后将自动刷新工作台状态。' : '');
+      if (status === 'done') {
+        const base = job.summary ? `${job.summary}。` : '';
+        $('os-summary-text').textContent = `${base}「已跳过」代表本机此前已安装或已配置好，后续直接启动使用即可。`;
+      } else {
+        $('os-summary-text').textContent = job.summary || (status === 'running' ? '请保持应用开启，完成后将自动刷新工作台状态。' : '');
+      }
     }
 
     const listEl = $('os-steps-list');
@@ -6717,9 +7749,10 @@
       listEl.innerHTML = steps.map((st) => {
         const icon = OS_STEP_ICON[st.status] || '○';
         const dur = st.duration_ms ? `${(st.duration_ms / 1000).toFixed(1)}s` : '';
+        const isAlreadyReadySkip = st.status === 'skipped' && /已检测|已跳过下载|已是系统默认/.test(st.detail || '');
         const rightMeta = st.status === 'running'
           ? `<span class="mono">${Math.max(0, Math.min(100, Number(st.percent || 0)))}%</span>`
-          : (dur ? `<span class="mono">${esc(dur)}</span>` : '');
+          : `${isAlreadyReadySkip ? '<span class="os-skip-tag">已就绪跳过</span>' : ''}${dur ? `<span class="mono">${esc(dur)}</span>` : ''}`;
         let actionHTML = '';
         if (st.status === 'needs_action' && st.kind === 'browser_router') {
           actionHTML = `<button type="button" class="btn btn-secondary btn-sm" data-os-step-act="open-router-settings">打开系统设置</button>`;
@@ -6750,13 +7783,13 @@
       logsEl.textContent = logs.map((l) => `[${String(l.timestamp || '').slice(11, 19)}] [${String(l.level || 'info').toUpperCase()}] ${l.message || ''}`).join('\n');
     }
 
+    renderOneStopNextActions(job);
+
     const running = status === 'running';
     const hasRetry = (job.steps || []).some((s) => s.status === 'failed' || s.status === 'needs_action');
     $('btn-os-abort')?.classList.toggle('hidden', !running);
     $('btn-os-back')?.classList.toggle('hidden', running);
     $('btn-os-retry')?.classList.toggle('hidden', running || !hasRetry);
-    $('btn-os-open-browser')?.classList.toggle('hidden', running);
-    $('btn-os-launch-desktop')?.classList.toggle('hidden', running);
     $('btn-os-done')?.classList.toggle('hidden', running);
 
     if (oneStopLastJobStatus === 'running' && !running) {
@@ -6767,8 +7800,14 @@
         loadCLITools(false),
         loadGuideOverview(true),
         loadBrowserRouter(),
+        api('/api/onestop/catalog').then((catResp) => {
+          if (catResp && Array.isArray(catResp.products)) {
+            oneStopCatalog = catResp.products;
+            renderOneStopNextActions(oneStopLastJob || job);
+          }
+        }).catch(() => {}),
       ]).catch(() => {});
-      if (status === 'done') toast('一站式安装与配置已全部完成', 'ok');
+      if (status === 'done') toast('所选 AI 产品已全部就绪，可直接启动使用', 'ok');
       else if (status === 'partial') toast('已完成主要步骤，部分项待确认或重试', 'warn');
       else if (status === 'failed') toast('部分安装步骤失败，可查看日志后重试', 'err');
     }
@@ -6819,7 +7858,7 @@
         oneStopSelected = new Set(preselectProducts);
       } else {
         const notReady = oneStopCatalog.filter((x) => !x.ready).map((x) => x.id);
-        oneStopSelected = new Set(notReady.length ? notReady : ['claude']);
+        oneStopSelected = new Set(notReady);
       }
       renderOneStopCatalog();
     } catch (e) {
@@ -6904,23 +7943,220 @@
       toast(r.message || '已打开 macOS 系统设置', 'ok');
     } catch (e) { toast(e.message, 'err'); }
   });
-  $('btn-os-open-browser')?.addEventListener('click', () => withBtnBusy($('btn-os-open-browser'), '打开中…', async () => {
-    const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
-    closeOneStopModal();
-    const bName = (r.browser || '').split('/').pop() || 'Browser';
-    notifyBrowserLaunch(r, `已打开隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请安全登录 claude.ai`);
-  }));
-  $('btn-os-launch-desktop')?.addEventListener('click', () => withBtnBusy($('btn-os-launch-desktop'), '启动中…', async () => {
-    await launchDesktopWithRouterGuard({
-      profileName: statusData?.active_profile || 'default',
-      body: '{}',
-      onSuccess: async (r) => {
-        closeOneStopModal();
-        toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
-        loadAccounts(false);
+  const handleOneStopLaunchClick = (ev) => {
+    const btn = ev.target.closest('button[data-os-launch-product][data-os-launch-kind]');
+    if (!btn) return;
+    launchOneStopProduct(btn.dataset.osLaunchProduct, btn.dataset.osLaunchKind, btn);
+  };
+  $('os-next-actions')?.addEventListener('click', handleOneStopLaunchClick);
+  $('os-ready-banner')?.addEventListener('click', handleOneStopLaunchClick);
+
+  // ===== 全局 ⌘K 极速命令面板 =====
+  let cmdkActiveIdx = 0;
+  let cmdkVisibleItems = [];
+
+  function buildCmdKItems() {
+    const items = [];
+    // 1. Claude 账号快捷切换
+    const accts = accountsData?.accounts || [];
+    for (const a of accts) {
+      const display = a.display_name || a.name;
+      const plan = a.account?.plan_label || '';
+      items.push({
+        group: '切换 Claude 账号',
+        title: `${display}${a.active ? '（当前使用）' : ''}`,
+        sub: `@${a.name}${plan ? ' · ' + plan : ''}`,
+        keywords: `account switch claude ${a.name} ${display} ${plan}`.toLowerCase(),
+        run: async () => {
+          userManuallyPickedTab = true;
+          selectAccountsProduct('claude');
+          switchTab('accounts');
+          if (!a.active) {
+            await api('/api/profiles/use', { method: 'POST', body: JSON.stringify({ name: a.name }) });
+            await Promise.all([refreshAll(), loadAccounts(false), loadProductsOverview(true)]);
+            toast(`已切换 Claude 当前使用账号为：${display}`, 'ok');
+          }
+        },
+      });
+    }
+    // 2. 切换多账号中心 AI 产品视图
+    const prods = productsOverviewData?.products || [
+      { id: 'claude', name: 'Claude' },
+      { id: 'antigravity', name: 'Antigravity' },
+      { id: 'codex', name: 'GPT · Codex' },
+      { id: 'gemini', name: 'Gemini CLI' },
+      { id: 'cursor', name: 'Cursor' },
+    ];
+    const prodKw = {
+      claude: 'claude anthropic desktop code',
+      antigravity: 'antigravity agy google',
+      codex: 'codex gpt chatgpt openai',
+      gemini: 'gemini google cli',
+      cursor: 'cursor ide',
+    };
+    for (const p of prods) {
+      items.push({
+        group: 'AI 产品账号视图',
+        title: `查看 ${p.name} 账号与详情`,
+        sub: p.supports_multi_profile === false ? '原生单目录护航' : `当前档案 @${p.active_profile || 'default'}`,
+        keywords: `product ai ${p.id} ${p.name} ${prodKw[p.id] || ''}`.toLowerCase(),
+        run: async () => {
+          userManuallyPickedTab = true;
+          selectAccountsProduct(p.id);
+          switchTab('accounts');
+        },
+      });
+    }
+    // 3. 常用操作与启动
+    const actions = [
+      { title: '启动 Claude Desktop', sub: '隔离目录与静态出口', kw: 'launch claude desktop start', run: () => $('btn-launch-desktop')?.click() },
+      { title: '打开 Claude 隔离浏览器', sub: '独立 Cookie / 时区', kw: 'browser login chrome claude', run: () => $('btn-launch-browser')?.click() },
+      { title: '打开 Cursor', sub: '从白名单目录启动', kw: 'launch cursor open', run: () => launchOneStopProduct('cursor', 'desktop', null) },
+      { title: '打开 ChatGPT 桌面端', sub: 'GPT · Codex 官方应用', kw: 'launch chatgpt codex gpt open', run: () => launchOneStopProduct('codex', 'desktop', null) },
+      { title: '打开 Antigravity', sub: 'Google Antigravity 桌面端', kw: 'launch antigravity agy open', run: () => launchOneStopProduct('antigravity', 'desktop', null) },
+      { title: '打开一站式 AI 产品安装与配置', sub: '检测 / 下载 / 校验 / 配置', kw: 'onestop setup install 一站式', run: () => openOneStopModal(null) },
+      { title: '重检静态出口 IP', sub: '立即校验出口与延迟', kw: 'recheck egress ip gate', run: () => $('btn-recheck')?.click() },
+      { title: '检查软件更新', sub: '查看版本说明或升级', kw: 'update upgrade self-update 更新', run: () => openSelfUpdateModal(true) },
+      {
+        title: '切换深色 / 浅色外观', sub: '即时切换当前主题', kw: 'theme dark light 浅色 深色 外观',
+        run: () => {
+          const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+          appearanceState.theme_mode = cur === 'light' ? 'dark' : 'light';
+          applyAppearance();
+          saveAppearanceDebounced();
+        },
       },
+      { title: '紧急熔断 / 恢复', sub: 'Fail-Closed 门禁总闸', kw: 'lock emergency 熔断', run: () => $('btn-lock-toggle')?.click() },
+    ];
+    for (const a of actions) {
+      items.push({ group: '快捷操作', title: a.title, sub: a.sub, keywords: `${a.title} ${a.sub} ${a.kw}`.toLowerCase(), run: a.run });
+    }
+    // 4. 页面直达
+    const pages = [
+      ['guide', '总览与引导', 'guide overview 引导 新手'],
+      ['accounts', '多账号中心', 'accounts profile 账号'],
+      ['integrations', 'AI 产品与工作台', 'integrations workbench orca t3code cli'],
+      ['security', '安全检测与分诊', 'security doctor privacy 体检'],
+      ['leaks', '泄漏审计', 'leaks audit 拦截'],
+      ['capture', '脱敏请求抓包', 'capture packet 抓包'],
+      ['cloud', '账号与多机同步', 'cloud sync github 401 同步'],
+      ['remote', '远程配对', 'remote mobile qr 手机'],
+      ['appearance', '外观工坊', 'appearance theme 主题'],
+      ['network', '网络与策略', 'network pac proxy 路由'],
+      ['storage', '存储与边界', 'storage path 边界'],
+      ['cli', 'CLI 使用指南', 'cli terminal command 命令'],
+    ];
+    for (const [tab, title, kw] of pages) {
+      items.push({
+        group: '跳转页面',
+        title,
+        sub: `#${tab}`,
+        keywords: `${title} ${kw}`.toLowerCase(),
+        run: () => { userManuallyPickedTab = true; switchTab(tab); },
+      });
+    }
+    return items;
+  }
+
+  function renderCmdKList() {
+    const listEl = $('cmdk-list');
+    if (!listEl) return;
+    const q = ($('cmdk-input')?.value || '').trim().toLowerCase();
+    const all = buildCmdKItems();
+    cmdkVisibleItems = q ? all.filter((it) => it.keywords.includes(q) || it.title.toLowerCase().includes(q) || (it.sub || '').toLowerCase().includes(q)) : all;
+    if (cmdkActiveIdx >= cmdkVisibleItems.length) cmdkActiveIdx = Math.max(0, cmdkVisibleItems.length - 1);
+    if (!cmdkVisibleItems.length) {
+      listEl.innerHTML = '<div class="cmdk-empty muted">没有匹配的账号、产品、页面或操作</div>';
+      return;
+    }
+    let lastGroup = '';
+    const html = [];
+    cmdkVisibleItems.forEach((it, idx) => {
+      if (it.group !== lastGroup) {
+        lastGroup = it.group;
+        html.push(`<div class="cmdk-group-title">${esc(lastGroup)}</div>`);
+      }
+      html.push(`<button type="button" class="cmdk-item${idx === cmdkActiveIdx ? ' active' : ''}" data-cmdk-idx="${idx}" role="option" aria-selected="${idx === cmdkActiveIdx ? 'true' : 'false'}">
+        <span class="cmdk-item-title">${esc(it.title)}</span>
+        <span class="cmdk-item-sub muted">${esc(it.sub || '')}</span>
+      </button>`);
     });
-  }));
+    listEl.innerHTML = html.join('');
+    listEl.querySelector('.cmdk-item.active')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openCmdK() {
+    closeCommandSheet();
+    const modal = $('cmdk-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    cmdkActiveIdx = 0;
+    if ($('cmdk-input')) $('cmdk-input').value = '';
+    renderCmdKList();
+    requestAnimationFrame(() => $('cmdk-input')?.focus());
+  }
+
+  function closeCmdK() {
+    $('cmdk-modal')?.classList.add('hidden');
+  }
+
+  function toggleCmdK() {
+    if ($('cmdk-modal')?.classList.contains('hidden')) openCmdK();
+    else closeCmdK();
+  }
+
+  async function execCmdKItem(idx) {
+    const it = cmdkVisibleItems[idx];
+    if (!it) return;
+    closeCmdK();
+    try { await it.run(); } catch (e) { toast(e.message || '执行失败', 'err'); }
+  }
+
+  $('btn-open-cmdk')?.addEventListener('click', openCmdK);
+  $('cmdk-close')?.addEventListener('click', closeCmdK);
+  $('cmdk-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('cmdk-modal')) closeCmdK();
+  });
+  $('cmdk-input')?.addEventListener('input', () => {
+    cmdkActiveIdx = 0;
+    renderCmdKList();
+  });
+  $('cmdk-input')?.addEventListener('keydown', (ev) => {
+    if (ev.isComposing) return;
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      if (cmdkVisibleItems.length) {
+        cmdkActiveIdx = (cmdkActiveIdx + 1) % cmdkVisibleItems.length;
+        renderCmdKList();
+      }
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (cmdkVisibleItems.length) {
+        cmdkActiveIdx = (cmdkActiveIdx - 1 + cmdkVisibleItems.length) % cmdkVisibleItems.length;
+        renderCmdKList();
+      }
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      execCmdKItem(cmdkActiveIdx);
+    }
+  });
+  $('cmdk-list')?.addEventListener('mousemove', (ev) => {
+    const btn = ev.target.closest('button[data-cmdk-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.cmdkIdx);
+    if (!Number.isNaN(idx) && idx !== cmdkActiveIdx) {
+      cmdkActiveIdx = idx;
+      $('cmdk-list')?.querySelectorAll('.cmdk-item').forEach((el, i) => {
+        el.classList.toggle('active', i === cmdkActiveIdx);
+        el.setAttribute('aria-selected', i === cmdkActiveIdx ? 'true' : 'false');
+      });
+    }
+  });
+  $('cmdk-list')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-cmdk-idx]');
+    if (!btn) return;
+    execCmdKItem(Number(btn.dataset.cmdkIdx));
+  });
 
   // Boot & Theme Hydration
   try {
@@ -6935,11 +8171,11 @@
 
   api('/api/appearance').then((app) => applyAppearance(app)).catch(() => applyAppearance());
 
-  let skipGuidePref = false;
-  try { skipGuidePref = localStorage.getItem('peaceclaude_skip_guide') === '1'; } catch {}
-  const rawInitialHash = (location.hash || '').replace(/^#/, '');
-  const initialTab = rawInitialHash || (skipGuidePref ? 'accounts' : 'guide');
+  const initialTab = rawInitialHash || (explicitGuidePref === '1' ? 'accounts' : 'guide');
   switchTab(initialTab);
   refreshAll();
+  // 预热账号与产品数据，供 ⌘K 即时切号与全局待办条使用
+  loadAccounts(false);
+  loadProductsOverview(true);
   setInterval(refreshAll, 5000);
 })();
