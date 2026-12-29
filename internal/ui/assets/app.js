@@ -666,6 +666,9 @@
   let latestTempGuard = null;
   let tempGuardTimer = null;
   let routerStatusData = null;
+  let browserRouterPollTimer = null;
+  let browserRouterFocusHandler = null;
+  let desktopRouterPrecheckCtx = null;
 
   function fmtMMSS(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
@@ -1749,6 +1752,173 @@
     try { renderBrowserRouter(await api('/api/router/status')); } catch (e) { toast('读取智能浏览器路由状态失败: ' + e.message); }
   }
 
+  function stopBrowserRouterPoll() {
+    if (browserRouterPollTimer) {
+      clearInterval(browserRouterPollTimer);
+      browserRouterPollTimer = null;
+    }
+    if (browserRouterFocusHandler) {
+      window.removeEventListener('focus', browserRouterFocusHandler);
+      browserRouterFocusHandler = null;
+    }
+  }
+
+  function pollBrowserRouterUntilTarget(wantDefault, { timeoutMs = 20000, onMatched, onTimeout } = {}) {
+    stopBrowserRouterPoll();
+    const deadline = Date.now() + timeoutMs;
+    let inFlight = false;
+    const checkOnce = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const st = await api('/api/router/status');
+        renderBrowserRouter(st);
+        if (typeof renderGuideChecklist === 'function') renderGuideChecklist();
+        if (typeof renderWizardSuccessRouterCard === 'function') renderWizardSuccessRouterCard();
+        if (Boolean(st?.is_system_default) === Boolean(wantDefault)) {
+          stopBrowserRouterPoll();
+          await refreshAll();
+          if (typeof onMatched === 'function') onMatched(st);
+          return;
+        }
+      } catch {}
+      finally {
+        inFlight = false;
+      }
+      if (Date.now() >= deadline) {
+        stopBrowserRouterPoll();
+        if (typeof onTimeout === 'function') onTimeout();
+      }
+    };
+    browserRouterFocusHandler = () => { checkOnce(); };
+    window.addEventListener('focus', browserRouterFocusHandler);
+    browserRouterPollTimer = setInterval(checkOnce, 1200);
+  }
+
+  async function enableSmartBrowserRouter({ fallbackBundle = '', onWaiting, onReady, onTimeout } = {}) {
+    const r = await api('/api/router/default-browser', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'set_peaceclaude',
+        fallback_browser_bundle: fallbackBundle || '',
+      }),
+    });
+    if (r.status) renderBrowserRouter(r.status);
+    if (typeof renderGuideChecklist === 'function') renderGuideChecklist();
+    if (typeof renderWizardSuccessRouterCard === 'function') renderWizardSuccessRouterCard();
+    if (r.already_default || r.status?.is_system_default) {
+      toast(r.message || '智能浏览器路由已就绪：Claude Desktop 登录将自动进入隔离浏览器', 'ok');
+      await refreshAll();
+      if (typeof onReady === 'function') onReady(r.status);
+      return r;
+    }
+    toast(r.message || '请在 macOS 确认窗点击「使用 PeaceClaude」', 'info');
+    if (typeof onWaiting === 'function') onWaiting(r);
+    pollBrowserRouterUntilTarget(true, {
+      timeoutMs: 20000,
+      onMatched: async (st) => {
+        toast('已设好智能浏览器路由：登录 Claude Desktop 将自动进隔离 Chrome', 'ok');
+        if (typeof onReady === 'function') onReady(st);
+      },
+      onTimeout: () => {
+        if (typeof onTimeout === 'function') onTimeout();
+      },
+    });
+    return r;
+  }
+
+  function renderWizardSuccessRouterCard() {
+    const card = $('wiz-router-card');
+    if (!card) return;
+    const summary = latestRouterSummary;
+    if (summary && summary.supported === false) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    const isReady = !!(summary && summary.is_system_default);
+    const fbName = summary?.fallback_browser_name || summary?.current_default_name || '原浏览器';
+    card.classList.toggle('is-ready', isReady);
+    const tag = $('wiz-router-tag');
+    const title = $('wiz-router-title');
+    const desc = $('wiz-router-desc');
+    const enableBtn = $('btn-wiz-enable-router');
+    const settingsBtn = $('btn-wiz-router-settings');
+    const deskBtn = $('btn-wiz-next-desktop');
+    const browBtn = $('btn-wiz-next-browser');
+    if (isReady) {
+      if (tag) { tag.className = 'status-tag pass'; tag.textContent = '✓ 已就绪'; }
+      if (title) title.textContent = '智能浏览器路由已就绪';
+      if (desc) desc.textContent = `现在启动 Claude Desktop 点击登录将自动进入隔离 Chrome；日常网页仍由 ${fbName} 打开。`;
+      if (enableBtn) { enableBtn.classList.add('hidden'); enableBtn.disabled = false; enableBtn.textContent = '一键设为默认路由浏览器'; }
+      settingsBtn?.classList.add('hidden');
+      if (deskBtn) deskBtn.className = 'btn btn-primary btn-sm';
+      if (browBtn) browBtn.className = 'btn btn-secondary btn-sm';
+    } else {
+      if (tag) { tag.className = 'status-tag info'; tag.textContent = '推荐设置'; }
+      if (title) title.textContent = '推荐先设好浏览器：让 Claude Desktop 登录自动进隔离 Chrome';
+      if (desc) desc.textContent = `自动记住你当前的 ${fbName} 用于日常上网；仅 AI/OAuth 登录自动进入隔离 Chrome（卸载自动还原）。`;
+      if (enableBtn) { enableBtn.classList.remove('hidden'); enableBtn.disabled = false; enableBtn.textContent = '一键设为默认路由浏览器'; }
+      if (deskBtn) deskBtn.className = 'btn btn-secondary btn-sm';
+      if (browBtn) browBtn.className = 'btn btn-primary btn-sm';
+    }
+  }
+
+  function isProfileActivatedForPrecheck(profileName) {
+    const accts = accountsData?.accounts;
+    if (!Array.isArray(accts) || !accts.length) {
+      // If accounts haven't loaded yet, avoid nagging returning users falsely.
+      return true;
+    }
+    const targetName = profileName || statusData?.active_profile || 'default';
+    const found = accts.find((a) => a.name === targetName);
+    if (!found) return false;
+    return isAccountActivated(found);
+  }
+
+  function closeDesktopRouterPrecheckModal() {
+    stopBrowserRouterPoll();
+    desktopRouterPrecheckCtx = null;
+    $('desktop-router-precheck-modal')?.classList.add('hidden');
+    $('drp-waiting')?.classList.add('hidden');
+    if ($('btn-drp-enable-launch')) {
+      $('btn-drp-enable-launch').disabled = false;
+      $('btn-drp-enable-launch').textContent = '一键开启并启动 Desktop（推荐）';
+    }
+  }
+
+  async function performLaunchDesktop({ body = '{}', onSuccess } = {}) {
+    const payload = typeof body === 'string' ? body : JSON.stringify(body || {});
+    const r = await api('/api/launch/desktop', { method: 'POST', body: payload });
+    if (typeof onSuccess === 'function') await onSuccess(r);
+    return r;
+  }
+
+  async function launchDesktopWithRouterGuard(opts = {}) {
+    if (guardLaunchNeedsSetup('隔离 Claude Desktop')) return;
+    let skipOnce = false;
+    try { skipOnce = sessionStorage.getItem('peaceclaude_skip_router_precheck') === '1'; } catch {}
+    const routerSupported = latestRouterSummary?.supported === true;
+    const routerReady = latestRouterSummary?.is_system_default === true;
+    const targetProfile = opts.profileName || statusData?.active_profile || 'default';
+    if (routerSupported && !routerReady && !skipOnce && !isProfileActivatedForPrecheck(targetProfile)) {
+      desktopRouterPrecheckCtx = opts;
+      const defName = latestRouterSummary?.current_default_name || latestRouterSummary?.current_default_bundle || '原浏览器';
+      if ($('drp-fallback-hint')) {
+        $('drp-fallback-hint').textContent = `自动记住你当前的日常浏览器（${defName}）：普通网页仍由它打开，仅 AI/OAuth 登录自动进隔离 Chrome。`;
+      }
+      if ($('drp-dont-ask')) $('drp-dont-ask').checked = false;
+      $('drp-waiting')?.classList.add('hidden');
+      if ($('btn-drp-enable-launch')) {
+        $('btn-drp-enable-launch').disabled = false;
+        $('btn-drp-enable-launch').textContent = '一键开启并启动 Desktop（推荐）';
+      }
+      $('desktop-router-precheck-modal')?.classList.remove('hidden');
+      return;
+    }
+    await performLaunchDesktop(opts);
+  }
+
   async function refreshAll() {
     if (gatewayRestarting) return;
     try { renderStatus(await api('/api/status')); } catch (e) { if (!gatewayRestarting) toast('连接守护进程失败: ' + e.message); }
@@ -2294,12 +2464,16 @@
   });
 
   $('btn-launch-desktop').addEventListener('click', () => {
-    if (guardLaunchNeedsSetup('隔离 Claude Desktop')) return;
     return withBtnBusy($('btn-launch-desktop'), '启动中…', async () => {
-      const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
-      const extra = r.stopped_others && r.stopped_others.length ? '（已关闭原实例防回调串号）' : '';
-      toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}`, 'ok');
-      loadAccounts(false);
+      await launchDesktopWithRouterGuard({
+        profileName: statusData?.active_profile || 'default',
+        body: '{}',
+        onSuccess: async (r) => {
+          const extra = r.stopped_others && r.stopped_others.length ? '（已关闭原实例防回调串号）' : '';
+          toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}`, 'ok');
+          loadAccounts(false);
+        },
+      });
     });
   });
 
@@ -2440,11 +2614,16 @@
         if (currentTab === 'network') loadBrowserRouter();
       } else if (deskBtn) {
         const name = deskBtn.dataset.accDesktop;
-        const r = await api('/api/launch/desktop', { method: 'POST', body: JSON.stringify({ profile: name, set_active: true }) });
-        const sw = r.stopped_others && r.stopped_others.length ? '（已关闭旧实例以防回调串号）' : '';
-        notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})${sw}`);
-        await refreshAll();
-        await loadAccounts(false);
+        await launchDesktopWithRouterGuard({
+          profileName: name,
+          body: { profile: name, set_active: true },
+          onSuccess: async (r) => {
+            const sw = r.stopped_others && r.stopped_others.length ? '（已关闭旧实例以防回调串号）' : '';
+            notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})${sw}`);
+            await refreshAll();
+            await loadAccounts(false);
+          },
+        });
       } else if (stopBtn) {
         const name = stopBtn.dataset.accStop;
         await api('/api/accounts/stop-desktop', { method: 'POST', body: JSON.stringify({ name }) });
@@ -2532,11 +2711,17 @@
   $('det-btn-desktop').addEventListener('click', async () => {
     if (!currentDetailName) return;
     try {
-      const r = await api('/api/launch/desktop', { method: 'POST', body: JSON.stringify({ profile: currentDetailName, set_active: true }) });
-      notifySyncResults(r, `已切换至 ${currentDetailName} Desktop (PID ${r.pid})`);
-      await openAccountDetail(currentDetailName, false);
-      await loadAccounts(false);
-      await refreshAll();
+      const name = currentDetailName;
+      await launchDesktopWithRouterGuard({
+        profileName: name,
+        body: { profile: name, set_active: true },
+        onSuccess: async (r) => {
+          notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})`);
+          await openAccountDetail(name, false);
+          await loadAccounts(false);
+          await refreshAll();
+        },
+      });
     } catch (e) { toast(e.message); }
   });
   $('det-btn-stop-desktop').addEventListener('click', async () => {
@@ -3034,15 +3219,22 @@
     toast('智能浏览器路由设置已保存', 'ok');
   }));
   $('btn-router-set-default')?.addEventListener('click', () => withBtnBusy($('btn-router-set-default'), '切换中…', async () => {
-    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'set_peaceclaude' }) });
-    if (r.status) renderBrowserRouter(r.status);
-    toast(r.message || '已发起系统默认浏览器切换请求', 'ok');
-    await refreshAll();
+    const fb = $('cfg-router-fallback')?.value || '';
+    await enableSmartBrowserRouter({
+      fallbackBundle: fb,
+      onTimeout: () => {
+        toast('尚未检测到系统默认浏览器变更；如未看到确认窗，可点「打开系统设置」手动选择 PeaceClaude', 'warn');
+      },
+    });
   }));
   $('btn-router-restore-default')?.addEventListener('click', () => withBtnBusy($('btn-router-restore-default'), '还原中…', async () => {
     const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'restore_fallback' }) });
     if (r.status) renderBrowserRouter(r.status);
     toast(r.message || '已还原系统默认浏览器', 'ok');
+    pollBrowserRouterUntilTarget(false, {
+      timeoutMs: 15000,
+      onMatched: () => toast('系统默认浏览器已还原', 'ok'),
+    });
     await refreshAll();
   }));
   $('btn-router-open-settings')?.addEventListener('click', () => withBtnBusy($('btn-router-open-settings'), '打开中…', async () => {
@@ -5378,6 +5570,10 @@
     if (metaEl) {
       metaEl.textContent = `出口 IP: ${p.egress_ip || '—'} · 地区: ${p.country || '—'} ${p.city || ''} · 时区: ${p.timezone || '自动'} · 延迟: ${p.latency_ms || 0}ms`;
     }
+    renderWizardSuccessRouterCard();
+    if (!latestRouterSummary) {
+      loadBrowserRouter().then(renderWizardSuccessRouterCard);
+    }
   }
 
   function openSetupWizard(initialTab = 'direct') {
@@ -5460,50 +5656,100 @@
     const accts = accountsData?.accounts || [];
     const hasActiveAcct = accts.some((a) => isAccountActivated(a));
 
+    const routerSupported = latestRouterSummary?.supported !== false;
     const routerOn = !!(latestRouterSummary && latestRouterSummary.is_system_default);
+    const defName = latestRouterSummary?.current_default_name || latestRouterSummary?.current_default_bundle || '原浏览器';
+    const fbName = latestRouterSummary?.fallback_browser_name || defName;
     const cloudOn = !!(statusData?.cloud_sync && statusData.cloud_sync.logged_in);
     const step4Done = routerOn || cloudOn;
 
-    const steps = [
-      {
-        idx: 1,
-        done: gateOpen,
-        title: '连通静态出口（防封第一步）',
-        desc: gateOpen
-          ? `已放行并锁定静态出口 ${ip}，所有受护 AI 流量均走隔离通道。`
-          : '粘贴一行 socks5:// 代理链接、从老设备云同步恢复，或一键接入本机已有代理软件。',
-        actions: gateOpen
-          ? `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="wizard">重新配置</button>`
-          : `<button type="button" class="btn btn-primary btn-sm" data-cl-act="wizard">打开 30 秒配置向导</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="cloud">云同步恢复</button>`,
-      },
-      {
-        idx: 2,
-        done: privacyDone,
-        title: '确认隐私开关与暴露面安全',
-        desc: privacyDone
-          ? `已确认 7890/hosts/抓包根证书干净，Claude Code 隐私开关已启用 ${privEnabled}/${privTotal} 项。`
-          : `建议核查高危端口 7890、/etc/hosts、抓包根证书及隐私开关（当前 ${privEnabled}/${privTotal} 项）。`,
-        actions: `<button type="button" class="btn ${!privacyDone ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="security">前往安全体检</button>`,
-      },
-      {
-        idx: 3,
-        done: hasActiveAcct,
-        title: '登录你的第一个隔离 AI 账号',
-        desc: hasActiveAcct
-          ? `已检测到已激活的隔离档案（共 ${accts.length} 个），可随时在多账号中心切换或加号。`
-          : '请别用日常浏览器裸登 Claude！点下面按钮用带独立 Cookie 与美区时区的隔离环境登录。',
-        actions: `<button type="button" class="btn ${gateOpen && !hasActiveAcct ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="browser">打开隔离浏览器登录</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="desktop">启动隔离 Desktop</button>`,
-      },
-      {
-        idx: 4,
-        done: step4Done,
-        title: '开启日常顺手护航（可选）',
-        desc: step4Done
-          ? `已开启${routerOn ? '智能浏览器路由' : ''}${routerOn && cloudOn ? '与' : ''}${cloudOn ? '多机云同步' : ''}，平时点链接与跨设备协作都更省心。`
-          : '终端里使用 peaceclaude cli；也可开启智能浏览器路由，让 AI 链接自动进隔离 Chrome。',
-        actions: `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="copy-cli">复制 peaceclaude cli</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="network">智能浏览器路由</button>`,
-      },
-    ];
+    const steps = routerSupported
+      ? [
+          {
+            idx: 1,
+            done: gateOpen,
+            title: '连通静态出口（防封第一步）',
+            desc: gateOpen
+              ? `已放行并锁定静态出口 ${ip}，所有受护 AI 流量均走隔离通道。`
+              : '粘贴一行 socks5:// 代理链接、从老设备云同步恢复，或一键接入本机已有代理软件。',
+            actions: gateOpen
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="wizard">重新配置</button>`
+              : `<button type="button" class="btn btn-primary btn-sm" data-cl-act="wizard">打开 30 秒配置向导</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="cloud">云同步恢复</button>`,
+          },
+          {
+            idx: 2,
+            done: routerOn,
+            title: '设置智能浏览器路由（Desktop 登录自动进隔离浏览器）',
+            desc: routerOn
+              ? `已设为默认路由浏览器：AI 登录自动进隔离 Chrome，日常网页无感转交 ${fbName}。`
+              : `自动记住当前默认浏览器（${defName}）用于日常上网，仅在登录 Claude Desktop / CLI 时自动弹出隔离 Chrome，一步设好永不串号。`,
+            actions: routerOn
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="network">查看路由设置</button>`
+              : `<button type="button" class="btn ${gateOpen ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="enable-router">一键设为默认路由浏览器</button><button type="button" class="btn btn-ghost btn-sm" data-cl-act="network">路由详情</button>`,
+          },
+          {
+            idx: 3,
+            done: privacyDone,
+            title: '确认隐私开关与暴露面安全',
+            desc: privacyDone
+              ? `已确认 7890/hosts/抓包根证书干净，Claude Code 隐私开关已启用 ${privEnabled}/${privTotal} 项。`
+              : `建议核查高危端口 7890、/etc/hosts、抓包根证书及隐私开关（当前 ${privEnabled}/${privTotal} 项）。`,
+            actions: `<button type="button" class="btn ${gateOpen && routerOn && !privacyDone ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="security">前往安全体检</button>`,
+          },
+          {
+            idx: 4,
+            done: hasActiveAcct,
+            title: '登录你的第一个隔离 AI 账号',
+            desc: hasActiveAcct
+              ? `已检测到已激活的隔离档案（共 ${accts.length} 个），可随时在多账号中心切换或加号。`
+              : (routerOn
+                  ? '智能浏览器路由已就绪，点击「启动隔离 Desktop」后点登录会自动进隔离 Chrome。'
+                  : '请别用日常浏览器裸登 Claude！点下面按钮用带独立 Cookie 与美区时区的隔离环境登录。'),
+            actions: routerOn
+              ? `<button type="button" class="btn ${gateOpen && !hasActiveAcct ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="desktop">启动隔离 Desktop</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="browser">打开隔离浏览器登录</button>`
+              : `<button type="button" class="btn ${gateOpen && !hasActiveAcct ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="browser">打开隔离浏览器登录</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="desktop">启动隔离 Desktop</button>`,
+          },
+        ]
+      : [
+          {
+            idx: 1,
+            done: gateOpen,
+            title: '连通静态出口（防封第一步）',
+            desc: gateOpen
+              ? `已放行并锁定静态出口 ${ip}，所有受护 AI 流量均走隔离通道。`
+              : '粘贴一行 socks5:// 代理链接、从老设备云同步恢复，或一键接入本机已有代理软件。',
+            actions: gateOpen
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="wizard">重新配置</button>`
+              : `<button type="button" class="btn btn-primary btn-sm" data-cl-act="wizard">打开 30 秒配置向导</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="cloud">云同步恢复</button>`,
+          },
+          {
+            idx: 2,
+            done: privacyDone,
+            title: '确认隐私开关与暴露面安全',
+            desc: privacyDone
+              ? `已确认 7890/hosts/抓包根证书干净，Claude Code 隐私开关已启用 ${privEnabled}/${privTotal} 项。`
+              : `建议核查高危端口 7890、/etc/hosts、抓包根证书及隐私开关（当前 ${privEnabled}/${privTotal} 项）。`,
+            actions: `<button type="button" class="btn ${!privacyDone ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="security">前往安全体检</button>`,
+          },
+          {
+            idx: 3,
+            done: hasActiveAcct,
+            title: '登录你的第一个隔离 AI 账号',
+            desc: hasActiveAcct
+              ? `已检测到已激活的隔离档案（共 ${accts.length} 个），可随时在多账号中心切换或加号。`
+              : '请别用日常浏览器裸登 Claude！点下面按钮用带独立 Cookie 与美区时区的隔离环境登录。',
+            actions: `<button type="button" class="btn ${gateOpen && !hasActiveAcct ? 'btn-primary' : 'btn-secondary'} btn-sm" data-cl-act="browser">打开隔离浏览器登录</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="desktop">启动隔离 Desktop</button>`,
+          },
+          {
+            idx: 4,
+            done: step4Done,
+            title: '开启日常顺手护航（可选）',
+            desc: step4Done
+              ? `已开启${routerOn ? '智能浏览器路由' : ''}${routerOn && cloudOn ? '与' : ''}${cloudOn ? '多机云同步' : ''}，平时点链接与跨设备协作都更省心。`
+              : '终端里使用 peaceclaude cli；也可开启多机云同步，跨设备无缝恢复配置。',
+            actions: `<button type="button" class="btn btn-secondary btn-sm" data-cl-act="copy-cli">复制 peaceclaude cli</button><button type="button" class="btn btn-secondary btn-sm" data-cl-act="network">智能浏览器路由</button>`,
+          },
+        ];
 
     const doneCount = steps.filter((st) => st.done).length;
     const firstPending = steps.find((st) => !st.done)?.idx || 0;
@@ -5689,13 +5935,111 @@
       });
       return;
     }
-    if (act === 'desktop') {
-      if (guardLaunchNeedsSetup('隔离 Claude Desktop')) return;
-      withBtnBusy(btn, '启动中…', async () => {
-        const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
-        toast(`已启动 ${r.profile} Desktop (PID ${r.pid})`, 'ok');
-        loadAccounts(false);
+    if (act === 'enable-router') {
+      withBtnBusy(btn, '切换中…', async () => {
+        await enableSmartBrowserRouter({
+          onTimeout: () => {
+            toast('尚未检测到系统默认浏览器变更；如未看到确认窗，可点「路由详情」→「打开系统设置」手动切换', 'warn');
+          },
+        });
       });
+      return;
+    }
+    if (act === 'desktop') {
+      withBtnBusy(btn, '启动中…', async () => {
+        await launchDesktopWithRouterGuard({
+          profileName: statusData?.active_profile || 'default',
+          body: '{}',
+          onSuccess: async (r) => {
+            toast(`已启动 ${r.profile} Desktop (PID ${r.pid})`, 'ok');
+            loadAccounts(false);
+          },
+        });
+      });
+    }
+  });
+  $('btn-wiz-enable-router')?.addEventListener('click', async () => {
+    const btn = $('btn-wiz-enable-router');
+    if (btn) btn.disabled = true;
+    try {
+      await enableSmartBrowserRouter({
+        onWaiting: () => {
+          if (btn) { btn.textContent = '等待系统确认…'; btn.disabled = true; }
+          $('btn-wiz-router-settings')?.classList.remove('hidden');
+        },
+        onReady: () => {
+          renderWizardSuccessRouterCard();
+        },
+        onTimeout: () => {
+          if (btn) { btn.textContent = '一键设为默认路由浏览器'; btn.disabled = false; }
+          $('btn-wiz-router-settings')?.classList.remove('hidden');
+          toast('尚未检测到默认浏览器变更；可点「打开系统设置」手动选择 PeaceClaude', 'warn');
+        },
+      });
+    } catch (e) {
+      if (btn) { btn.textContent = '一键设为默认路由浏览器'; btn.disabled = false; }
+      toast('设置默认浏览器失败: ' + e.message, 'err');
+    }
+  });
+  $('btn-wiz-router-settings')?.addEventListener('click', () => withBtnBusy($('btn-wiz-router-settings'), '打开中…', async () => {
+    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'open_settings' }) });
+    toast(r.message || '已打开 macOS 系统设置', 'ok');
+  }));
+  $('drp-modal-close')?.addEventListener('click', closeDesktopRouterPrecheckModal);
+  $('desktop-router-precheck-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('desktop-router-precheck-modal')) closeDesktopRouterPrecheckModal();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !$('desktop-router-precheck-modal')?.classList.contains('hidden')) {
+      closeDesktopRouterPrecheckModal();
+    }
+  });
+  const handleDrpSkipLaunch = async (btnEl) => {
+    if ($('drp-dont-ask')?.checked) {
+      try { sessionStorage.setItem('peaceclaude_skip_router_precheck', '1'); } catch {}
+    }
+    const ctx = desktopRouterPrecheckCtx || { body: '{}' };
+    closeDesktopRouterPrecheckModal();
+    if (btnEl) {
+      await withBtnBusy(btnEl, '启动中…', () => performLaunchDesktop(ctx));
+    } else {
+      await performLaunchDesktop(ctx);
+    }
+  };
+  $('btn-drp-skip')?.addEventListener('click', () => handleDrpSkipLaunch($('btn-drp-skip')));
+  $('btn-drp-skip-now')?.addEventListener('click', () => handleDrpSkipLaunch($('btn-drp-skip-now')));
+  $('btn-drp-open-settings')?.addEventListener('click', () => withBtnBusy($('btn-drp-open-settings'), '打开中…', async () => {
+    const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'open_settings' }) });
+    toast(r.message || '已打开 macOS 系统设置', 'ok');
+  }));
+  $('btn-drp-enable-launch')?.addEventListener('click', async () => {
+    const btn = $('btn-drp-enable-launch');
+    const ctx = desktopRouterPrecheckCtx || { body: '{}' };
+    if (btn) { btn.disabled = true; btn.textContent = '等待系统确认…'; }
+    $('drp-waiting')?.classList.remove('hidden');
+    try {
+      await enableSmartBrowserRouter({
+        onWaiting: () => {
+          $('drp-waiting')?.classList.remove('hidden');
+        },
+        onReady: async () => {
+          closeDesktopRouterPrecheckModal();
+          try {
+            await performLaunchDesktop(ctx);
+          } catch (e) {
+            toast('启动 Desktop 失败: ' + e.message, 'err');
+          }
+        },
+        onTimeout: () => {
+          if (btn) { btn.disabled = false; btn.textContent = '一键开启并启动 Desktop（推荐）'; }
+          if ($('drp-waiting-title')) $('drp-waiting-title').textContent = '未检测到默认浏览器切换完成';
+          if ($('drp-waiting-desc')) $('drp-waiting-desc').textContent = '可点击「没看到弹窗？打开系统设置」手动选择 PeaceClaude，或点击跳过直接启动。';
+        },
+      });
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '一键开启并启动 Desktop（推荐）'; }
+      $('drp-waiting')?.classList.add('hidden');
+      toast('开启智能浏览器路由失败: ' + e.message, 'err');
     }
   });
   $('btn-wiz-next-browser')?.addEventListener('click', () => withBtnBusy($('btn-wiz-next-browser'), '打开中…', async () => {
@@ -5705,10 +6049,15 @@
     notifyBrowserLaunch(r, `已打开隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请登录 claude.ai`);
   }));
   $('btn-wiz-next-desktop')?.addEventListener('click', () => withBtnBusy($('btn-wiz-next-desktop'), '启动中…', async () => {
-    const r = await api('/api/launch/desktop', { method: 'POST', body: '{}' });
-    closeSetupWizard();
-    toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
-    loadAccounts(false);
+    await launchDesktopWithRouterGuard({
+      profileName: statusData?.active_profile || 'default',
+      body: '{}',
+      onSuccess: async (r) => {
+        closeSetupWizard();
+        toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
+        loadAccounts(false);
+      },
+    });
   }));
   $('btn-wiz-next-done')?.addEventListener('click', () => {
     closeSetupWizard();
@@ -5848,10 +6197,81 @@
     }
   }
 
+  function renderInlineReleaseMd(escapedLine) {
+    const tokens = [];
+    const stash = (html) => {
+      const idx = tokens.push(html) - 1;
+      return `\u0000SU${idx}\u0000`;
+    };
+    let s = escapedLine.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code class="su-md-code">${code}</code>`));
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => stash(`<a class="su-md-link" href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`));
+    s = s.replace(/(https?:\/\/[^\s<>"')，。；、]+)/g, (url) => stash(`<a class="su-md-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`));
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    return s.replace(/\u0000SU(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
+  }
+
+  function renderReleaseNotesMarkdown(rawText) {
+    const text = String(rawText || '').replace(/\r\n?/g, '\n').trim();
+    if (!text) return '<p class="su-md-p muted">暂无详细更新日志。</p>';
+    const lines = text.split('\n');
+    const out = [];
+    let inList = false;
+    let inSub = false;
+    let liOpen = false;
+    const closeSub = () => { if (inSub) { out.push('</ul>'); inSub = false; } };
+    const closeLi = () => { closeSub(); if (liOpen) { out.push('</li>'); liOpen = false; } };
+    const closeList = () => { closeLi(); if (inList) { out.push('</ul>'); inList = false; } };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trimEnd();
+      if (!line.trim()) {
+        continue;
+      }
+      if (/^---+$/.test(line.trim())) {
+        closeList();
+        out.push('<hr class="su-md-hr" />');
+        continue;
+      }
+      const h = line.match(/^(#{2,4})\s+(.*)$/);
+      if (h) {
+        closeList();
+        const lvl = h[1].length;
+        const cls = lvl === 2 ? 'su-md-h2' : (lvl === 3 ? 'su-md-h3' : 'su-md-h4');
+        const tag = lvl === 2 ? 'h3' : (lvl === 3 ? 'h4' : 'h5');
+        out.push(`<${tag} class="${cls}">${renderInlineReleaseMd(esc(h[2].trim()))}</${tag}>`);
+        continue;
+      }
+      const subItem = line.match(/^(?:\s{2,}|\t+)[-*]\s+(.*)$/);
+      if (subItem && inList) {
+        if (!inSub) { out.push('<ul class="su-md-sublist">'); inSub = true; }
+        out.push(`<li>${renderInlineReleaseMd(esc(subItem[1].trim()))}</li>`);
+        continue;
+      }
+      const item = line.match(/^[-*]\s+(.*)$/);
+      if (item) {
+        if (!inList) { out.push('<ul class="su-md-list">'); inList = true; }
+        else { closeLi(); }
+        out.push(`<li>${renderInlineReleaseMd(esc(item[1].trim()))}`);
+        liOpen = true;
+        continue;
+      }
+      closeList();
+      out.push(`<p class="su-md-p">${renderInlineReleaseMd(esc(line.trim()))}</p>`);
+    }
+    closeList();
+    return out.join('');
+  }
+
+  function compactHomePath(p) {
+    const s = String(p || '').trim();
+    if (!s) return '—';
+    return s.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+  }
+
   function renderSelfUpdateModal(st) {
     if (!st) return;
     selfUpdateState = st;
-    const curVer = st.current_version || statusData?.version || '0.4.1';
+    const curVer = st.current_version || statusData?.version || '0.4.2';
     const latestVer = st.latest_version || curVer;
     const hasUpdate = !!st.update_available;
     const prog = st.progress || {};
@@ -5859,6 +6279,29 @@
     const isManual = st.install_mode === 'manual_download' || st.install_mode === 'manual_install';
     const isUnsupported = st.install_mode === 'unsupported';
     const isIgnored = hasUpdate && st.ignored_version && st.ignored_version === st.latest_version;
+    const isInstalledView = !hasUpdate && !st.last_error;
+
+    const verCard = $('su-version-card');
+    if (verCard) verCard.classList.toggle('is-installed', isInstalledView && !prog.running && !selfUpdateRestarting);
+    if ($('su-installed-view')) $('su-installed-view').classList.toggle('hidden', !isInstalledView);
+    if ($('su-upgrade-view')) $('su-upgrade-view').classList.toggle('hidden', isInstalledView);
+    if ($('su-trust-row')) $('su-trust-row').classList.toggle('hidden', isInstalledView);
+
+    if ($('su-installed-ver')) $('su-installed-ver').textContent = `v${curVer}`;
+    if ($('su-installed-commit')) {
+      const commit = st.current_commit || '';
+      $('su-installed-commit').textContent = commit ? commit.slice(0, 7) : '';
+      $('su-installed-commit').classList.toggle('hidden', !commit);
+    }
+    if ($('su-installed-bin')) {
+      const rawBin = st.target_binary || '';
+      $('su-installed-bin').textContent = compactHomePath(rawBin);
+      $('su-installed-bin').title = rawBin;
+    }
+    if ($('su-installed-pid')) {
+      const pid = statusData?.pid;
+      $('su-installed-pid').textContent = pid ? `PID ${pid} 运行中` : '运行中';
+    }
 
     if ($('su-cur-ver')) $('su-cur-ver').textContent = `v${curVer}`;
     if ($('su-latest-ver')) $('su-latest-ver').textContent = st.latest_version ? `v${latestVer}` : '暂未获取';
@@ -5886,7 +6329,7 @@
     const tag = $('su-status-tag');
     const sub = $('su-subtitle');
     if (prog.running || selfUpdateRestarting) {
-      if (tag) { tag.className = 'status-tag info'; tag.textContent = '正在升级'; }
+      if (tag) { tag.className = 'status-tag info'; tag.textContent = '正在安装'; }
       if (sub) sub.textContent = '请勿关闭电脑，完成后将自动刷新控制台页面。';
     } else if (st.last_error && !hasUpdate) {
       if (tag) { tag.className = 'status-tag warn'; tag.textContent = '检查异常'; }
@@ -5897,15 +6340,21 @@
         ? '点击下方确认后，将下载官方安装包、核对 SHA-256 并平滑重启。'
         : '点击下方按钮将自动下载并校验安装包，完成后按指引替换。';
     } else {
-      if (tag) { tag.className = 'status-tag ok'; tag.textContent = '已是最新'; }
-      if (sub) sub.textContent = '当前运行的是 PeaceClaude 最新官方版本。';
+      if (tag) { tag.className = 'status-tag pass'; tag.textContent = '✓ 已安装最新版'; }
+      if (sub) sub.textContent = `本机已安装并运行 PeaceClaude v${curVer}，当前已是最新官方版本。`;
     }
 
-    // Release notes rendered via textContent strictly (no HTML injection from remote body).
+    if ($('su-notes-label')) {
+      $('su-notes-label').textContent = hasUpdate
+        ? `v${latestVer} 新版本更新说明`
+        : (st.latest_version ? `v${latestVer} 当前已安装版本内容` : '版本更新说明');
+    }
+    // Render a strictly escaped Markdown subset (no raw HTML injection from remote release body).
     if ($('su-notes-box')) {
-      $('su-notes-box').textContent = (st.release_notes && st.release_notes.trim())
+      const notesRaw = (st.release_notes && st.release_notes.trim())
         ? st.release_notes.trim()
         : (st.last_error ? `提示：${st.last_error}` : '暂无详细更新日志。');
+      $('su-notes-box').innerHTML = renderReleaseNotesMarkdown(notesRaw);
     }
 
     const progPanel = $('su-progress-panel');
@@ -5914,7 +6363,7 @@
       progPanel.classList.toggle('hidden', !showProg);
       if (showProg) {
         const pct = Math.max(0, Math.min(100, Number(prog.percent || 0)));
-        if ($('su-progress-stage')) $('su-progress-stage').textContent = SU_STAGE_LABELS[prog.stage] || '正在升级…';
+        if ($('su-progress-stage')) $('su-progress-stage').textContent = SU_STAGE_LABELS[prog.stage] || '正在安装…';
         if ($('su-progress-pct')) $('su-progress-pct').textContent = `${pct}%`;
         if ($('su-progress-fill')) $('su-progress-fill').style.width = `${pct}%`;
         const byteInfo = prog.total_bytes > 0
@@ -5926,7 +6375,7 @@
 
     const resPanel = $('su-result-panel');
     if (resPanel) {
-      const showRes = !prog.running && !selfUpdateRestarting && !!res && (res.downloaded_path || !res.ok || (st.manual_hint && hasUpdate));
+      const showRes = !prog.running && !selfUpdateRestarting && !!res && (res.downloaded_path || !res.ok || (res.ok && res.upgraded) || (st.manual_hint && hasUpdate));
       resPanel.classList.toggle('hidden', !showRes);
       if (showRes) {
         if ($('su-result-text')) {
@@ -5940,14 +6389,21 @@
             $('su-result-path').title = res.downloaded_path;
           }
         }
-        if ($('su-manual-hint')) $('su-manual-hint').textContent = st.manual_hint || '';
+        if ($('su-manual-hint')) $('su-manual-hint').textContent = hasUpdate ? (st.manual_hint || '') : '';
       }
     }
 
     const applyBtn = $('btn-su-apply');
     if (applyBtn) {
       applyBtn.classList.toggle('hidden', !hasUpdate || isUnsupported || prog.running || selfUpdateRestarting);
-      applyBtn.textContent = st.can_auto_install ? `立即更新至 v${latestVer} 并重启` : `下载并校验 v${latestVer} 安装包`;
+      applyBtn.textContent = st.can_auto_install ? `安装 v${latestVer}` : `下载并安装 v${latestVer}`;
+    }
+    const installedBtn = $('btn-su-installed');
+    if (installedBtn) {
+      const showInstalled = !hasUpdate && !st.last_error && !prog.running && !selfUpdateRestarting;
+      installedBtn.classList.toggle('hidden', !showInstalled);
+      installedBtn.disabled = true;
+      installedBtn.textContent = '✓ 已安装';
     }
     if ($('btn-su-recheck')) $('btn-su-recheck').disabled = !!(prog.running || selfUpdateRestarting);
     if ($('btn-su-snooze')) $('btn-su-snooze').classList.toggle('hidden', !hasUpdate || st.snoozed || prog.running || selfUpdateRestarting);
@@ -6043,11 +6499,11 @@
     }
     selfUpdateRestarting = false;
     if (upgradedReady) {
-      toast(`PeaceClaude 已升级至 v${targetVer}，正在刷新界面…`, 'ok');
+      toast(`PeaceClaude v${targetVer} 已安装并上线，正在刷新界面…`, 'ok');
       setTimeout(() => window.location.reload(), 650);
       return;
     }
-    toast('升级已触发，但等待新版本响应超时，请刷新页面或检查 peaceclaude service status', 'warn');
+    toast('安装已触发，但等待网关重启响应超时，请刷新页面或检查 peaceclaude service status', 'warn');
     loadSelfUpdate(false);
   }
 
@@ -6057,7 +6513,10 @@
     const oldPid = Number(statusData?.pid || 0);
     const targetVer = selfUpdateState?.latest_version || '';
     try {
-      const resp = await api('/api/self-update/apply', { method: 'POST', body: '{}' });
+      const resp = await api('/api/self-update/apply', {
+        method: 'POST',
+        body: '{}',
+      });
       if (resp?.status) renderSelfUpdateModal(resp.status);
       stopSelfUpdatePoll();
       selfUpdatePollTimer = setInterval(async () => {
@@ -6077,7 +6536,7 @@
             if (st.last_result?.action === 'manual_download' || st.last_result?.action === 'manual_install') {
               toast('安装包已下载并通过 SHA-256 校验，请打开目录按指引完成替换', 'ok');
             } else if (st.last_result?.ok === false) {
-              toast(st.last_result?.error || '升级失败', 'err');
+              toast(st.last_result?.error || '安装失败', 'err');
             }
           }
         } catch {
@@ -6087,7 +6546,7 @@
       }, 450);
     } catch (e) {
       if (applyBtn) applyBtn.disabled = false;
-      toast('启动升级失败: ' + e.message, 'err');
+      toast('启动安装失败: ' + e.message, 'err');
     }
   }
 
@@ -6111,7 +6570,7 @@
   $('btn-su-snooze')?.addEventListener('click', () => dismissSelfUpdate('snooze'));
   $('btn-su-ignore')?.addEventListener('click', () => dismissSelfUpdate('ignore'));
   $('btn-su-clear-dismiss')?.addEventListener('click', () => dismissSelfUpdate('clear'));
-  $('btn-su-apply')?.addEventListener('click', startSelfUpdateApply);
+  $('btn-su-apply')?.addEventListener('click', () => startSelfUpdateApply());
   $('btn-su-open-dir')?.addEventListener('click', async () => {
     try {
       await api('/api/self-update/open-updates-dir', { method: 'POST', body: '{}' });

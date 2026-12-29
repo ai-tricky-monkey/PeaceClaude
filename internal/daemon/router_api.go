@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -58,14 +59,74 @@ type browserRouterSummary struct {
 	RouteAuthDomains       bool   `json:"route_auth_domains"`
 }
 
+func (s *Server) detectDefaultBrowser() string {
+	if s.detectDefaultBrowserFn != nil {
+		return s.detectDefaultBrowserFn()
+	}
+	return host.DetectSystemDefaultBrowser()
+}
+
+func (s *Server) discoverBrowsers() []host.InstalledBrowser {
+	if s.discoverBrowsersFn != nil {
+		return s.discoverBrowsersFn()
+	}
+	return host.DiscoverInstalledBrowsers()
+}
+
+func (s *Server) setDefaultBrowser(bundleID string) error {
+	if s.setDefaultBrowserFn != nil {
+		return s.setDefaultBrowserFn(bundleID)
+	}
+	return host.SetMacOSDefaultBrowser(bundleID)
+}
+
+func (s *Server) ensureLauncherAppInstalled() (bool, error) {
+	if s.ensureLauncherAppFn != nil {
+		s.mu.RLock()
+		bin := s.selfBin
+		s.mu.RUnlock()
+		if bin == "" {
+			bin, _ = os.Executable()
+		}
+		_, err := s.ensureLauncherAppFn(bin)
+		return err == nil, err
+	}
+	if runtime.GOOS != "darwin" {
+		return false, nil
+	}
+	home, _ := os.UserHomeDir()
+	candidates := []string{"/Applications/PeaceClaude.app"}
+	if home != "" {
+		candidates = append(candidates, filepath.Join(home, "Applications", "PeaceClaude.app"))
+	}
+	for _, p := range candidates {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return false, nil
+		}
+	}
+	s.mu.RLock()
+	bin := s.selfBin
+	s.mu.RUnlock()
+	if bin == "" {
+		if exe, err := os.Executable(); err == nil {
+			bin = exe
+		}
+	}
+	if bin == "" {
+		return false, errors.New("未找到 peaceclaude 可执行文件，无法安装 PeaceClaude.app")
+	}
+	_, err := launcher.InstallDesktopLauncherApp(bin)
+	return err == nil, err
+}
+
 func (s *Server) browserRouterSummary() browserRouterSummary {
 	cfg := s.configSnapshot()
-	cur := host.DetectSystemDefaultBrowser()
+	cur := s.detectDefaultBrowser()
 	curName := ""
 	if strings.EqualFold(cur, host.PeaceClaudeBundleID) {
 		curName = "PeaceClaude"
 	} else if cur != "" {
-		for _, b := range host.DiscoverInstalledBrowsers() {
+		for _, b := range s.discoverBrowsers() {
 			if strings.EqualFold(b.BundleID, cur) {
 				curName = b.Name
 				break
@@ -219,7 +280,7 @@ func (s *Server) finishTempAuthGuard(reason string) (wasActive bool, pacRestored
 
 func (s *Server) handleRouterStatus(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.configSnapshot()
-	writeJSON(w, http.StatusOK, host.InspectBrowserRouterStatus(&cfg, s.routerHist))
+	writeJSON(w, http.StatusOK, s.routerStatusSnapshot(&cfg))
 }
 
 func (s *Server) handleRouterConfig(w http.ResponseWriter, r *http.Request) {
@@ -401,9 +462,41 @@ func publicRouteDecision(d host.RouteDecision) host.RouteDecision {
 	return d
 }
 
+func (s *Server) routerStatusSnapshot(cfg *config.Config) host.BrowserRouterStatus {
+	if s.detectDefaultBrowserFn == nil && s.discoverBrowsersFn == nil {
+		return host.InspectBrowserRouterStatus(cfg, s.routerHist)
+	}
+	installed := s.discoverBrowsers()
+	curDefault := s.detectDefaultBrowser()
+	fallback := host.ResolveFallbackBrowser(cfg, installed, curDefault)
+	curName := ""
+	for i := range installed {
+		if strings.EqualFold(installed[i].BundleID, curDefault) {
+			installed[i].IsCurrentDefault = true
+			curName = installed[i].Name
+		}
+	}
+	if strings.EqualFold(curDefault, host.PeaceClaudeBundleID) {
+		curName = "PeaceClaude"
+	}
+	return host.BrowserRouterStatus{
+		Supported:              runtime.GOOS == "darwin",
+		IsSystemDefault:        strings.EqualFold(curDefault, host.PeaceClaudeBundleID),
+		CurrentDefaultBundle:   curDefault,
+		CurrentDefaultName:     curName,
+		Fallback:               fallback,
+		InstalledBrowsers:      installed,
+		CLIAutoIsolatedBrowser: cfg.BrowserRouter.ShouldCLIAutoIsolatedBrowser(),
+		RouteAuthDomains:       cfg.BrowserRouter.ShouldRouteAuthDomains(),
+		ExtraIsolatedDomains:   append([]string(nil), cfg.BrowserRouter.ExtraIsolatedDomains...),
+		RecentRoutes:           s.routerHist.List(),
+	}
+}
+
 func (s *Server) handleRouterDefaultBrowser(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Action string `json:"action"` // set_peaceclaude | restore_fallback | open_settings
+		Action                string `json:"action"` // set_peaceclaude | restore_fallback | open_settings
+		FallbackBrowserBundle string `json:"fallback_browser_bundle"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeDecodeJSONError(w, err)
@@ -418,46 +511,91 @@ func (s *Server) handleRouterDefaultBrowser(w http.ResponseWriter, r *http.Reque
 	cfg := s.configSnapshot()
 	switch strings.TrimSpace(body.Action) {
 	case "set_peaceclaude":
-		installed := host.DiscoverInstalledBrowsers()
-		curDefault := host.DetectSystemDefaultBrowser()
-		// Remember the user's current non-PeaceClaude browser before switching so restoring is one click.
-		if curDefault != "" && !strings.EqualFold(curDefault, host.PeaceClaudeBundleID) && cfg.BrowserRouter.FallbackBrowserBundle == "" {
-			fb := host.ResolveFallbackBrowser(&cfg, installed, curDefault)
-			if fb.BundleID != "" && !strings.EqualFold(fb.BundleID, host.PeaceClaudeBundleID) {
-				s.mu.Lock()
-				next := *s.cfg
-				next.BrowserRouter.FallbackBrowserBundle = fb.BundleID
-				next.BrowserRouter.FallbackBrowserName = fb.Name
-				next.BrowserRouter.FallbackBrowserApp = fb.AppPath
-				if s.saveConfig(&next) == nil {
-					s.swapConfigLocked(next)
-				}
-				s.mu.Unlock()
-				cfg = s.configSnapshot()
-			}
+		explicitFB := strings.TrimSpace(body.FallbackBrowserBundle)
+		if strings.EqualFold(explicitFB, host.PeaceClaudeBundleID) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "日常转交浏览器不能设置为 PeaceClaude 自身（防死循环保护）",
+			})
+			return
 		}
-		if err := host.SetMacOSDefaultBrowser(host.PeaceClaudeBundleID); err != nil {
+		appInstalled, appErr := s.ensureLauncherAppInstalled()
+		if appErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{
+				"error": "安装或注册 PeaceClaude.app 失败: " + appErr.Error(),
+			})
+			return
+		}
+		installed := s.discoverBrowsers()
+		curDefault := s.detectDefaultBrowser()
+		// Persist an explicit fallback browser choice, or auto-remember the current non-PeaceClaude default browser.
+		saveFB := host.InstalledBrowser{}
+		if explicitFB != "" {
+			saveFB = host.InstalledBrowser{BundleID: explicitFB}
+			for _, b := range installed {
+				if strings.EqualFold(b.BundleID, explicitFB) {
+					saveFB = b
+					break
+				}
+			}
+		} else if curDefault != "" && !strings.EqualFold(curDefault, host.PeaceClaudeBundleID) && cfg.BrowserRouter.FallbackBrowserBundle == "" {
+			saveFB = host.ResolveFallbackBrowser(&cfg, installed, curDefault)
+		}
+		if saveFB.BundleID != "" && !strings.EqualFold(saveFB.BundleID, host.PeaceClaudeBundleID) {
+			s.mu.Lock()
+			next := *s.cfg
+			next.BrowserRouter.FallbackBrowserBundle = saveFB.BundleID
+			next.BrowserRouter.FallbackBrowserName = saveFB.Name
+			next.BrowserRouter.FallbackBrowserApp = saveFB.AppPath
+			if s.saveConfig(&next) == nil {
+				s.swapConfigLocked(next)
+			}
+			s.mu.Unlock()
+			cfg = s.configSnapshot()
+		}
+		resolvedFB := host.ResolveFallbackBrowser(&cfg, installed, curDefault)
+		fbName := resolvedFB.Name
+		if fbName == "" {
+			fbName = resolvedFB.BundleID
+		}
+		if fbName == "" {
+			fbName = "原浏览器"
+		}
+		if strings.EqualFold(curDefault, host.PeaceClaudeBundleID) {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":              true,
+				"already_default": true,
+				"app_installed":   appInstalled,
+				"fallback_name":   fbName,
+				"message":         fmt.Sprintf("PeaceClaude 已是系统默认路由浏览器（日常网页由 %s 打开）", fbName),
+				"status":          s.routerStatusSnapshot(&cfg),
+			})
+			return
+		}
+		if err := s.setDefaultBrowser(host.PeaceClaudeBundleID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok":      true,
-			"message": "已向 macOS 发起默认浏览器切换请求；若弹出系统确认窗，请点击「使用 PeaceClaude」。",
-			"status":  host.InspectBrowserRouterStatus(&cfg, s.routerHist),
+			"ok":              true,
+			"already_default": false,
+			"app_installed":   appInstalled,
+			"fallback_name":   fbName,
+			"message":         fmt.Sprintf("已发起默认浏览器切换请求（日常网页仍由 %s 打开）；若弹出 macOS 系统确认窗，请点击「使用 PeaceClaude」。", fbName),
+			"status":          s.routerStatusSnapshot(&cfg),
 		})
 	case "restore_fallback":
-		fb := s.resolveFallbackForConfig(&cfg)
+		fb := host.ResolveFallbackBrowser(&cfg, s.discoverBrowsers(), s.detectDefaultBrowser())
 		if fb.BundleID == "" || strings.EqualFold(fb.BundleID, host.PeaceClaudeBundleID) {
 			fb = host.InstalledBrowser{BundleID: "com.apple.Safari", Name: "Safari"}
 		}
-		if err := host.SetMacOSDefaultBrowser(fb.BundleID); err != nil {
+		if err := s.setDefaultBrowser(fb.BundleID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"message": fmt.Sprintf("已请求将系统默认浏览器还原为 %s", fb.Name),
-			"status":  host.InspectBrowserRouterStatus(&cfg, s.routerHist),
+			"status":  s.routerStatusSnapshot(&cfg),
 		})
 	case "open_settings":
 		if err := host.OpenDefaultBrowserSystemSettings(); err != nil {

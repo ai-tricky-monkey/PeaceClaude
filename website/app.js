@@ -767,77 +767,148 @@ peaceclaude tools check && peaceclaude tools upgrade claude`,
   let curInspectItem = null;
   let lastTriggerEl = null;
 
-  const RELEASE_DOWNLOADS = {
-    macos: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-macos-universal.dmg',
-      title: 'PeaceClaude-v0.4.2-macos-universal.dmg',
-      en: 'Download .dmg',
-      zh: '下载 macOS (.dmg)',
-      heroEn: 'Download for macOS',
-      heroZh: '下载 macOS 通用版',
-    },
-    windows: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip',
-      title: 'PeaceClaude-v0.4.2-windows-amd64.zip',
-      en: 'Download .zip',
-      zh: '下载 Windows (.zip)',
-      heroEn: 'Download for Windows',
-      heroZh: '下载 Windows 版',
-    },
-    ubuntu: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-amd64.deb',
-      title: 'PeaceClaude-v0.4.2-ubuntu-amd64.deb',
-      en: 'Download .deb',
-      zh: '下载 Ubuntu (.deb)',
-      heroEn: 'Download for Linux (.deb)',
-      heroZh: '下载 Ubuntu (.deb)',
-    },
-    ios: {
-      url: 'https://github.com/ai-tricky-monkey/PeaceClaude/blob/main/ios/APP_STORE_GUIDE.md',
-      title: 'PeaceClaude iOS Build & App Store Guide',
-      en: 'iOS Guide',
-      zh: 'iOS 指南',
-    },
+  const RELEASE_REPO = 'ai-tricky-monkey/PeaceClaude';
+  const FALLBACK_VERSION = 'v0.4.2';
+  const TRUSTED_RELEASE_PREFIX = `https://github.com/${RELEASE_REPO}/releases/download/`;
+  const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
+  const LATEST_CACHE_KEY = 'peaceclaude_latest_release_v1';
+  const LATEST_CACHE_TTL_MS = 5 * 60 * 1000;
+  const releaseState = {
+    version: FALLBACK_VERSION,
+    assets: {},
   };
 
-  const INSTALL_SNIPPETS = {
-    en: {
-      macos: `# macOS Universal (Apple Silicon + Intel) — Run directly
-curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peaceclaude status --check`,
-      windows: `# Windows 10 / 11 (amd64) PowerShell — Run directly
-Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+  function normalizeReleaseTag(raw) {
+    const s = String(raw || '').trim();
+    if (!s || s.startsWith('-') || s.includes('..')) return '';
+    if (!/^[0-9A-Za-z._-]+$/.test(s)) return '';
+    if (!/^v?[0-9]+(\.[0-9]+){1,3}([._-][0-9A-Za-z._-]+)?$/.test(s)) return '';
+    return s.startsWith('v') ? s : `v${s}`;
+  }
+
+  function pickTrustedAsset(assets, exactName, suffixRegex) {
+    if (!Array.isArray(assets)) return null;
+    const isTrusted = (a) => a
+      && typeof a.name === 'string'
+      && typeof a.browser_download_url === 'string'
+      && a.browser_download_url.startsWith(TRUSTED_RELEASE_PREFIX);
+    const exact = assets.find((a) => isTrusted(a) && a.name === exactName);
+    if (exact) return { url: exact.browser_download_url, name: exact.name };
+    if (suffixRegex) {
+      const matched = assets.find((a) => isTrusted(a) && suffixRegex.test(a.name));
+      if (matched) return { url: matched.browser_download_url, name: matched.name };
+    }
+    return null;
+  }
+
+  function getReleaseDownloads() {
+    const ver = releaseState.version || FALLBACK_VERSION;
+    const fallbackMacName = `PeaceClaude-${ver}-macos-universal.dmg`;
+    const fallbackWinName = `PeaceClaude-${ver}-windows-amd64.zip`;
+    const fallbackDebName = `PeaceClaude-${ver}-ubuntu-amd64.deb`;
+    const mac = releaseState.assets.macos || { url: `${TRUSTED_RELEASE_PREFIX}${ver}/${fallbackMacName}`, name: fallbackMacName };
+    const win = releaseState.assets.windows || { url: `${TRUSTED_RELEASE_PREFIX}${ver}/${fallbackWinName}`, name: fallbackWinName };
+    const deb = releaseState.assets.ubuntu || { url: `${TRUSTED_RELEASE_PREFIX}${ver}/${fallbackDebName}`, name: fallbackDebName };
+    return {
+      macos: {
+        url: mac.url,
+        title: mac.name,
+        en: `Download .dmg (${ver})`,
+        zh: `下载 macOS (.dmg · ${ver})`,
+        heroEn: `Download for macOS (${ver})`,
+        heroZh: `下载 macOS 通用版 (${ver})`,
+      },
+      windows: {
+        url: win.url,
+        title: win.name,
+        en: `Download .zip (${ver})`,
+        zh: `下载 Windows (.zip · ${ver})`,
+        heroEn: `Download for Windows (${ver})`,
+        heroZh: `下载 Windows 版 (${ver})`,
+      },
+      ubuntu: {
+        url: deb.url,
+        title: deb.name,
+        en: `Download .deb (${ver})`,
+        zh: `下载 Ubuntu (.deb · ${ver})`,
+        heroEn: `Download for Linux (.deb · ${ver})`,
+        heroZh: `下载 Ubuntu (.deb · ${ver})`,
+      },
+      ios: {
+        url: 'https://github.com/ai-tricky-monkey/PeaceClaude/blob/main/ios/APP_STORE_GUIDE.md',
+        title: 'PeaceClaude iOS Build & App Store Guide',
+        en: 'iOS Guide',
+        zh: 'iOS 指南',
+      },
+    };
+  }
+
+  function getInstallSnippet(lang, mode) {
+    const ver = releaseState.version || FALLBACK_VERSION;
+    const dl = getReleaseDownloads();
+    const winUrl = dl.windows.url;
+    const debUrl = `${TRUSTED_RELEASE_PREFIX}${ver}/PeaceClaude-${ver}-ubuntu-$(dpkg --print-architecture).deb`;
+    if (lang === 'zh') {
+      if (mode === 'windows') {
+        return `# Windows 10 / 11 (amd64) PowerShell — 复制即装
+Invoke-WebRequest -Uri "${winUrl}" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.2-windows-amd64"
-peaceclaude.exe service install && peaceclaude.exe status --check`,
-      ubuntu: `# Ubuntu / Debian (auto amd64 / arm64) — Run directly
-curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-${ver}-windows-amd64"
+peaceclaude.exe service install && peaceclaude.exe status --check`;
+      }
+      if (mode === 'ubuntu') {
+        return `# Ubuntu / Debian（自动识别 amd64 / arm64）— 复制即装
+curl -fSL "${debUrl}" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
-peaceclaude service install && peaceclaude status --check`,
-      ios: `# iOS App (PeaceClaude iOS · Pure SwiftUI)
+peaceclaude service install && peaceclaude status --check`;
+      }
+      if (mode === 'ios') {
+        return `# iOS 应用（PeaceClaude iOS · Pure SwiftUI 原生）
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
 cd PeaceClaude/ios/PeaceSwitch
-xcodegen generate && open PeaceSwitch.xcodeproj`,
-    },
-    zh: {
-      macos: `# macOS 通用版（Apple Silicon + Intel）— 复制即装
+xcodegen generate && open PeaceSwitch.xcodeproj`;
+      }
+      return `# macOS 通用版（Apple Silicon + Intel）— 复制即装（自动拉取最新 ${ver}）
 curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
-peaceclaude status --check`,
-      windows: `# Windows 10 / 11 (amd64) PowerShell — 复制即装
-Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+peaceclaude status --check`;
+    }
+    if (mode === 'windows') {
+      return `# Windows 10 / 11 (amd64) PowerShell — Run directly
+Invoke-WebRequest -Uri "${winUrl}" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.2-windows-amd64"
-peaceclaude.exe service install && peaceclaude.exe status --check`,
-      ubuntu: `# Ubuntu / Debian（自动识别 amd64 / arm64）— 复制即装
-curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-${ver}-windows-amd64"
+peaceclaude.exe service install && peaceclaude.exe status --check`;
+    }
+    if (mode === 'ubuntu') {
+      return `# Ubuntu / Debian (auto amd64 / arm64) — Run directly
+curl -fSL "${debUrl}" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
-peaceclaude service install && peaceclaude status --check`,
-      ios: `# iOS 应用（PeaceClaude iOS · Pure SwiftUI 原生）
+peaceclaude service install && peaceclaude status --check`;
+    }
+    if (mode === 'ios') {
+      return `# iOS App (PeaceClaude iOS · Pure SwiftUI)
 git clone https://github.com/ai-tricky-monkey/PeaceClaude.git
 cd PeaceClaude/ios/PeaceSwitch
-xcodegen generate && open PeaceSwitch.xcodeproj`,
-    },
-  };
+xcodegen generate && open PeaceSwitch.xcodeproj`;
+    }
+    return `# macOS Universal — Run directly (latest ${ver})
+curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
+peaceclaude status --check`;
+  }
+
+  function getGuideData(lang, platform) {
+    const base = (GUIDE_DATA[lang] && GUIDE_DATA[lang][platform]) || GUIDE_DATA.en.macos;
+    const ver = releaseState.version || FALLBACK_VERSION;
+    if (ver === FALLBACK_VERSION) return base;
+    return {
+      cmdLabel: base.cmdLabel,
+      cmd: base.cmd.replaceAll(FALLBACK_VERSION, ver),
+      steps: base.steps.map((s) => ({
+        ...s,
+        desc: s.desc.replaceAll(FALLBACK_VERSION, ver),
+      })),
+    };
+  }
 
   function detectClientOS() {
     const ua = (navigator.userAgent || '').toLowerCase();
@@ -851,13 +922,13 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
   }
 
   function currentInstallSnippet() {
-    const table = INSTALL_SNIPPETS[curLang] || INSTALL_SNIPPETS.en;
-    return table[installMode] || table.macos || '';
+    return getInstallSnippet(curLang, installMode);
   }
 
   function renderHeroPrimaryDL() {
     const osKey = detectClientOS();
-    const item = RELEASE_DOWNLOADS[osKey] || RELEASE_DOWNLOADS.macos;
+    const downloads = getReleaseDownloads();
+    const item = downloads[osKey] || downloads.macos;
     const heroBtn = $('btn-hero-primary-dl');
     if (!heroBtn) return;
     heroBtn.href = item.url;
@@ -871,7 +942,8 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
     if (codeEl) codeEl.innerHTML = '<code>' + escapeHTML(currentInstallSnippet()) + '</code>';
     const dl = $('btn-download-mac');
     if (!dl) return;
-    const item = RELEASE_DOWNLOADS[installMode] || RELEASE_DOWNLOADS.macos;
+    const downloads = getReleaseDownloads();
+    const item = downloads[installMode] || downloads.macos;
     dl.href = item.url;
     dl.title = item.title;
     dl.textContent = curLang === 'zh' ? item.zh : item.en;
@@ -884,6 +956,85 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
       dl.removeAttribute('rel');
       dl.setAttribute('download', item.title);
     }
+  }
+
+  function syncVersionUI() {
+    const ver = releaseState.version || FALLBACK_VERSION;
+    I18N.en.hero_pill_tag = `New · ${ver}`;
+    I18N.zh.hero_pill_tag = `新能力 · ${ver}`;
+    I18N.en.ins_kicker = `4-PLATFORM RELEASES · ${ver}`;
+    I18N.zh.ins_kicker = `四端同步发布 · ${ver}`;
+    if ($('brand-ver')) $('brand-ver').textContent = ver;
+    if ($('footer-ver')) $('footer-ver').textContent = `PeaceClaude ${ver}`;
+    document.querySelectorAll('[data-i18n="hero_pill_tag"]').forEach((el) => {
+      el.textContent = I18N[curLang].hero_pill_tag;
+    });
+    document.querySelectorAll('[data-i18n="ins_kicker"]').forEach((el) => {
+      el.textContent = I18N[curLang].ins_kicker;
+    });
+    renderHeroPrimaryDL();
+    renderInstallAction();
+    renderGuide();
+  }
+
+  function applyReleasePayload(data) {
+    if (!data || typeof data !== 'object') return false;
+    const ver = normalizeReleaseTag(data.tag_name);
+    if (!ver) return false;
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const nextAssets = {};
+    const mac = pickTrustedAsset(assets, `PeaceClaude-${ver}-macos-universal.dmg`, /macos-universal\.dmg$/i);
+    const win = pickTrustedAsset(assets, `PeaceClaude-${ver}-windows-amd64.zip`, /windows-amd64\.zip$/i);
+    const deb = pickTrustedAsset(assets, `PeaceClaude-${ver}-ubuntu-amd64.deb`, /ubuntu-amd64\.deb$/i);
+    if (mac) nextAssets.macos = mac;
+    if (win) nextAssets.windows = win;
+    if (deb) nextAssets.ubuntu = deb;
+    releaseState.version = ver;
+    releaseState.assets = nextAssets;
+    syncVersionUI();
+    return true;
+  }
+
+  async function hydrateLatestRelease() {
+    let appliedLocal = false;
+    try {
+      const localResp = await fetch('./latest.json', { cache: 'no-store' });
+      if (localResp.ok) {
+        const localPayload = await localResp.json();
+        appliedLocal = applyReleasePayload(localPayload);
+      }
+    } catch {}
+    try {
+      const cachedRaw = sessionStorage.getItem(LATEST_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && cached.savedAt && (Date.now() - cached.savedAt < LATEST_CACHE_TTL_MS) && cached.payload) {
+          if (applyReleasePayload(cached.payload)) return;
+        }
+      }
+    } catch {}
+    try {
+      const resp = await fetch(LATEST_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store',
+      });
+      if (!resp.ok) return;
+      const payload = await resp.json();
+      if (applyReleasePayload(payload)) {
+        try {
+          sessionStorage.setItem(LATEST_CACHE_KEY, JSON.stringify({
+            savedAt: Date.now(),
+            payload: {
+              tag_name: payload.tag_name,
+              assets: Array.isArray(payload.assets)
+                ? payload.assets.map((a) => ({ name: a?.name, browser_download_url: a?.browser_download_url }))
+                : [],
+            },
+          }));
+        } catch {}
+      }
+    } catch {}
+    if (!appliedLocal) syncVersionUI();
   }
 
   function renderTelemetryDeck() {
@@ -1050,7 +1201,7 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
   function renderGuide() {
     const grid = $('guide-steps-grid');
     if (!grid) return;
-    const data = (GUIDE_DATA[curLang] && GUIDE_DATA[curLang][guidePlatform]) || GUIDE_DATA.en.macos;
+    const data = getGuideData(curLang, guidePlatform);
     grid.innerHTML = data.steps.map((s) => `
       <article class="guide-step-card">
         <span class="step-num">${escapeHTML(s.num)}</span>
@@ -1241,7 +1392,7 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
   });
 
   $('btn-copy-guide')?.addEventListener('click', async () => {
-    const data = (GUIDE_DATA[curLang] && GUIDE_DATA[curLang][guidePlatform]) || GUIDE_DATA.en.macos;
+    const data = getGuideData(curLang, guidePlatform);
     try { await navigator.clipboard.writeText(data.cmd); } catch {}
     const btn = $('btn-copy-guide');
     if (btn) {
@@ -1324,5 +1475,7 @@ xcodegen generate && open PeaceSwitch.xcodeproj`,
   } catch {}
   applyTheme(savedTheme);
   applyLang(savedLang);
+  syncVersionUI();
+  hydrateLatestRelease();
   preloadVisuals();
 })();

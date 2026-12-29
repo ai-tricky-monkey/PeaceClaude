@@ -59,6 +59,7 @@ type EnvOptions struct {
 	ReleasesAPIURL        string
 	Repo                  string
 	CustomHome            bool
+	ForceReinstall        bool
 	AllowInsecureTestURLs bool
 	SkipAppRefresh        bool
 	HTTPClient            *http.Client
@@ -940,11 +941,12 @@ func (m *Manager) Apply(ctx context.Context, env EnvOptions) (ApplyResult, error
 		res := ApplyResult{OK: false, Action: "failed", FromVersion: fromVer, Error: err.Error(), Message: err.Error()}
 		return m.finishApply(o, res, "failed"), err
 	}
-	if !st.UpdateAvailable {
+	if !st.UpdateAvailable && !o.ForceReinstall {
 		msg := fmt.Sprintf("当前已是最新版本 v%s，无需更新", st.CurrentVersion)
 		res := ApplyResult{OK: true, Upgraded: false, Action: "up_to_date", FromVersion: fromVer, ToVersion: st.LatestVersion, Message: msg}
 		return m.finishApply(o, res, "completed"), nil
 	}
+	isReinstall := o.ForceReinstall && !st.UpdateAvailable
 	if st.InstallMode == "unsupported" {
 		err := errors.New(st.ManualHint)
 		res := ApplyResult{OK: false, Action: "failed", FromVersion: fromVer, ToVersion: st.LatestVersion, Error: err.Error(), Message: err.Error()}
@@ -1147,6 +1149,10 @@ func (m *Manager) Apply(ctx context.Context, env EnvOptions) (ApplyResult, error
 		_ = os.Remove(companionBak)
 	}
 
+	msg := fmt.Sprintf("已验证并替换至 PeaceClaude v%s，等待平滑重启生效", st.LatestVersion)
+	if isReinstall {
+		msg = fmt.Sprintf("已重新安装 PeaceClaude v%s，等待平滑重启生效", st.LatestVersion)
+	}
 	res := ApplyResult{
 		OK:           true,
 		Upgraded:     true,
@@ -1155,7 +1161,7 @@ func (m *Manager) Apply(ctx context.Context, env EnvOptions) (ApplyResult, error
 		ToVersion:    st.LatestVersion,
 		TargetBinary: targetBin,
 		AppRefreshed: appRefreshed,
-		Message:      fmt.Sprintf("已验证并替换至 PeaceClaude v%s，等待平滑重启生效", st.LatestVersion),
+		Message:      msg,
 	}
 	return m.finishApply(o, res, "restarting"), nil
 }

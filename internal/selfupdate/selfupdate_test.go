@@ -342,3 +342,78 @@ func TestApplyManualDownloadForWindows(t *testing.T) {
 		t.Fatalf("expected downloaded archive saved at %s: %v", res.DownloadedPath, err)
 	}
 }
+
+func TestApplyForceReinstallSameVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script smoke test runs on unix")
+	}
+	baseDir := t.TempDir()
+	binDir := t.TempDir()
+	targetBin := filepath.Join(binDir, "peaceclaude")
+	oldScript := []byte("#!/bin/sh\necho 'peaceclaude 0.4.2 (old)'\n")
+	if err := os.WriteFile(targetBin, oldScript, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	newScript := []byte("#!/bin/sh\necho 'peaceclaude 0.4.2 (reinstalled)'\n")
+	assetName, _, err := ExpectedAssetName("0.4.2", runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := buildFakeTarGz(t, "peaceclaude-v0.4.2", "peaceclaude", newScript)
+	sum := sha256Hex(archive)
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest":
+			_ = json.NewEncoder(w).Encode(githubRelease{
+				TagName: "v0.4.2",
+				Assets: []githubAsset{
+					{Name: assetName, Size: int64(len(archive)), BrowserDownloadURL: srv.URL + "/dl/" + assetName},
+					{Name: "SHA256SUMS.txt", Size: 120, BrowserDownloadURL: srv.URL + "/dl/SHA256SUMS.txt"},
+				},
+			})
+		case "/dl/SHA256SUMS.txt":
+			_, _ = fmt.Fprintf(w, "%s  %s\n", sum, assetName)
+		case "/dl/" + assetName:
+			_, _ = w.Write(archive)
+		}
+	}))
+	defer srv.Close()
+
+	mgr := NewManager()
+	env := EnvOptions{
+		BaseDir:               baseDir,
+		CurrentVersion:        "0.4.2",
+		TargetBinary:          targetBin,
+		ReleasesAPIURL:        srv.URL + "/latest",
+		AllowInsecureTestURLs: true,
+		CustomHome:            true,
+		SkipAppRefresh:        true,
+	}
+
+	// Without ForceReinstall, same version reports up_to_date and leaves file untouched.
+	resNoForce, err := mgr.Apply(context.Background(), env)
+	if err != nil || !resNoForce.OK || resNoForce.Upgraded || resNoForce.Action != "up_to_date" {
+		t.Fatalf("expected up_to_date without ForceReinstall: res=%+v err=%v", resNoForce, err)
+	}
+	gotOld, _ := os.ReadFile(targetBin)
+	if string(gotOld) != string(oldScript) {
+		t.Fatalf("expected binary untouched without ForceReinstall, got %q", string(gotOld))
+	}
+
+	// With ForceReinstall=true, same version downloads, verifies SHA-256, and replaces binary.
+	envForce := env
+	envForce.ForceReinstall = true
+	resForce, err := mgr.Apply(context.Background(), envForce)
+	if err != nil || !resForce.OK || !resForce.Upgraded || resForce.Action != "restart_required" {
+		t.Fatalf("expected restart_required with ForceReinstall: res=%+v err=%v", resForce, err)
+	}
+	if !strings.Contains(resForce.Message, "重新安装") {
+		t.Fatalf("expected reinstall wording in message, got %q", resForce.Message)
+	}
+	gotNew, _ := os.ReadFile(targetBin)
+	if string(gotNew) != string(newScript) {
+		t.Fatalf("expected reinstalled binary content, got %q", string(gotNew))
+	}
+}

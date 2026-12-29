@@ -11,7 +11,9 @@ trim_ws() {
   printf '%s' "$v"
 }
 
-RAW_VER="v0.4.0"
+FALLBACK_VER="v0.4.2"
+RAW_VER=""
+DRY_RUN=0
 if [[ -n "${PEACECLAUDE_VERSION+x}" ]]; then
   RAW_VER="$(trim_ws "$PEACECLAUDE_VERSION")"
   if [[ -z "$RAW_VER" ]]; then
@@ -25,17 +27,28 @@ elif [[ -n "${PEACEGATE_VERSION+x}" ]]; then
     exit 1
   fi
 fi
-if [[ "$RAW_VER" =~ [[:space:]] ]]; then
-  echo "Error: invalid version '${RAW_VER}' (contains whitespace)" >&2
-  exit 1
-fi
 ALLOW_CHARS='^[0-9A-Za-z._-]+$'
 VER_REGEX='^v?[0-9]+(\.[0-9]+){1,3}([._-][0-9A-Za-z._-]+)?$'
-if [[ "$RAW_VER" == -* || "$RAW_VER" == *..* || ! "$RAW_VER" =~ $ALLOW_CHARS || ! "$RAW_VER" =~ $VER_REGEX ]]; then
-  echo "Error: invalid version '${RAW_VER}' (allowed: [0-9A-Za-z._-]+, no leading '-', no '..', expected semantic version such as 0.3.0 or v0.3.0)" >&2
-  exit 1
+validate_version_str() {
+  local v="$1"
+  if [[ "$v" =~ [[:space:]] ]]; then
+    echo "Error: invalid version '${v}' (contains whitespace)" >&2
+    exit 1
+  fi
+  if [[ "$v" == -* || "$v" == *..* || ! "$v" =~ $ALLOW_CHARS || ! "$v" =~ $VER_REGEX ]]; then
+    echo "Error: invalid version '${v}' (allowed: [0-9A-Za-z._-]+, no leading '-', no '..', expected semantic version such as 0.4.2 or v0.4.2)" >&2
+    exit 1
+  fi
+}
+if [[ -n "$RAW_VER" ]]; then
+  RAW_VER_LOWER="$(printf '%s' "$RAW_VER" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$RAW_VER_LOWER" == "latest" ]]; then
+    RAW_VER=""
+  else
+    validate_version_str "$RAW_VER"
+  fi
 fi
-TAG="v${RAW_VER#v}"
+TAG=""
 INSTALL_DIR="${PEACECLAUDE_INSTALL_DIR:-${PEACEGATE_INSTALL_DIR:-$HOME/.local/bin}}"
 NO_APP=0
 FORCE_APP=0
@@ -54,6 +67,7 @@ Options:
       --no-launchd   Skip registering LaunchAgent autostart (macOS)
       --no-app       Skip installing/removing /Applications/PeaceClaude.app (macOS)
       --app          Force installing PeaceClaude.app even with custom PEACECLAUDE_HOME
+      --dry-run      Resolve latest release version and print download URL without installing
       --uninstall    Uninstall PeaceClaude and remove peaceclaude/pclaude/peacegate/pgate
   -h, --help         Show this help
 USAGE
@@ -80,6 +94,10 @@ while [[ "$#" -gt 0 ]]; do
     --app)
       FORCE_APP=1
       NO_APP=0
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
       shift
       ;;
     --uninstall)
@@ -160,6 +178,88 @@ fi
 OS="$(uname -s)"
 MACHINE="$(uname -m)"
 
+extract_tag_from_url() {
+  local u="$1"
+  printf '%s' "$u" | sed -nE 's|.*/releases/tag/([^/?#]+).*|\1|p' | head -n 1
+}
+
+resolve_latest_version() {
+  local latest_page_url="${PEACECLAUDE_LATEST_URL:-https://github.com/${REPO}/releases/latest}"
+  local latest_api_url="${PEACECLAUDE_LATEST_API_URL:-https://api.github.com/repos/${REPO}/releases/latest}"
+  local loc="" eff="" tag=""
+
+  # 1) Prefer GitHub releases/latest redirect (zero API rate limit).
+  loc="$(curl -fsSI --connect-timeout 8 --max-time 15 "$latest_page_url" 2>/dev/null \
+    | awk 'tolower($1)=="location:"{gsub(/\r/,"",$2); print $2; exit}' || true)"
+  if [[ -n "$loc" ]]; then
+    tag="$(extract_tag_from_url "$loc")"
+  fi
+  if [[ -z "$tag" ]]; then
+    eff="$(curl -fsSI -L -o /dev/null -w '%{url_effective}' --connect-timeout 8 --max-time 15 "$latest_page_url" 2>/dev/null || true)"
+    if [[ -n "$eff" ]]; then
+      tag="$(extract_tag_from_url "$eff")"
+    fi
+  fi
+
+  # 2) Fallback to GitHub Releases REST API.
+  if [[ -z "$tag" ]]; then
+    tag="$(curl -fsSL --connect-timeout 8 --max-time 15 -H "Accept: application/vnd.github+json" "$latest_api_url" 2>/dev/null \
+      | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+  fi
+
+  # 3) Custom release base URL mirror fallback only.
+  if [[ -z "$tag" ]]; then
+    if [[ -n "${PEACECLAUDE_RELEASE_BASE_URL:-${PEACEGATE_RELEASE_BASE_URL:-}}" ]]; then
+      echo "Warning: failed to resolve latest release from GitHub; falling back to ${FALLBACK_VER} for custom release mirror" >&2
+      tag="$FALLBACK_VER"
+    else
+      echo "Error: failed to resolve latest PeaceClaude release from GitHub. Check your network or set PEACECLAUDE_VERSION=${FALLBACK_VER} explicitly." >&2
+      exit 1
+    fi
+  fi
+
+  tag="$(trim_ws "$tag")"
+  validate_version_str "$tag"
+  printf '%s' "v${tag#v}"
+}
+
+if [[ -n "$RAW_VER" ]]; then
+  TAG="v${RAW_VER#v}"
+else
+  TAG="$(resolve_latest_version)"
+fi
+
+RELEASE_BASE_URL="${PEACECLAUDE_RELEASE_BASE_URL:-${PEACEGATE_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/download/${TAG}}}"
+
+if [[ "$DRY_RUN" == "1" ]]; then
+  case "$OS" in
+    Darwin)
+      ARCHIVE="peaceclaude-${TAG}-macos-universal.tar.gz"
+      ;;
+    Linux)
+      case "$MACHINE" in
+        x86_64|amd64) ARCH="amd64" ;;
+        aarch64|arm64) ARCH="arm64" ;;
+        *)
+          echo "Unsupported Linux architecture: ${MACHINE} (supported: x86_64/amd64, arm64/aarch64)" >&2
+          exit 1
+          ;;
+      esac
+      ARCHIVE="PeaceClaude-${TAG}-linux-${ARCH}.tar.gz"
+      ;;
+    *)
+      echo "Unsupported OS: ${OS}. For Windows, download the .zip archive from https://github.com/${REPO}/releases/tag/${TAG}" >&2
+      exit 1
+      ;;
+  esac
+  URL="${RELEASE_BASE_URL}/${ARCHIVE}"
+  echo "TAG=${TAG}"
+  echo "ARCHIVE=${ARCHIVE}"
+  echo "URL=${URL}"
+  echo "INSTALL_DIR=${INSTALL_DIR}"
+  exit 0
+fi
+
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/peaceclaude-webinstall.XXXXXX")"
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -209,8 +309,6 @@ verify_archive_sha256() {
     echo "Warning: SHA256SUMS.txt not found at ${sums_url}; continuing without checksum verification" >&2
   fi
 }
-
-RELEASE_BASE_URL="${PEACECLAUDE_RELEASE_BASE_URL:-${PEACEGATE_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/download/${TAG}}}"
 
 echo "==> Installing PeaceClaude ${TAG} (${OS}/${MACHINE})..."
 

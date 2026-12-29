@@ -365,3 +365,82 @@ func TestComputeAccountSecurityDeductsStaleDesktopLatch(t *testing.T) {
 		t.Fatalf("expected stale latch issue message, got %v", stale.Issues)
 	}
 }
+
+func TestRouterSetDefaultAutoSavesFallbackAndInstallsApp(t *testing.T) {
+	srv := newRouterTestServer(t)
+	// Override customHome strictly in-memory with all OS hooks mocked so nothing touches host macOS.
+	srv.customHome = false
+
+	var (
+		mu             sync.Mutex
+		appEnsureCalls int
+		setCalls       []string
+	)
+	srv.discoverBrowsersFn = func() []host.InstalledBrowser {
+		return []host.InstalledBrowser{
+			{BundleID: "company.thebrowser.dia", Name: "Dia", AppPath: "/Applications/Dia.app"},
+			{BundleID: "com.google.Chrome", Name: "Google Chrome", AppPath: "/Applications/Google Chrome.app"},
+		}
+	}
+	srv.detectDefaultBrowserFn = func() string { return "company.thebrowser.dia" }
+	srv.ensureLauncherAppFn = func(_ string) (string, error) {
+		mu.Lock()
+		appEnsureCalls++
+		mu.Unlock()
+		return "/Applications/PeaceClaude.app", nil
+	}
+	srv.setDefaultBrowserFn = func(bundleID string) error {
+		mu.Lock()
+		setCalls = append(setCalls, bundleID)
+		mu.Unlock()
+		return nil
+	}
+
+	h := srv.controlHandler()
+
+	// Negative guard: explicit self-fallback must be rejected with 400 and never invoke SetMacOSDefaultBrowser.
+	rrBad := doJSONPost(h, "/api/router/default-browser", "http://127.0.0.1:18899", map[string]any{
+		"action":                  "set_peaceclaude",
+		"fallback_browser_bundle": host.PeaceClaudeBundleID,
+	})
+	if rrBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting self fallback, got %d: %s", rrBad.Code, rrBad.Body.String())
+	}
+	mu.Lock()
+	if len(setCalls) != 0 {
+		t.Fatalf("expected no default browser switch on invalid fallback, got %v", setCalls)
+	}
+	mu.Unlock()
+
+	// Positive: auto-installs app, auto-saves current Dia browser as fallback, and calls SetMacOSDefaultBrowser.
+	rrOK := doJSONPost(h, "/api/router/default-browser", "http://127.0.0.1:18899", map[string]any{
+		"action": "set_peaceclaude",
+	})
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 on set_peaceclaude, got %d: %s", rrOK.Code, rrOK.Body.String())
+	}
+	var resp struct {
+		OK             bool   `json:"ok"`
+		AlreadyDefault bool   `json:"already_default"`
+		AppInstalled   bool   `json:"app_installed"`
+		FallbackName   string `json:"fallback_name"`
+		Message        string `json:"message"`
+	}
+	if err := json.Unmarshal(rrOK.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !resp.OK || resp.AlreadyDefault || !resp.AppInstalled || resp.FallbackName != "Dia" {
+		t.Fatalf("unexpected response: %+v", resp)
+	}
+	if !strings.Contains(resp.Message, "Dia") {
+		t.Fatalf("expected message mentioning Dia fallback, got %q", resp.Message)
+	}
+	if got := srv.configSnapshot().BrowserRouter.FallbackBrowserBundle; got != "company.thebrowser.dia" {
+		t.Fatalf("expected Dia saved as fallback, got %q", got)
+	}
+	mu.Lock()
+	if appEnsureCalls != 1 || len(setCalls) != 1 || setCalls[0] != host.PeaceClaudeBundleID {
+		t.Fatalf("unexpected hook calls: ensure=%d set=%v", appEnsureCalls, setCalls)
+	}
+	mu.Unlock()
+}

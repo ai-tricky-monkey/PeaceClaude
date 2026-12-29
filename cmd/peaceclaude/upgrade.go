@@ -15,7 +15,7 @@ import (
 )
 
 func cmdUpgrade(args []string) error {
-	var checkOnly, yes, asJSON bool
+	var checkOnly, yes, force, asJSON bool
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "-h", "--help", "help":
@@ -24,6 +24,7 @@ func cmdUpgrade(args []string) error {
 选项:
   --check   仅检查是否有新版本，不下载或替换
   --yes     跳过确认提示，直接下载校验并升级
+  --force   即使已是最新版本，也重新下载校验并覆盖安装当前版本
   --json    以 JSON 格式输出结果
 `)
 			return nil
@@ -31,6 +32,8 @@ func cmdUpgrade(args []string) error {
 			checkOnly = true
 		case "-y", "--yes":
 			yes = true
+		case "--force":
+			force = true
 		case "--json":
 			asJSON = true
 		default:
@@ -48,6 +51,7 @@ func cmdUpgrade(args []string) error {
 		CurrentCommit:  version.Commit,
 		TargetBinary:   selfBinary(),
 		CustomHome:     config.HasCustomHomeEnv(),
+		ForceReinstall: force,
 	}
 	if ok, _ := launcher.DaemonHealth(cfg); ok {
 		env.HTTPProxyURL = cfg.HTTPProxyURL()
@@ -74,13 +78,13 @@ func cmdUpgrade(args []string) error {
 		return err
 	}
 
-	if checkOnly || !st.UpdateAvailable {
+	if checkOnly || (!st.UpdateAvailable && !force) {
 		if asJSON {
 			printJSON(map[string]any{"ok": true, "status": st})
 			return nil
 		}
 		if !st.UpdateAvailable {
-			fmt.Printf("✔ 当前已是最新版本 PeaceClaude v%s\n", st.CurrentVersion)
+			fmt.Printf("✔ 当前已是最新版本 PeaceClaude v%s（如需重新安装当前版本，请加 --force）\n", st.CurrentVersion)
 			return nil
 		}
 		fmt.Printf("发现新版本: v%s → v%s\n", st.CurrentVersion, st.LatestVersion)
@@ -100,9 +104,13 @@ func cmdUpgrade(args []string) error {
 	}
 
 	if !yes {
-		fmt.Printf("发现新版本 PeaceClaude v%s → v%s (%s)\n", st.CurrentVersion, st.LatestVersion, st.AssetName)
+		if !st.UpdateAvailable && force {
+			fmt.Printf("即将重新安装当前版本 PeaceClaude v%s (%s)\n", st.LatestVersion, st.AssetName)
+		} else {
+			fmt.Printf("发现新版本 PeaceClaude v%s → v%s (%s)\n", st.CurrentVersion, st.LatestVersion, st.AssetName)
+		}
 		if st.InstallMode == "auto" {
-			fmt.Print("是否立即下载、校验 SHA-256 并原子升级？[y/N]: ")
+			fmt.Print("是否立即下载、校验 SHA-256 并原子安装？[y/N]: ")
 		} else {
 			fmt.Print("是否立即下载并校验 SHA-256 安装包到本地 updates 目录？[y/N]: ")
 		}

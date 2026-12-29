@@ -1166,12 +1166,73 @@ assert c_plain == "415", c_plain
 assert snooze.get("ok") is True and snooze["status"].get("snoozed") is True, snooze
 assert clear.get("ok") is True and clear["status"].get("snoozed") is False, clear
 assert c_bad == "400", c_bad
-assert "--check" in help_txt and "--yes" in help_txt, help_txt
+assert "--check" in help_txt and "--yes" in help_txt and "--force" in help_txt, help_txt
 PY
 then
   ok "self_update_api_and_cli_contract" "/api/self-update, /api/status self_update summary, dismiss persistence, 403/415/400 guards, and upgrade --help verified"
 else
   fail "self_update_api_and_cli_contract" "self-update API/CLI contract failed"
+fi
+
+# 16m. Website latest-release dynamic download & install.sh auto-resolve regression
+if bash -n "$ROOT/website/install.sh" && node --check "$ROOT/website/app.js" && python3 - "$ROOT" <<'PY'
+import http.server, os, pathlib, re, subprocess, sys, threading
+
+root = pathlib.Path(sys.argv[1])
+ver = (root / "VERSION").read_text(encoding="utf-8").strip()
+ver_tag = ver if ver.startswith("v") else f"v{ver}"
+inst = root / "website" / "install.sh"
+inst_txt = inst.read_text(encoding="utf-8")
+assert 'RAW_VER="v0.4.0"' not in inst_txt, "stale hardcoded RAW_VER=v0.4.0 found in website/install.sh"
+m = re.search(r'^FALLBACK_VER="([^"]+)"$', inst_txt, re.M)
+assert m and m.group(1) == ver_tag, f"FALLBACK_VER mismatch: got={m.group(1) if m else None} want={ver_tag}"
+import json
+latest_json = json.loads((root / "website" / "latest.json").read_text(encoding="utf-8"))
+assert latest_json.get("tag_name") == ver_tag, f"website/latest.json tag mismatch: {latest_json.get('tag_name')} != {ver_tag}"
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        if self.path == "/releases/latest":
+            self.send_response(302)
+            self.send_header("Location", f"https://github.com/ai-tricky-monkey/PeaceClaude/releases/tag/v9.8.7")
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+port = srv.server_address[1]
+t = threading.Thread(target=srv.serve_forever, daemon=True)
+t.start()
+try:
+    base_env = {k: v for k, v in os.environ.items() if k not in ("PEACECLAUDE_VERSION", "PEACEGATE_VERSION", "PEACECLAUDE_RELEASE_BASE_URL", "PEACEGATE_RELEASE_BASE_URL")}
+    # Positive 1: dynamic latest resolve via 302 Location header
+    e1 = dict(base_env, PEACECLAUDE_LATEST_URL=f"http://127.0.0.1:{port}/releases/latest")
+    r1 = subprocess.run(["bash", str(inst), "--dry-run"], env=e1, capture_output=True, text=True, timeout=15)
+    assert r1.returncode == 0, r1.stderr + r1.stdout
+    assert "TAG=v9.8.7" in r1.stdout and "v9.8.7" in r1.stdout, r1.stdout
+
+    # Positive 2: explicit version pin overrides dynamic resolve
+    e2 = dict(base_env, PEACECLAUDE_VERSION="v0.4.2")
+    r2 = subprocess.run(["bash", str(inst), "--dry-run"], env=e2, capture_output=True, text=True, timeout=15)
+    assert r2.returncode == 0, r2.stderr + r2.stdout
+    assert "TAG=v0.4.2" in r2.stdout, r2.stdout
+
+    # Negative guards: reject invalid/traversal/blank versions
+    for bad in ("../evil", "   ", "-v0.4.2"):
+        eb = dict(base_env, PEACECLAUDE_VERSION=bad)
+        rb = subprocess.run(["bash", str(inst), "--dry-run"], env=eb, capture_output=True, text=True, timeout=15)
+        assert rb.returncode != 0, f"expected failure for {bad!r}, got stdout={rb.stdout!r}"
+finally:
+    srv.shutdown()
+    srv.server_close()
+PY
+then
+  ok "website_latest_release_and_installer_resolve" "website/install.sh auto-resolves latest tag, honors pins, rejects bad versions; website/app.js syntax OK"
+else
+  fail "website_latest_release_and_installer_resolve" "website latest release / install.sh regression failed"
 fi
 
 # 17. Ensure sandbox tests NEVER spawned or touched host Claude.app desktop processes

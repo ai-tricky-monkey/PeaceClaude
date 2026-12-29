@@ -166,13 +166,16 @@ func (s *Server) handleSelfUpdateDismiss(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleSelfUpdateApply(w http.ResponseWriter, r *http.Request) {
-	var body struct{}
+	var body struct {
+		Force bool `json:"force"`
+	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeDecodeJSONError(w, err)
 		return
 	}
 	cfg := s.configSnapshot()
 	env := s.effectiveSelfUpdateEnv(&cfg)
+	env.ForceReinstall = body.Force
 	cur := s.selfUpdate.Status(env)
 	if cur.Progress.Running {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -184,7 +187,11 @@ func (s *Server) handleSelfUpdateApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.selfUpdate.SetProgress("checking", "正在启动升级任务…", true)
+	initMsg := "正在启动升级任务…"
+	if body.Force {
+		initMsg = "正在准备重新安装当前版本…"
+	}
+	s.selfUpdate.SetProgress("checking", initMsg, true)
 	go func() {
 		uctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 		defer cancel()

@@ -1600,7 +1600,7 @@
             <div class="card-head">
               <div>
                 <h2>智能浏览器路由（AI 链接自动进隔离 Chrome）</h2>
-                <p class="muted">可选将 PeaceClaude 设为 macOS 默认浏览器：AI/OAuth 链接自动进入当前隔离 Chrome，其余日常链接显式转交给您指定的原浏览器（防死循环护卫，卸载自动还原）。</p>
+                <p class="muted">推荐将 PeaceClaude 设为 macOS 默认浏览器：登录 Claude Desktop / CLI 时，AI OAuth 链接自动进入当前隔离 Chrome，其余日常链接显式转交给您指定的原浏览器（防死循环护卫，卸载自动还原）。</p>
               </div>
               <span class="status-tag" id="router-default-tag">--</span>
             </div>
@@ -2233,6 +2233,19 @@
           <h3>静态出口已放行，保护已生效！</h3>
           <p class="muted" id="wiz-success-summary">已完成静态出口核验并锁定预期 IP，浏览器 PAC 与隐私护盾正在后台热同步。</p>
           <div class="wiz-success-meta mono" id="wiz-success-meta">IP: —</div>
+          <div class="wiz-router-card hidden" id="wiz-router-card">
+            <div class="wiz-router-copy">
+              <div class="wiz-router-title-row">
+                <strong id="wiz-router-title">推荐先设好浏览器：让 Claude Desktop 登录自动进隔离 Chrome</strong>
+                <span class="status-tag info" id="wiz-router-tag">推荐设置</span>
+              </div>
+              <p class="muted" id="wiz-router-desc">一键将 PeaceClaude 设为 macOS 默认路由浏览器：仅 AI/OAuth 登录自动进隔离 Chrome，日常网页仍由原浏览器打开（卸载自动还原）。</p>
+            </div>
+            <div class="wiz-router-actions" id="wiz-router-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-enable-router">一键设为默认路由浏览器</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-wiz-router-settings">打开系统设置</button>
+            </div>
+          </div>
           <div class="wiz-success-actions">
             <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-next-browser">立即打开隔离浏览器登录 claude.ai</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-next-desktop">启动隔离 Claude Desktop</button>
@@ -2262,19 +2275,61 @@
         </div>
         <div class="welcome-step-item">
           <span class="guide-step-idx mono">02</span>
-          <strong>自动隔离与去遥测</strong>
-          <small class="muted">断网即锁绝不回退直连，自动关停敏感上报并保留官方原版签名。</small>
+          <strong>一键设好隔离浏览器路由</strong>
+          <small class="muted">自动记住你的原浏览器打开日常网页；登录 Claude Desktop / CLI 时，AI 登录链接自动进入隔离 Chrome，零串号且保留原版签名。</small>
         </div>
         <div class="welcome-step-item">
           <span class="guide-step-idx mono">03</span>
           <strong>安全登录你的 AI 账号</strong>
-          <small class="muted">点击「隔离浏览器」或「启动 Desktop」，独立 Cookie 与美区时区开箱即用。</small>
+          <small class="muted">直接点击「启动 Desktop」或「隔离浏览器」，独立 Cookie、美区时区与隐私开关开箱即用。</small>
         </div>
       </div>
       <div class="welcome-actions">
         <button type="button" class="btn btn-primary" id="btn-welcome-start-direct">开始 30 秒配置静态出口（推荐）</button>
         <button type="button" class="btn btn-secondary" id="btn-welcome-start-cloud">我是老用户 · 从云同步恢复</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-welcome-skip">先看看界面，稍后再配</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 启动 Claude Desktop 前智能浏览器路由护航弹窗（仅 macOS 未设默认且当前档案未激活时提示） -->
+  <div id="desktop-router-precheck-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="drp-modal-title">
+    <div class="modal-panel drp-modal-panel card">
+      <div class="modal-head">
+        <div>
+          <span class="status-tag info">登录防串号提醒</span>
+          <h2 id="drp-modal-title" style="margin-top:6px;">启动 Claude Desktop 前，先设好隔离浏览器？</h2>
+          <p class="muted" id="drp-subtitle">未开启智能浏览器路由时，在 Claude Desktop 点击登录会直接打开你的日常浏览器，可能造成多账号串号或暴露本机环境。</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="drp-modal-close">关闭</button>
+      </div>
+      <div class="drp-info-box">
+        <div class="drp-info-row">
+          <span class="drp-info-dot">✓</span>
+          <span id="drp-fallback-hint">自动记住你当前的日常浏览器：普通网页仍由原浏览器打开，仅 AI/OAuth 登录自动进隔离 Chrome。</span>
+        </div>
+        <div class="drp-info-row">
+          <span class="drp-info-dot">✓</span>
+          <span>一键还原无副作用：随时可在「网络与策略」切回，卸载 PeaceClaude 时也会自动还原原默认浏览器。</span>
+        </div>
+      </div>
+      <div class="drp-waiting hidden" id="drp-waiting">
+        <strong id="drp-waiting-title">等待 macOS 系统确认…</strong>
+        <p class="muted" id="drp-waiting-desc">请在弹出的系统窗口中点击「使用 PeaceClaude」，确认后将自动为您启动 Claude Desktop。</p>
+        <div class="btn-row" style="margin-top:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-drp-open-settings">没看到弹窗？打开系统设置</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-drp-skip-now">跳过等待，直接启动 Desktop</button>
+        </div>
+      </div>
+      <div class="drp-footer">
+        <label class="switch-label" style="font-size:12px;">
+          <input type="checkbox" id="drp-dont-ask" />
+          <span>本次会话不再提醒</span>
+        </label>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-drp-skip">暂不开启，直接启动</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-drp-enable-launch">一键开启并启动 Desktop（推荐）</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2291,23 +2346,44 @@
         <button type="button" class="btn btn-ghost btn-sm" id="su-modal-close">关闭</button>
       </div>
 
-      <div class="su-version-card">
-        <div class="su-ver-flow">
-          <div class="su-ver-item">
-            <small class="muted">当前版本</small>
-            <strong class="mono" id="su-cur-ver">v—</strong>
-          </div>
-          <span class="su-ver-arrow" aria-hidden="true">→</span>
-          <div class="su-ver-item">
-            <small class="muted">最新版本</small>
-            <strong class="mono" id="su-latest-ver">v—</strong>
+      <div class="su-version-card" id="su-version-card">
+        <div class="su-installed-view hidden" id="su-installed-view">
+          <div class="su-installed-head">
+            <span class="su-installed-icon" aria-hidden="true">✓</span>
+            <div class="su-installed-main">
+              <div class="su-installed-title-row">
+                <strong class="mono" id="su-installed-ver">v—</strong>
+                <span class="status-tag pass">已安装并运行中</span>
+                <span class="mono muted su-commit-badge" id="su-installed-commit"></span>
+              </div>
+              <div class="su-install-facts">
+                <span class="su-fact-item">安装位置：<code class="mono" id="su-installed-bin">—</code></span>
+                <span class="su-fact-sep" aria-hidden="true">·</span>
+                <span class="su-fact-item">守护进程：<span class="mono" id="su-installed-pid">—</span></span>
+              </div>
+            </div>
           </div>
         </div>
+
+        <div class="su-upgrade-view" id="su-upgrade-view">
+          <div class="su-ver-flow">
+            <div class="su-ver-item">
+              <small class="muted">当前已安装</small>
+              <strong class="mono" id="su-cur-ver">v—</strong>
+            </div>
+            <span class="su-ver-arrow" aria-hidden="true">→</span>
+            <div class="su-ver-item">
+              <small class="muted">发现新版</small>
+              <strong class="mono su-ver-new" id="su-latest-ver">v—</strong>
+            </div>
+          </div>
+        </div>
+
         <div class="su-ver-meta">
           <span class="muted mono" id="su-published-at">尚未检测</span>
           <a class="link-btn hidden" id="su-release-link" href="#" target="_blank" rel="noopener noreferrer">在 GitHub 查看完整 Release ↗</a>
         </div>
-        <div class="su-trust-row">
+        <div class="su-trust-row" id="su-trust-row">
           <span class="chip">官方源白名单</span>
           <span class="chip">SHA-256 强制校验</span>
           <span class="chip">原子替换与失败回滚</span>
@@ -2316,8 +2392,8 @@
       </div>
 
       <div class="su-notes-wrap" id="su-notes-wrap">
-        <div class="su-section-label">版本更新说明</div>
-        <pre class="su-notes-box" id="su-notes-box">点击「重新检查更新」获取最新 Release 说明。</pre>
+        <div class="su-section-label" id="su-notes-label">版本更新说明</div>
+        <div class="su-notes-box su-md" id="su-notes-box">点击「重新检查更新」获取最新 Release 说明。</div>
       </div>
 
       <div class="su-progress-panel hidden" id="su-progress-panel">
@@ -2348,7 +2424,8 @@
         </div>
         <div class="su-actions-primary">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-su-recheck">重新检查更新</button>
-          <button type="button" class="btn btn-primary btn-sm hidden" id="btn-su-apply">立即更新并重启</button>
+          <button type="button" class="btn btn-installed-state btn-sm hidden" id="btn-su-installed" disabled aria-disabled="true">✓ 已安装</button>
+          <button type="button" class="btn btn-primary btn-sm hidden" id="btn-su-apply">安装</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-su-done">关闭</button>
         </div>
       </div>
