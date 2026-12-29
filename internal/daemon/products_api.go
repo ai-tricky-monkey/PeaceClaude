@@ -13,6 +13,7 @@ import (
 	"peaceclaude/internal/config"
 	"peaceclaude/internal/integrations"
 	"peaceclaude/internal/multiprofile"
+	"peaceclaude/internal/onestop"
 	"peaceclaude/internal/policy"
 )
 
@@ -27,10 +28,12 @@ type ProductOverviewItem struct {
 	ActiveAuthOK  bool                          `json:"active_auth_detected"`
 	ActiveAuthMsg string                        `json:"active_auth_hint"`
 	LaunchCmd     string                        `json:"launch_command"`
-	Traffic       audit.ProductTrafficStats     `json:"traffic"`
-	CLITool       *clitools.ToolStatus          `json:"cli_tool,omitempty"`
-	DesktopTool   *clitools.ToolStatus          `json:"desktop_tool,omitempty"`
-	Profiles      []multiprofile.ProductProfile `json:"profiles"`
+	Traffic        audit.ProductTrafficStats     `json:"traffic"`
+	CLITool        *clitools.ToolStatus          `json:"cli_tool,omitempty"`
+	DesktopTool    *clitools.ToolStatus          `json:"desktop_tool,omitempty"`
+	DesktopInstall *onestop.DesktopStatus        `json:"desktop_install,omitempty"`
+	OneStopReady   bool                          `json:"onestop_ready"`
+	Profiles       []multiprofile.ProductProfile `json:"profiles"`
 }
 
 func (s *Server) effectiveProductHome() string {
@@ -61,6 +64,12 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 	toolByID := make(map[string]clitools.ToolStatus, len(tools))
 	for _, t := range tools {
 		toolByID[string(t.ID)] = t
+	}
+	osEnv := s.effectiveOneStopEnv(&cfg)
+	osItems := s.oneStop.Catalog(osEnv, s.oneStopCallbacks())
+	osByID := make(map[string]onestop.CatalogItem, len(osItems))
+	for _, oi := range osItems {
+		osByID[oi.ID] = oi
 	}
 
 	specs := multiprofile.Catalog(homeDir)
@@ -106,21 +115,30 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 				desktopPtr = &cp
 			}
 		}
+		var deskInstallPtr *onestop.DesktopStatus
+		oneStopReady := false
+		if oi, ok := osByID[spec.ID]; ok {
+			ds := onestop.InspectDesktopQuick(osEnv, spec.ID)
+			deskInstallPtr = &ds
+			oneStopReady = oi.Ready
+		}
 		items = append(items, ProductOverviewItem{
-			ProductSpec:   spec,
-			PackEnabled:   enabledPacks[spec.PackID],
-			PackRequired:  pack.Required,
-			PackDesc:      pack.Desc,
-			ProtectedDoms: pack.Domains,
-			ActiveProfile: activeName,
-			ActivePath:    activePath,
-			ActiveAuthOK:  activeAuthOK,
-			ActiveAuthMsg: activeAuthMsg,
-			LaunchCmd:     launchCmd,
-			Traffic:       traffic,
-			CLITool:       cliPtr,
-			DesktopTool:   desktopPtr,
-			Profiles:      profs,
+			ProductSpec:    spec,
+			PackEnabled:    enabledPacks[spec.PackID],
+			PackRequired:   pack.Required,
+			PackDesc:       pack.Desc,
+			ProtectedDoms:  pack.Domains,
+			ActiveProfile:  activeName,
+			ActivePath:     activePath,
+			ActiveAuthOK:   activeAuthOK,
+			ActiveAuthMsg:  activeAuthMsg,
+			LaunchCmd:      launchCmd,
+			Traffic:        traffic,
+			CLITool:        cliPtr,
+			DesktopTool:    desktopPtr,
+			DesktopInstall: deskInstallPtr,
+			OneStopReady:   oneStopReady,
+			Profiles:       profs,
 		})
 	}
 

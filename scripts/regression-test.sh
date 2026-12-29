@@ -1235,6 +1235,44 @@ else
   fail "website_latest_release_and_installer_resolve" "website latest release / install.sh regression failed"
 fi
 
+# 16n. One-stop AI setup center API, CSRF & config-only orchestration regression
+OS_CAT="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/onestop/catalog")"
+OS_ST="$(curl -fsS "http://127.0.0.1:${CTRL_PORT}/api/onestop/status")"
+OS_CROSS="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/onestop/start" -H "Origin: http://localhost.evil.example" -H "Content-Type: application/json" -d '{"products":["claude"]}')"
+OS_PLAIN="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/onestop/start" -H "Content-Type: text/plain" -d '{"products":["claude"]}')"
+OS_BAD="$(curl -s -o /dev/null -w "%{http_code}" -X POST "http://127.0.0.1:${CTRL_PORT}/api/onestop/start" -H "Content-Type: application/json" -d '{"products":["bogus"]}')"
+OS_START="$(curl -fsS -X POST "http://127.0.0.1:${CTRL_PORT}/api/onestop/start" -H "Content-Type: application/json" -d '{"products":["claude","codex"],"options":{"install_desktop":false,"install_cli":false,"enable_pack":true,"setup_isolation":true,"apply_privacy":true,"enable_browser_router":false,"wire_workbenches":false}}')"
+if python3 - "$CTRL_PORT" "$OS_CAT" "$OS_ST" "$OS_CROSS" "$OS_PLAIN" "$OS_BAD" "$OS_START" <<'PY'
+import json, sys, time, urllib.request
+port = sys.argv[1]
+cat = json.loads(sys.argv[2])
+st0 = json.loads(sys.argv[3])
+c_cross, c_plain, c_bad = sys.argv[4], sys.argv[5], sys.argv[6]
+start = json.loads(sys.argv[7])
+assert cat.get("ok") is True and len(cat.get("products", [])) == 4, cat
+assert st0.get("ok") is True and "job" in st0, st0
+assert c_cross == "403", c_cross
+assert c_plain == "415", c_plain
+assert c_bad == "400", c_bad
+assert start.get("ok") is True and start.get("job", {}).get("id"), start
+final_job = None
+for _ in range(40):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/onestop/status", timeout=5) as resp:
+        final_job = json.loads(resp.read().decode("utf-8"))["job"]
+    if final_job.get("status") != "running":
+        break
+    time.sleep(0.1)
+assert final_job and final_job.get("status") == "done" and final_job.get("percent") == 100, final_job
+with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/providers", timeout=5) as resp:
+    packs = {p["id"]: p["enabled"] for p in json.loads(resp.read().decode("utf-8")).get("packs", [])}
+assert packs.get("openai") is True, packs
+PY
+then
+  ok "onestop_api_and_config_orchestration" "/api/onestop catalog(4), status, CSRF 403/415, bad-product 400, and config-only orchestration verified"
+else
+  fail "onestop_api_and_config_orchestration" "onestop API contract or config orchestration failed"
+fi
+
 # 17. Ensure sandbox tests NEVER spawned or touched host Claude.app desktop processes
 if ps -axo command= | grep -F "$TMP_HOME" | grep -qv grep; then
   fail "sandbox_zero_desktop_interference" "sandbox regression spawned unexpected process referencing $TMP_HOME"

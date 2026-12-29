@@ -1216,7 +1216,7 @@ func extractBinaryFromTarGz(archivePath, dstPath string) error {
 }
 
 func smokeTestBinary(ctx context.Context, binPath, expectedVer string) error {
-	tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(tctx, binPath, "version").CombinedOutput()
 	if err != nil {

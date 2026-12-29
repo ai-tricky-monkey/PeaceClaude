@@ -3536,6 +3536,7 @@
           else cliBadge = `<span class="status-tag pass">CLI ${esc(cli.current_version || '已安装')}</span>`;
         }
         const desktop = p.desktop_tool;
+        const deskInstall = p.desktop_install || null;
         let desktopBadge = '';
         if (desktop && desktop.installed) {
           if (desktop.upgrading) {
@@ -3545,7 +3546,18 @@
           } else if (desktop.current_version) {
             desktopBadge = `<span class="status-tag pass">Desktop ${esc(desktop.current_version)}</span>`;
           }
+        } else if (deskInstall) {
+          if (deskInstall.installed) {
+            desktopBadge = `<span class="status-tag pass">Desktop ${esc(deskInstall.version || '已安装')}</span>`;
+          } else if (deskInstall.supported) {
+            desktopBadge = `<span class="status-tag muted-tag">桌面端未安装</span>`;
+          } else {
+            desktopBadge = `<span class="status-tag muted-tag" title="${esc(deskInstall.unsupported_reason || '')}">仅 CLI / 网页</span>`;
+          }
         }
+        const oneStopBtn = deskInstall
+          ? `<button type="button" class="btn ${p.onestop_ready ? 'btn-ghost' : 'btn-secondary'} btn-sm prod-onestop-btn" data-prod-act="onestop" data-product="${esc(p.id)}">${p.onestop_ready ? '检查配置' : '⚡ 一键安装配置'}</button>`
+          : '';
         const isoLabel = ISOLATION_MODE_LABELS[p.isolation_mode] || p.isolation_mode || '隔离模式';
         const isCreating = prodExpandedCreate === p.id;
         const profList = p.profiles || [];
@@ -3633,6 +3645,7 @@
                 <p class="muted" style="font-size:12px;">${esc(p.pack_desc || p.isolation_note || '')}</p>
               </div>
               <div class="prod-card-controls">
+                ${oneStopBtn}
                 <label class="switch" title="${p.pack_required ? 'Claude 为核心必选安全域包，不可关闭' : '开启后对应 AI 域名强制经静态 IP 出口'}">
                   <input type="checkbox" data-int-act="pack" data-pack="${esc(p.pack_id)}"${p.pack_enabled ? ' checked' : ''}${p.pack_required ? ' disabled' : ''} />
                   <span class="slider"></span>
@@ -3969,6 +3982,11 @@
     }
     if (act === 'go-updates') {
       switchTab('integrations', 'cli');
+      return;
+    }
+    if (act === 'onestop') {
+      const targetProd = btn.dataset.product || '';
+      openOneStopModal(targetProd ? [targetProd] : null);
       return;
     }
     if (act === 'upgrade-desktop') {
@@ -5434,7 +5452,7 @@
     });
   }
   $('btn-guide-refresh')?.addEventListener('click', () => withBtnBusy($('btn-guide-refresh'), '扫描中…', async () => {
-    await Promise.all([refreshAll(), loadGuideOverview(true)]);
+    await Promise.all([refreshAll(), loadGuideOverview(true), loadAccounts(false)]);
     toast('保护状态与暴露面已重新扫描', 'ok');
   }));
   $('btn-guide-top-go')?.addEventListener('click', () => switchTab('accounts'));
@@ -6271,7 +6289,7 @@
   function renderSelfUpdateModal(st) {
     if (!st) return;
     selfUpdateState = st;
-    const curVer = st.current_version || statusData?.version || '0.4.2';
+    const curVer = st.current_version || statusData?.version || '0.5.0';
     const latestVer = st.latest_version || curVer;
     const hasUpdate = !!st.update_available;
     const prog = st.progress || {};
@@ -6579,6 +6597,330 @@
       toast('打开目录失败: ' + e.message, 'err');
     }
   });
+
+  // ===== 一站式 AI 产品下载与配置中心 =====
+  let oneStopCatalog = [];
+  let oneStopSelected = new Set(['claude']);
+  let oneStopPollTimer = null;
+  let oneStopFocusHandler = null;
+  let oneStopLastJobStatus = 'idle';
+
+  const OS_STEP_ICON = {
+    pending: '○',
+    running: '◌',
+    done: '✓',
+    skipped: '—',
+    needs_action: '!',
+    failed: '✕',
+  };
+  const OS_JOB_TAG = {
+    idle: ['status-tag info', '一站式部署中心'],
+    running: ['status-tag info', '正在安装与配置…'],
+    done: ['status-tag pass', '✓ 全部完成'],
+    partial: ['status-tag warn', '部分完成 / 待确认'],
+    failed: ['status-tag fail', '执行失败'],
+    canceled: ['status-tag warn', '已取消'],
+  };
+
+  function stopOneStopPoll() {
+    if (oneStopPollTimer) {
+      clearInterval(oneStopPollTimer);
+      oneStopPollTimer = null;
+    }
+    if (oneStopFocusHandler) {
+      window.removeEventListener('focus', oneStopFocusHandler);
+      oneStopFocusHandler = null;
+    }
+  }
+
+  function renderOneStopCatalog() {
+    const grid = $('os-products-grid');
+    if (!grid) return;
+    if (!oneStopCatalog.length) {
+      grid.innerHTML = '<p class="muted">正在检测本机 AI 产品安装与配置状态…</p>';
+      return;
+    }
+    grid.innerHTML = oneStopCatalog.map((item) => {
+      const checked = oneStopSelected.has(item.id);
+      const deskBadge = item.desktop_installed
+        ? `<span class="status-tag pass">桌面端 ${esc(item.desktop_version || '已装')}</span>`
+        : (item.desktop_supported
+            ? `<span class="status-tag info">桌面端待安装</span>`
+            : `<span class="status-tag muted-tag">桌面端不支持当前架构</span>`);
+      const cliBadge = item.has_cli
+        ? (item.cli_installed
+            ? `<span class="status-tag pass">CLI ${esc(item.cli_version || '已装')}</span>`
+            : `<span class="status-tag info">CLI 待安装</span>`)
+        : '';
+      const packBadge = item.pack_enabled
+        ? `<span class="status-tag pass">域包已开启</span>`
+        : `<span class="status-tag muted-tag">域包未开启</span>`;
+      const warn = (!item.desktop_supported && item.desktop_unsupported_reason)
+        ? `<div class="os-prod-warn">${esc(item.desktop_unsupported_reason)}</div>`
+        : '';
+      return `
+        <label class="os-prod-card${checked ? ' selected' : ''}" data-os-prod="${esc(item.id)}">
+          <div class="os-prod-head">
+            <div>
+              <strong>${esc(item.name)}</strong>
+              <small>${esc(item.subtitle || '')}</small>
+            </div>
+            <input type="checkbox" class="os-prod-check" data-os-check="${esc(item.id)}"${checked ? ' checked' : ''} />
+          </div>
+          <div class="os-prod-badges">
+            ${deskBadge}${cliBadge}${packBadge}
+            ${item.ready ? '<span class="status-tag pass">✓ 已就绪</span>' : ''}
+          </div>
+          ${warn}
+        </label>`;
+    }).join('');
+    if ($('btn-os-start')) {
+      const n = oneStopSelected.size;
+      $('btn-os-start').disabled = n === 0;
+      $('btn-os-start').textContent = n > 0 ? `开始一站式安装与配置（${n} 项）` : '请至少选择 1 个产品';
+    }
+  }
+
+  function showOneStopStage(stage) {
+    $('os-stage-select')?.classList.toggle('hidden', stage !== 'select');
+    $('os-stage-progress')?.classList.toggle('hidden', stage !== 'progress');
+  }
+
+  function renderOneStopJob(job) {
+    if (!job) return;
+    const status = job.status || 'idle';
+    const [tagCls, tagText] = OS_JOB_TAG[status] || OS_JOB_TAG.idle;
+    if ($('os-status-tag')) {
+      $('os-status-tag').className = tagCls;
+      $('os-status-tag').textContent = tagText;
+    }
+    const pct = Math.max(0, Math.min(100, Number(job.percent || 0)));
+    if ($('os-progress-pct')) $('os-progress-pct').textContent = `${pct}%`;
+    if ($('os-progress-bar')) $('os-progress-bar').style.width = `${pct}%`;
+    if ($('os-current-text')) {
+      const doneHeadline = status === 'done'
+        ? '一站式安装与配置已全部完成'
+        : (status === 'partial'
+            ? '主要步骤已完成，部分项待确认或重试'
+            : (status === 'canceled' ? '任务已取消，已完成步骤已保留' : '部分步骤执行失败，可查看日志后重试'));
+      $('os-current-text').textContent = status === 'running'
+        ? (job.current_step || '正在执行…')
+        : doneHeadline;
+    }
+    if ($('os-summary-text')) {
+      $('os-summary-text').textContent = job.summary || (status === 'running' ? '请保持应用开启，完成后将自动刷新工作台状态。' : '');
+    }
+
+    const listEl = $('os-steps-list');
+    if (listEl) {
+      const steps = job.steps || [];
+      listEl.innerHTML = steps.map((st) => {
+        const icon = OS_STEP_ICON[st.status] || '○';
+        const dur = st.duration_ms ? `${(st.duration_ms / 1000).toFixed(1)}s` : '';
+        const rightMeta = st.status === 'running'
+          ? `<span class="mono">${Math.max(0, Math.min(100, Number(st.percent || 0)))}%</span>`
+          : (dur ? `<span class="mono">${esc(dur)}</span>` : '');
+        let actionHTML = '';
+        if (st.status === 'needs_action' && st.kind === 'browser_router') {
+          actionHTML = `<button type="button" class="btn btn-secondary btn-sm" data-os-step-act="open-router-settings">打开系统设置</button>`;
+        } else if (st.action_url && /^https:\/\//.test(st.action_url)) {
+          actionHTML = `<a class="link-btn" href="${esc(st.action_url)}" target="_blank" rel="noopener noreferrer">${esc(st.action_label || '打开官方下载页')} ↗</a>`;
+        }
+        return `
+          <div class="os-step-row ${esc(st.status)}">
+            <div class="os-step-left">
+              <span class="os-step-icon">${icon}</span>
+              <div class="os-step-copy">
+                <strong>${esc(st.title)}</strong>
+                ${st.detail ? `<small>${esc(st.detail)}</small>` : ''}
+                ${st.error ? `<small class="os-step-err">${esc(st.error)}</small>` : ''}
+              </div>
+            </div>
+            <div class="os-step-right">
+              ${rightMeta}
+              ${actionHTML}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    const logsEl = $('os-logs-box');
+    if (logsEl) {
+      const logs = job.logs || [];
+      logsEl.textContent = logs.map((l) => `[${String(l.timestamp || '').slice(11, 19)}] [${String(l.level || 'info').toUpperCase()}] ${l.message || ''}`).join('\n');
+    }
+
+    const running = status === 'running';
+    const hasRetry = (job.steps || []).some((s) => s.status === 'failed' || s.status === 'needs_action');
+    $('btn-os-abort')?.classList.toggle('hidden', !running);
+    $('btn-os-back')?.classList.toggle('hidden', running);
+    $('btn-os-retry')?.classList.toggle('hidden', running || !hasRetry);
+    $('btn-os-open-browser')?.classList.toggle('hidden', running);
+    $('btn-os-launch-desktop')?.classList.toggle('hidden', running);
+    $('btn-os-done')?.classList.toggle('hidden', running);
+
+    if (oneStopLastJobStatus === 'running' && !running) {
+      Promise.all([
+        refreshAll(),
+        loadProductsOverview(true),
+        loadIntegrations(true),
+        loadCLITools(false),
+        loadGuideOverview(true),
+        loadBrowserRouter(),
+      ]).catch(() => {});
+      if (status === 'done') toast('一站式安装与配置已全部完成', 'ok');
+      else if (status === 'partial') toast('已完成主要步骤，部分项待确认或重试', 'warn');
+      else if (status === 'failed') toast('部分安装步骤失败，可查看日志后重试', 'err');
+    }
+    oneStopLastJobStatus = status;
+  }
+
+  function startOneStopPolling() {
+    stopOneStopPoll();
+    const tick = async () => {
+      try {
+        const resp = await api('/api/onestop/status');
+        if (resp?.job) {
+          renderOneStopJob(resp.job);
+          if (resp.job.status !== 'running') {
+            stopOneStopPoll();
+          }
+        }
+      } catch {}
+    };
+    oneStopPollTimer = setInterval(tick, 650);
+    oneStopFocusHandler = () => { tick(); };
+    window.addEventListener('focus', oneStopFocusHandler);
+  }
+
+  async function openOneStopModal(preselectProducts = null) {
+    closeCommandSheet();
+    closeSetupWizard();
+    closeWelcomeTour(true);
+    const modal = $('onestop-setup-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    showOneStopStage('select');
+    if ($('os-status-tag')) {
+      $('os-status-tag').className = 'status-tag info';
+      $('os-status-tag').textContent = '一站式部署中心';
+    }
+    try {
+      const resp = await api('/api/onestop/catalog');
+      oneStopCatalog = resp.products || [];
+      if (resp.job && resp.job.status === 'running') {
+        showOneStopStage('progress');
+        oneStopLastJobStatus = 'running';
+        renderOneStopJob(resp.job);
+        startOneStopPolling();
+        return;
+      }
+      if (Array.isArray(preselectProducts) && preselectProducts.length > 0) {
+        oneStopSelected = new Set(preselectProducts);
+      } else {
+        const notReady = oneStopCatalog.filter((x) => !x.ready).map((x) => x.id);
+        oneStopSelected = new Set(notReady.length ? notReady : ['claude']);
+      }
+      renderOneStopCatalog();
+    } catch (e) {
+      toast('读取 AI 产品状态失败: ' + e.message, 'err');
+    }
+  }
+
+  function closeOneStopModal() {
+    stopOneStopPoll();
+    $('onestop-setup-modal')?.classList.add('hidden');
+  }
+
+  $('btn-open-onestop-guide')?.addEventListener('click', () => openOneStopModal(null));
+  $('btn-open-onestop-products')?.addEventListener('click', () => openOneStopModal(null));
+  $('btn-wiz-next-onestop')?.addEventListener('click', () => openOneStopModal(['claude']));
+  $('os-modal-close')?.addEventListener('click', closeOneStopModal);
+  $('btn-os-cancel-select')?.addEventListener('click', closeOneStopModal);
+  $('btn-os-done')?.addEventListener('click', closeOneStopModal);
+  $('onestop-setup-modal')?.addEventListener('click', (ev) => {
+    if (ev.target === $('onestop-setup-modal')) closeOneStopModal();
+  });
+  $('os-products-grid')?.addEventListener('change', (ev) => {
+    const chk = ev.target.closest('input[data-os-check]');
+    if (!chk) return;
+    const id = chk.dataset.osCheck;
+    if (chk.checked) oneStopSelected.add(id);
+    else oneStopSelected.delete(id);
+    renderOneStopCatalog();
+  });
+  $('btn-os-start')?.addEventListener('click', () => withBtnBusy($('btn-os-start'), '启动中…', async () => {
+    const products = Array.from(oneStopSelected);
+    if (!products.length) { toast('请至少选择一个 AI 产品', 'warn'); return; }
+    const options = {
+      install_desktop: !!$('os-opt-desktop')?.checked,
+      install_cli: !!$('os-opt-cli')?.checked,
+      enable_pack: !!$('os-opt-pack')?.checked,
+      setup_isolation: !!$('os-opt-isolation')?.checked,
+      apply_privacy: !!$('os-opt-privacy')?.checked,
+      enable_browser_router: !!$('os-opt-router')?.checked,
+      wire_workbenches: !!$('os-opt-workbenches')?.checked,
+    };
+    const resp = await api('/api/onestop/start', {
+      method: 'POST',
+      body: JSON.stringify({ products, options }),
+    });
+    if (resp?.job) {
+      oneStopLastJobStatus = 'running';
+      showOneStopStage('progress');
+      renderOneStopJob(resp.job);
+      startOneStopPolling();
+    }
+  }));
+  $('btn-os-abort')?.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/onestop/cancel', { method: 'POST', body: '{}' });
+      if (r?.job) renderOneStopJob(r.job);
+      toast('已请求取消当前任务', 'warn');
+    } catch (e) { toast('取消失败: ' + e.message, 'err'); }
+  });
+  $('btn-os-retry')?.addEventListener('click', () => withBtnBusy($('btn-os-retry'), '重试中…', async () => {
+    const r = await api('/api/onestop/retry', { method: 'POST', body: '{}' });
+    if (r?.job) {
+      oneStopLastJobStatus = 'running';
+      renderOneStopJob(r.job);
+      startOneStopPolling();
+    }
+  }));
+  $('btn-os-back')?.addEventListener('click', async () => {
+    stopOneStopPoll();
+    showOneStopStage('select');
+    try {
+      const resp = await api('/api/onestop/catalog');
+      oneStopCatalog = resp.products || [];
+      renderOneStopCatalog();
+    } catch {}
+  });
+  $('os-steps-list')?.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button[data-os-step-act="open-router-settings"]');
+    if (!btn) return;
+    try {
+      const r = await api('/api/router/default-browser', { method: 'POST', body: JSON.stringify({ action: 'open_settings' }) });
+      toast(r.message || '已打开 macOS 系统设置', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $('btn-os-open-browser')?.addEventListener('click', () => withBtnBusy($('btn-os-open-browser'), '打开中…', async () => {
+    const r = await api('/api/launch/browser', { method: 'POST', body: '{}' });
+    closeOneStopModal();
+    const bName = (r.browser || '').split('/').pop() || 'Browser';
+    notifyBrowserLaunch(r, `已打开隔离浏览器（${bName}${r.pid ? ' · PID ' + r.pid : ''}），请安全登录 claude.ai`);
+  }));
+  $('btn-os-launch-desktop')?.addEventListener('click', () => withBtnBusy($('btn-os-launch-desktop'), '启动中…', async () => {
+    await launchDesktopWithRouterGuard({
+      profileName: statusData?.active_profile || 'default',
+      body: '{}',
+      onSuccess: async (r) => {
+        closeOneStopModal();
+        toast(`已启动隔离 Claude Desktop (${r.profile} · PID ${r.pid})`, 'ok');
+        loadAccounts(false);
+      },
+    });
+  }));
 
   // Boot & Theme Hydration
   try {

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.4.2-E57A54?style=flat-square" alt="Version v0.4.2" />
+  <img src="https://img.shields.io/badge/version-v0.5.0-E57A54?style=flat-square" alt="Version v0.5.0" />
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/browser%20risk-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -34,6 +34,12 @@
 <table>
 <tr>
 <td width="46%" valign="middle">
+
+### One-Stop AI Product Download &amp; Setup Center (New in v0.5.0)
+
+- **Install &amp; configure Claude, GPT·Codex, Antigravity &amp; Cursor in one place**: No more hunting down installers across four vendor sites. Select the AI products you want, keep or uncheck individual steps, and watch live step-by-step progress with real-time download MB/%, elapsed time, and automatic skip for already-installed apps.
+- **Official signed sources only (zero patching)**: Verifies HTTPS host/path whitelists, optional SHA-256 digests, and macOS Apple `TeamIdentifier` signatures (`Q6L2SF6YDW` / `2DC432GLL2` / `EQHXZ8M8AV` / `VDXQ22DGB9`) before moving `.app` bundles into `/Applications`. Automatically installs `claude` / `codex` CLIs to `~/.local`, enables provider packs, initializes isolation folders, applies recommended privacy switches, wires installed Orca/T3 Code workbenches, and sets up smart browser routing.
+- **Dual entry points + smart browser router onboarding + two-state updater**: Launch from **Overview &amp; Guide**, the **30s Setup Wizard**, or any **AI Products** card. macOS onboarding now proactively sets up PeaceClaude as the default smart browser router (remembering your everyday browser automatically, with a pre-launch guard modal for unactivated Desktop profiles). In-app self-update now clearly distinguishes **`✓ Installed`** vs **`Install vX.Y.Z`** (CLI keeps `peaceclaude upgrade --force`).
 
 ### In-App Self-Update (New in v0.4.1)
 
@@ -229,11 +235,11 @@ flowchart LR
 
 ### Desktop — macOS, Windows, Ubuntu Linux
 
-Grab builds from [**GitHub Releases (`v0.4.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
+Grab builds from [**GitHub Releases (`v0.5.0`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
 
 - **macOS Universal (Apple Silicon &amp; Intel — Zero Go Required)**:
-  - **DMG ([`PeaceClaude-v0.4.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
-  - **One-liner**:
+  - **DMG ([`PeaceClaude-v0.5.0-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
+  - **One-liner (auto-resolves latest official release)**:
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
     ```
@@ -241,8 +247,8 @@ Grab builds from [**GitHub Releases (`v0.4.2`)**](https://github.com/ai-tricky-m
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.4.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip) and run `peaceclaude.exe service install`.
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.4.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
+- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.5.0-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-windows-amd64.zip) and run `peaceclaude.exe service install`.
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.5.0-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
 - **Build from Source (Go 1.25+)**:
   ```bash
   chmod +x ./install.sh && ./install.sh

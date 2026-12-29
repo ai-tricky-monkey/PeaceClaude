@@ -12,8 +12,8 @@
       nav_faq: 'FAQ',
       nav_download: 'Download',
       cta_download_short: 'Download',
-      hero_pill_tag: 'New · v0.4.2',
-      hero_pill_text: 'Zero-Patch Exposure Radar, Guided Onboarding & Smart Browser Router →',
+      hero_pill_tag: 'New · v0.5.0',
+      hero_pill_text: 'One-Stop AI Setup Center (Claude / GPT / Antigravity / Cursor) & Smart Browser Router →',
       hero_title: 'Started for Claude.<br/>One gate for every AI.',
       hero_lead: 'Run Claude Desktop, Claude Code CLI, GPT·Codex, Antigravity, Cursor, Gemini, Orca, and T3 Code at native speed (~18 MB RAM, 0 VMs) behind one Fail-Closed static IP — and steer live Claude sessions right from your iPhone.',
       hero_dl_btn: 'Download for macOS',
@@ -147,7 +147,7 @@
       bnd_2: '<strong>Same OS UID Boundary:</strong> Unlike a hardware hypervisor VM, processes run under your user account and share normal workspace file permissions — pair with OS permissions or containers if executing untrusted code.',
       bnd_3: '<strong>Native Checks &amp; Browser Opt-In:</strong> Official <code>device_check_token</code> and Apple App Attest stay untouched (zero <code>app.asar</code> patching). Modern Chromium/Arc blocks silent unsigned extension injection; PeaceClaude generates the auditable MV3 folder locally and guides a 10-second developer-mode load.',
       bnd_4: '<strong>No Compliance Bypass:</strong> PeaceClaude provides Fail-Closed static-IP consistency and fingerprint alignment. It does not bypass any service\'s terms and cannot guarantee an account will never be restricted — follow each provider\'s usage policy.',
-      ins_kicker: '4-PLATFORM RELEASES · v0.4.2',
+      ins_kicker: '4-PLATFORM RELEASES · v0.5.0',
       ins_title: 'Deploy everywhere your AI workflow runs.',
       ins_compat: 'Zero-migration design: <code>~/.peaceclaude/</code>, ports 18897/18898/18899 and LaunchAgent <code>com.peaceclaude.daemon</code> stay unified. Recommended command <code>peaceclaude</code>; aliases <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> are identical.',
       ins_dl_btn: 'Download',
@@ -177,8 +177,8 @@
       nav_faq: '常见问答',
       nav_download: '多端下载',
       cta_download_short: '立即下载',
-      hero_pill_tag: '新能力 · v0.4.2',
-      hero_pill_text: '零改包暴露面雷达 · 开箱总览引导页 · macOS 智能浏览器路由 →',
+      hero_pill_tag: '新能力 · v0.5.0',
+      hero_pill_text: '一站式 AI 下载与配置中心（Claude / GPT / Antigravity / Cursor）· 上手智能浏览器路由 →',
       hero_title: '始于守护 Claude，<br/>一站守护所有 AI。',
       hero_lead: '告别 6 GB 桌面虚拟机：以 ~18 MB 原生 Go Fail-Closed 静态 IP 门禁同时守护 Claude Desktop、Claude Code CLI、GPT·Codex、Antigravity、Cursor、Gemini、Orca 与 T3 Code，浏览器实测 2/100 LOW RISK，并在 iPhone 上直连操控本机 Claude 会话。',
       hero_dl_btn: '下载 macOS 通用版',
@@ -312,7 +312,7 @@
       bnd_2: '<strong>同操作系统用户权限边界：</strong>进程与您处于同一操作系统 UID 空间下；若运行不可信代码需文件系统强沙盒，请搭配系统用户/容器边界。',
       bnd_3: '<strong>官方安全链与原生浏览器机制：</strong>官方 <code>device_check_token</code> 与 Apple App Attest 保持零拦截零篡改（零改包 <code>app.asar</code>）；现代 Chromium/Arc 禁止静默注入未上架扩展，PeaceClaude 在本地生成可审计扩展并引导您 10 秒开启加载。',
       bnd_4: '<strong>不绕过任何服务条款：</strong>PeaceClaude 提供的是 Fail-Closed 的静态 IP 一致性与指纹对齐，不绕过任何服务的使用条款，也无法保证账号永不受限。',
-      ins_kicker: '四端同步发布 · v0.4.2',
+      ins_kicker: '四端同步发布 · v0.5.0',
       ins_title: '覆盖您的每一台主力电脑与随身 iPhone。',
       ins_compat: '零迁移成本：<code>~/.peaceclaude/</code>、端口 18897/18898/18899 与 LaunchAgent <code>com.peaceclaude.daemon</code> 保持统一；推荐使用主命令 <code>peaceclaude</code>，别名 <code>pclaude</code> / <code>peacegate</code> / <code>pgate</code> 完全等效。',
       ins_dl_btn: '下载',
@@ -620,14 +620,14 @@ peaceclaude integrate status  # optional: then peaceclaude integrate all for Orc
       },
       windows: {
         cmdLabel: 'Windows PowerShell Direct Setup (Copy & Run)',
-        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.2-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.5.0-windows-amd64"
 peaceclaude.exe service install
 peaceclaude.exe config set-upstream --mode direct-socks5 --addr <HOST>:<PORT> --expected-ip <STATIC_IP>
 peaceclaude.exe status --check`,
         steps: [
-          { num: 'STEP 01', title: 'Fetch & Extract Release Zip', desc: 'Downloads <code>PeaceClaude-v0.4.2-windows-amd64.zip</code> cleanly to temp, extracts to <code>$HOME\\peaceclaude</code>, and adds it to PATH.' },
+          { num: 'STEP 01', title: 'Fetch & Extract Release Zip', desc: 'Downloads <code>PeaceClaude-v0.5.0-windows-amd64.zip</code> cleanly to temp, extracts to <code>$HOME\\peaceclaude</code>, and adds it to PATH.' },
           { num: 'STEP 02', title: 'Register HKCU Run Autostart', desc: 'Run <code>peaceclaude.exe service install</code> to write the HKCU Run entry cleanly without UAC admin elevation.' },
           { num: 'STEP 03', title: 'Configure System Scoped PAC', desc: 'Toggle Browser PAC in console or CLI: updates Windows <code>Internet Settings\\AutoConfigURL</code> strictly for Claude and enabled AI pack domains.' },
           { num: 'STEP 04', title: 'Verify Gate & Run CLI / App', desc: 'Confirm <code>OPEN</code> static IP with <code>peaceclaude.exe status --check</code>, then launch isolated Claude CLI or Desktop.' },
@@ -635,7 +635,7 @@ peaceclaude.exe status --check`,
       },
       ubuntu: {
         cmdLabel: 'Ubuntu / Debian Direct Setup (Copy & Run)',
-        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install
 peaceclaude config set-upstream --mode direct-socks5 \\
@@ -680,14 +680,14 @@ peaceclaude integrate status  # 可选：随后执行 peaceclaude integrate all 
       },
       windows: {
         cmdLabel: 'Windows PowerShell 一键复制部署命令',
-        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
+        cmd: `Invoke-WebRequest -Uri "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-windows-amd64.zip" -OutFile "$env:TEMP\\peaceclaude.zip"
 Expand-Archive "$env:TEMP\\peaceclaude.zip" -DestinationPath "$HOME\\peaceclaude" -Force
-$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.4.2-windows-amd64"
+$env:Path += ";$HOME\\peaceclaude\\peaceclaude-v0.5.0-windows-amd64"
 peaceclaude.exe service install
 peaceclaude.exe config set-upstream --mode direct-socks5 --addr <HOST>:<PORT> --expected-ip <STATIC_IP>
 peaceclaude.exe status --check`,
         steps: [
-          { num: 'STEP 01', title: '拉取并解压 Windows 发行包', desc: '自动下载 <code>PeaceClaude-v0.4.2-windows-amd64.zip</code> 到临时目录并解压至 <code>$HOME\\peaceclaude</code>，随即加入当前会话 PATH。' },
+          { num: 'STEP 01', title: '拉取并解压 Windows 发行包', desc: '自动下载 <code>PeaceClaude-v0.5.0-windows-amd64.zip</code> 到临时目录并解压至 <code>$HOME\\peaceclaude</code>，随即加入当前会话 PATH。' },
           { num: 'STEP 02', title: '免管理员权限开机自启动', desc: '运行 <code>peaceclaude.exe service install</code> 自动写入当前用户注册表 <code>HKCU\\...\\Run</code> 静默自启项。' },
           { num: 'STEP 03', title: '自动切换域内系统 PAC', desc: '开启 PAC 护航后自动写入 Windows <code>Internet Settings\\AutoConfigURL</code>，严格只接管 Claude 及已启用 AI 域包域名。' },
           { num: 'STEP 04', title: '门禁复检并启动 CLI / 桌面端', desc: '运行 <code>peaceclaude.exe status --check</code> 确认显示 <code>OPEN</code> 后，打开隔离版 CLI 或浏览器工作台。' },
@@ -695,7 +695,7 @@ peaceclaude.exe status --check`,
       },
       ubuntu: {
         cmdLabel: 'Ubuntu / Debian 一键复制安装命令',
-        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.4.2/PeaceClaude-v0.4.2-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
+        cmd: `curl -fSL "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.0/PeaceClaude-v0.5.0-ubuntu-$(dpkg --print-architecture).deb" -o /tmp/peaceclaude.deb
 sudo apt-get install -y /tmp/peaceclaude.deb && rm -f /tmp/peaceclaude.deb
 peaceclaude service install
 peaceclaude config set-upstream --mode direct-socks5 \\
@@ -768,7 +768,7 @@ peaceclaude tools check && peaceclaude tools upgrade claude`,
   let lastTriggerEl = null;
 
   const RELEASE_REPO = 'ai-tricky-monkey/PeaceClaude';
-  const FALLBACK_VERSION = 'v0.4.2';
+  const FALLBACK_VERSION = 'v0.5.0';
   const TRUSTED_RELEASE_PREFIX = `https://github.com/${RELEASE_REPO}/releases/download/`;
   const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
   const LATEST_CACHE_KEY = 'peaceclaude_latest_release_v1';

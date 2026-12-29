@@ -26,6 +26,7 @@ import (
 	"peaceclaude/internal/host"
 	"peaceclaude/internal/integrations"
 	"peaceclaude/internal/launcher"
+	"peaceclaude/internal/onestop"
 	"peaceclaude/internal/policy"
 	"peaceclaude/internal/profile"
 	"peaceclaude/internal/proxy"
@@ -54,6 +55,8 @@ type Server struct {
 	cliToolsEnv     clitools.EnvOptions
 	selfUpdate      *selfupdate.Manager
 	selfUpdateEnv   selfupdate.EnvOptions
+	oneStop         *onestop.Manager
+	oneStopEnv      onestop.InstallerEnv
 	chatRunner      *chat.Runner
 
 	bgMu         sync.Mutex
@@ -146,6 +149,7 @@ func New(cfg *config.Config, selfBin string) *Server {
 		gateway:    gw,
 		cliTools:   clitools.NewManager(),
 		selfUpdate: selfupdate.NewManager(),
+		oneStop:    onestop.NewManager(),
 		chatRunner: chat.NewRunner(),
 		bgCtx:      bgCtx,
 		bgCancel:   bgCancel,

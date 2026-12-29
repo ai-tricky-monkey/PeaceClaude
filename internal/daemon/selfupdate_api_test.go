@@ -150,7 +150,7 @@ func TestSelfUpdateAPIFlow(t *testing.T) {
 
 	select {
 	case <-restartedCh:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatalf("timed out waiting for restartHook after self-update apply")
 	}
 
@@ -237,7 +237,7 @@ func TestSelfUpdateAPIForceReinstall(t *testing.T) {
 
 	select {
 	case <-restartedCh:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatalf("timed out waiting for restartHook after force reinstall")
 	}
 

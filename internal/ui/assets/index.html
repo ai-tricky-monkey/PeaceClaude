@@ -255,10 +255,11 @@
             <p class="muted">不改官方软件一行代码 · 一眼看懂 PeaceClaude 如何为你守住每个 AI 账号</p>
           </div>
           <div class="btn-row">
+            <button class="btn btn-primary btn-sm" id="btn-open-onestop-guide" type="button">⚡ 一站式配置 AI 产品</button>
             <button class="btn btn-ghost btn-sm" id="btn-open-welcome-tour" type="button">新手交互引导</button>
             <button class="btn btn-secondary btn-sm" id="btn-open-setup-wizard" type="button">配置静态出口向导</button>
             <button class="btn btn-secondary btn-sm" id="btn-guide-refresh" type="button">刷新保护状态</button>
-            <button class="btn btn-primary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
+            <button class="btn btn-secondary btn-sm" id="btn-guide-top-go" type="button">进入多账号中心 →</button>
           </div>
         </div>
 
@@ -974,6 +975,7 @@
                 <h2>受护 AI 产品矩阵（域包 · 实时流量 · 隔离 Profile）</h2>
                 <p class="muted">按 AI 产品统一控制静态出口域包、独立 Profile 路径与 CLI 启动入口。Claude 为必选，<code>accounts.google.com</code> 登录页默认走本机直连。</p>
               </div>
+              <button class="btn btn-primary btn-sm" id="btn-open-onestop-products" type="button" style="flex-shrink:0;">⚡ 一站式安装与配置</button>
             </div>
             <div class="prod-matrix-grid" id="int-products-matrix"><p class="muted">正在读取 AI 产品矩阵…</p></div>
           </div>
@@ -2247,7 +2249,8 @@
             </div>
           </div>
           <div class="wiz-success-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-next-browser">立即打开隔离浏览器登录 claude.ai</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-next-onestop">⚡ 一站式安装并配置 AI 产品</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-next-browser">立即打开隔离浏览器登录 claude.ai</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-wiz-next-desktop">启动隔离 Claude Desktop</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-wiz-next-done">完成并返回总览</button>
           </div>
@@ -2280,8 +2283,8 @@
         </div>
         <div class="welcome-step-item">
           <span class="guide-step-idx mono">03</span>
-          <strong>安全登录你的 AI 账号</strong>
-          <small class="muted">直接点击「启动 Desktop」或「隔离浏览器」，独立 Cookie、美区时区与隐私开关开箱即用。</small>
+          <strong>一站式安装并登录 AI 产品</strong>
+          <small class="muted">支持一键下载并配置 Claude、GPT·Codex、Antigravity、Cursor 官方原版及隔离环境，无需逐个找官网。</small>
         </div>
       </div>
       <div class="welcome-actions">
@@ -2427,6 +2430,81 @@
           <button type="button" class="btn btn-installed-state btn-sm hidden" id="btn-su-installed" disabled aria-disabled="true">✓ 已安装</button>
           <button type="button" class="btn btn-primary btn-sm hidden" id="btn-su-apply">安装</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-su-done">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 一站式 AI 产品下载与配置中心弹窗 -->
+  <div id="onestop-setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="os-modal-title">
+    <div class="modal-panel os-modal-panel card">
+      <div class="modal-head">
+        <div>
+          <span class="status-tag info" id="os-status-tag">一站式部署中心</span>
+          <h2 id="os-modal-title" style="margin-top:6px;">一键下载、校验并配置你的 AI 产品</h2>
+          <p class="muted" id="os-subtitle">全走官方分发源与 Apple 代码签名校验（零改包），已安装组件自动跳过下载，只补全缺失配置。</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="os-modal-close">关闭</button>
+      </div>
+
+      <!-- Stage 1: 选择产品与环节 -->
+      <div id="os-stage-select">
+        <div class="os-section-label">1. 选择要安装 / 配置的 AI 产品（可多选）</div>
+        <div class="os-products-grid" id="os-products-grid">
+          <p class="muted">正在检测本机 AI 产品安装与配置状态…</p>
+        </div>
+
+        <div class="os-section-label" style="margin-top:14px;">2. 选择自动执行的环节（默认全选，可按需取消）</div>
+        <div class="os-options-grid" id="os-options-grid">
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-desktop" checked /><div><strong>官方桌面端 App</strong><small>校验签名后自动装入 Applications</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-cli" checked /><div><strong>配套 CLI 工具</strong><small>按需安装 claude / codex 到 ~/.local</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-pack" checked /><div><strong>安全域包与 PAC</strong><small>热同步静默分流规则（登录页直连）</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-isolation" checked /><div><strong>独立隔离目录</strong><small>初始化独立配置与账号防串号目录</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-privacy" checked /><div><strong>隐私防采集开关</strong><small>关闭遥测/错误上报与敏感文件黑名单</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-router" checked /><div><strong>智能浏览器路由</strong><small>Desktop 登录自动弹出隔离 Chrome</small></div></label>
+          <label class="os-opt-item"><input type="checkbox" id="os-opt-workbenches" checked /><div><strong>工作台自动联动</strong><small>若已装 Orca / T3 Code 则同步配置</small></div></label>
+        </div>
+
+        <div class="os-modal-footer">
+          <span class="muted" style="font-size:12px;">账号登录本身需在最后一步由你在官方隔离窗口内手动完成（绝不代输密码）。</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-os-cancel-select">取消</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-os-start">开始一站式安装与配置</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage 2: 实时分步执行进度 -->
+      <div id="os-stage-progress" class="hidden">
+        <div class="os-progress-card">
+          <div class="os-progress-head">
+            <strong id="os-current-text">正在准备任务…</strong>
+            <span class="mono" id="os-progress-pct">0%</span>
+          </div>
+          <div class="su-progress-track">
+            <div class="su-progress-fill" id="os-progress-bar" style="width:0%"></div>
+          </div>
+          <div class="os-summary-text muted" id="os-summary-text">实时展示每一步进度、跳过原因与签名校验结果</div>
+        </div>
+
+        <div class="os-steps-list" id="os-steps-list"></div>
+
+        <details class="os-logs-wrap" id="os-logs-wrap">
+          <summary>实时执行日志（脱敏）</summary>
+          <pre class="os-logs-box mono" id="os-logs-box"></pre>
+        </details>
+
+        <div class="os-modal-footer">
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-os-back">← 返回重新选择</button>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-retry">重试失败 / 待确认项</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-abort">取消任务</button>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-open-browser">打开隔离浏览器</button>
+            <button type="button" class="btn btn-primary btn-sm hidden" id="btn-os-launch-desktop">启动隔离 Desktop</button>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-os-done">完成</button>
+          </div>
         </div>
       </div>
     </div>
