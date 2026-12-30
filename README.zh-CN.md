@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.5.1-E57A54?style=flat-square" alt="Version v0.5.1" />
+  <img src="https://img.shields.io/badge/版本-v0.5.2-E57A54?style=flat-square" alt="Version v0.5.2" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -35,7 +35,14 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 一站式 AI 产品下载与配置中心（v0.5.0 新上线）
+### 多产品账号身份识别、180 天长效免登与双机无感接力（v0.5.2 新上线）
+
+- **多产品账号中心 + 纯本地只读身份解析**：点击顶部矩阵卡片（**Claude** / **GPT·Codex** / **Antigravity** / **Cursor** / **Gemini CLI**）即可就地切换账号列表与产品详情。纯离线、零联网只读解析各产品真实昵称、邮箱、套餐徽章（`Pro` / `Ultra` / `Google AI Ultra 5x`）、登录方式与 Cursor 隐私模式，**绝不触碰任何 Token、API Key 或 Cookie 原文**；Antigravity 自动跨 `app_storage.json`、`token_usage_archive_v2.json` 与 `state.vscdb` 按时间新鲜度选举主账号，仅同邮箱互补，杜绝旧 IDE 账号串号污染。
+- **GitHub 180 天滚动续期 + 原地重登免重输同步密码**：完整接入 GitHub Device Flow `refresh_token` 自动续期（到期前 30 分钟静默刷新、401 透明重试、`0600` 原子落盘，无需 `client_secret`）；原地重新授权、指定导入本机 `gh` 账号（`gh auth token --user &lt;账号&gt;`，无 8 小时过期）或绑定长效 PAT 时，经云端 Canary 验签后自动保留本地 E2EE 派生密钥，**同账号同仓库永远无需重输同步密码**。
+- **双机无感接力 + 60 秒自动让出防并发**：启动隔离 Claude Desktop、隔离浏览器或运行 `peaceclaude cli` 时，后台 0ms 无阻塞静默接管租约（零确认弹窗打扰）；60 秒轻量租约巡检配合四重防误杀/防死循环守卫，在另一台 Mac 接管后自动温柔退出本机遗忘的同账号 Desktop 窗口。同时提供 **「一键设为双机独立 CLI」**（根治 `refresh_token` 轮换撞车）与全局双机出口 IP 漂移待办条。
+- **更顺手的日常工作台**：已配置老用户启动直达「多账号中心」，4/4 已完成新手清单自动折叠为一行极简绿条，**`⌘K` 极速命令面板**键盘直达任意账号/产品/页面，软件更新说明支持精美 Markdown 排版。
+
+### 一站式 AI 产品下载与配置中心（v0.5.0）
 
 - **Claude / GPT·Codex / Antigravity / Cursor 一键安装并配好**：不用再去 4 个官网逐个找包。自由多选产品与环节（默认全选，已安装组件自动跳过下载只补配置），实时进度面板滚动展示下载 MB/百分比、分步耗时、脱敏日志，失败或待确认步骤支持一键重试。
 - **全走官方源 + SHA-256 与 Apple 公证签名强校验（零改包）**：严格校验官方 HTTPS 域名白名单、可选 SHA-256 哈希与 `TeamIdentifier`（`Q6L2SF6YDW` / `2DC432GLL2` / `EQHXZ8M8AV` / `VDXQ22DGB9`）；配套 `claude` / `codex` CLI 自动安装至 `~/.local`，并串联开启域包、隔离目录、推荐隐私开关、Orca/T3 工作台联动与智能浏览器路由。
@@ -175,7 +182,7 @@
 **同包内置更多工程细节：**
 
 - **`~18 MB` 内存与 `&lt; 0.2s` 秒开**：纯 Go 零外部依赖单一守护进程 + 原生 Swift/SwiftUI，比 6 GB Linux 虚拟机轻 340 倍。
-- **GitHub 私有仓库零后端 E2EE 多机同步（`#cloud`）**：复用 `gh` CLI、PAT 或 Device Flow 绑定本人 **Private 私有库**（硬拒绝公开库）；敏感代理账密与 CLI 凭据经 `PBKDF2-SHA256 (600,000)` + `AES-256-GCM` 本地加密同步（绝不上传 Desktop/浏览器 Cookies），内置多设备环境检测雷达与软租约。
+- **GitHub 私有仓库零后端 E2EE 多机同步（`#cloud`）**：复用本机多账号 `gh` CLI、长效 PAT 或 Device Flow 绑定本人 **Private 私有库**（硬拒绝公开库），内置 **180 天滚动 `refresh_token` 自动续期**、**同账号原位重登保留 E2EE 密钥**与 **双机无感接力 / 60 秒自动让出防并发**；敏感代理账密与可选 CLI 凭据经 `PBKDF2-SHA256 (600,000)` + `AES-256-GCM` 本地加密同步（绝不上传 Desktop/浏览器 Cookies）。
 - **零改包、保留官方原版签名**：绝不篡改 `app.asar`、绝不注入三方插件、绝不安装 HTTPS MITM 根证书，端到端保留 Anthropic 官方 `Q6L2SF6YDW` 代码签名。
 - **企业 VPN（飞连等）彻底共存（`IP_BOUND_IF`）**：绝不开启全局 TUN 劫持系统路由表，静态出口探针与受护 AI 请求直接绑定宿主机物理网卡出口。
 - **Smart Desktop PAC 放行公司内网 SSO**：默认启用 `desktop_proxy_mode: "pac"`，Claude Desktop 访问内网登录页与私有地址走 `DIRECT`，AI 接口与遥测走静态出口。
@@ -233,10 +240,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.5.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.5.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.5.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.5.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装（自动解析最新官方 Release）**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -245,8 +252,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh

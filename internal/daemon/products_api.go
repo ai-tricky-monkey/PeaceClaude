@@ -25,9 +25,10 @@ type ProductOverviewItem struct {
 	ProtectedDoms []string                      `json:"protected_domains"`
 	ActiveProfile string                        `json:"active_profile"`
 	ActivePath    string                        `json:"active_path"`
-	ActiveAuthOK  bool                          `json:"active_auth_detected"`
-	ActiveAuthMsg string                        `json:"active_auth_hint"`
-	LaunchCmd     string                        `json:"launch_command"`
+	ActiveAuthOK   bool                             `json:"active_auth_detected"`
+	ActiveAuthMsg  string                           `json:"active_auth_hint"`
+	ActiveAccount  *multiprofile.ProductAccountInfo `json:"active_account,omitempty"`
+	LaunchCmd      string                           `json:"launch_command"`
 	Traffic        audit.ProductTrafficStats     `json:"traffic"`
 	CLITool        *clitools.ToolStatus          `json:"cli_tool,omitempty"`
 	DesktopTool    *clitools.ToolStatus          `json:"desktop_tool,omitempty"`
@@ -94,11 +95,13 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 		launchCmd := spec.LaunchHint
 		var activeAuthOK bool
 		var activeAuthMsg string
+		var activeAcct *multiprofile.ProductAccountInfo
 		if activeProf != nil {
 			activeName = activeProf.Name
 			activePath = activeProf.Path
 			activeAuthOK = activeProf.AuthDetected
 			activeAuthMsg = activeProf.AuthHint
+			activeAcct = activeProf.Account
 			launchCmd = activeProf.LaunchCommand
 		}
 		var cliPtr *clitools.ToolStatus
@@ -132,6 +135,7 @@ func (s *Server) handleProductsOverview(w http.ResponseWriter, _ *http.Request) 
 			ActivePath:     activePath,
 			ActiveAuthOK:   activeAuthOK,
 			ActiveAuthMsg:  activeAuthMsg,
+			ActiveAccount:  activeAcct,
 			LaunchCmd:      launchCmd,
 			Traffic:        traffic,
 			CLITool:        cliPtr,

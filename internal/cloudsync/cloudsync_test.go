@@ -664,3 +664,279 @@ func TestTwoDeviceEndToEndEncryptedSyncAndLeaseClaim(t *testing.T) {
 		t.Fatalf("unexpected claimed lease: %+v", claimed)
 	}
 }
+
+func TestRefreshTokenAutoRenewAndAtomicPersist(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PEACEGATE_HOME", home)
+	cfg := config.Default()
+
+	var mu sync.Mutex
+	refreshCalls := 0
+	var gotSecret string
+	var gotGrant string
+	var gotRefresh string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login/oauth/access_token":
+			_ = r.ParseForm()
+			mu.Lock()
+			refreshCalls++
+			gotSecret = r.Form.Get("client_secret")
+			gotGrant = r.Form.Get("grant_type")
+			gotRefresh = r.Form.Get("refresh_token")
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":             "ghu_renewed_token",
+				"refresh_token":            "ghr_renewed_refresh",
+				"expires_in":               28800,
+				"refresh_token_expires_in": 15552000,
+				"token_type":               "bearer",
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	baseNow := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	mgr := NewManager()
+	mgr.SetNowFunc(func() time.Time { return baseNow })
+	mgr.SetGitHubClient(NewGitHubClient(srv.URL, srv.URL, ""))
+	mgr.mu.Lock()
+	mgr.auth = &AuthState{
+		Provider:              "github",
+		AuthMethod:            "device_flow",
+		Login:                 "monkey",
+		AccessToken:           "ghu_old_token",
+		ClientID:              "Ov23liTest",
+		RefreshToken:          "ghr_old_refresh",
+		TokenExpiresAt:        baseNow.Add(20 * time.Minute), // within 30m proactive window
+		RefreshTokenExpiresAt: baseNow.Add(180 * 24 * time.Hour),
+		RepoOwner:             "monkey",
+		RepoName:              "peaceclaude-sync",
+		RepoPrivate:           true,
+		Branch:                "main",
+	}
+	mgr.mu.Unlock()
+
+	if err := mgr.EnsureFreshSession(context.Background(), cfg); err != nil {
+		t.Fatalf("EnsureFreshSession failed: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if refreshCalls != 1 || gotGrant != "refresh_token" || gotRefresh != "ghr_old_refresh" || gotSecret != "" {
+		t.Fatalf("unexpected refresh call: calls=%d grant=%q refresh=%q secret=%q", refreshCalls, gotGrant, gotRefresh, gotSecret)
+	}
+	saved, err := LoadAuth()
+	if err != nil {
+		t.Fatalf("LoadAuth failed: %v", err)
+	}
+	if saved.AccessToken != "ghu_renewed_token" || saved.RefreshToken != "ghr_renewed_refresh" {
+		t.Fatalf("expected rotated tokens persisted atomically, got %+v", saved)
+	}
+	if !saved.TokenExpiresAt.Equal(baseNow.Add(28800 * time.Second)) {
+		t.Fatalf("unexpected TokenExpiresAt: %v", saved.TokenExpiresAt)
+	}
+}
+
+func TestSyncAutoRetriesOn401WithRefreshToken(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PEACEGATE_HOME", home)
+	cfg := config.Default()
+
+	var mu sync.Mutex
+	currentValid := "ghu_v2"
+	repo401Count := 0
+	refreshCount := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/login/oauth/access_token":
+			refreshCount++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":             currentValid,
+				"refresh_token":            "ghr_v2",
+				"expires_in":               28800,
+				"refresh_token_expires_in": 15552000,
+			})
+		case r.URL.Path == "/repos/monkey/peaceclaude-sync":
+			if r.Header.Get("Authorization") != "Bearer "+currentValid {
+				repo401Count++
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(map[string]string{"message": "Bad credentials"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"name":           "peaceclaude-sync",
+				"full_name":      "monkey/peaceclaude-sync",
+				"private":        true,
+				"default_branch": "main",
+				"owner":          map[string]string{"login": "monkey"},
+			})
+		case strings.HasPrefix(r.URL.Path, "/repos/monkey/peaceclaude-sync/contents/"):
+			if r.Method == http.MethodGet {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"content": map[string]string{"sha": "sha1"}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	baseNow := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	mgr := NewManager()
+	mgr.SetNowFunc(func() time.Time { return baseNow })
+	mgr.SetGitHubClient(NewGitHubClient(srv.URL, srv.URL, ""))
+	mgr.mu.Lock()
+	mgr.auth = &AuthState{
+		Provider:       "github",
+		AuthMethod:     "device_flow",
+		Login:          "monkey",
+		AccessToken:    "ghu_v1_revoked",
+		ClientID:       "Ov23liTest",
+		RefreshToken:   "ghr_v1",
+		TokenExpiresAt: baseNow.Add(5 * time.Hour), // looks fresh locally, but revoked remotely -> 401
+		RepoOwner:      "monkey",
+		RepoName:       "peaceclaude-sync",
+		RepoPrivate:    true,
+		Branch:         "main",
+	}
+	mgr.mu.Unlock()
+
+	_, err := mgr.SyncNow(context.Background(), cfg, EnvInput{ActiveProfile: "default"}, SyncOptions{Direction: "pull"})
+	if err != nil {
+		t.Fatalf("expected SyncNow to recover transparently on 401, got: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if repo401Count != 1 || refreshCount != 1 {
+		t.Fatalf("expected 1 401 + 1 refresh retry, got 401=%d refresh=%d", repo401Count, refreshCount)
+	}
+}
+
+func TestReauthPreservesVaultKeySameAccountAndDropsOnSwitch(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PEACEGATE_HOME", home)
+	ctx := context.Background()
+	cfg := config.Default()
+
+	fgA, srvA := newFakeGitHub("monkey", true, true)
+	defer srvA.Close()
+
+	mgr := NewManager()
+	mgr.SetKDFIterations(10_000)
+	mgr.SetGitHubClient(NewGitHubClient(srvA.URL, srvA.URL, ""))
+
+	if err := mgr.LoginWithPAT(ctx, cfg, fgA.expectToken, "monkey", "peaceclaude-sync"); err != nil {
+		t.Fatalf("initial login failed: %v", err)
+	}
+	if err := mgr.UnlockVault(ctx, cfg, "vault-secret-pass", true); err != nil {
+		t.Fatalf("unlock vault failed: %v", err)
+	}
+	if st := mgr.Status(cfg); !st.VaultUnlocked || !st.Auth.VaultPersisted {
+		t.Fatalf("expected unlocked & persisted vault before reauth: %+v", st)
+	}
+
+	// Re-login as the SAME user & private repo -> MUST preserve vault key!
+	if err := mgr.LoginWithPAT(ctx, cfg, fgA.expectToken, "monkey", "peaceclaude-sync"); err != nil {
+		t.Fatalf("same-account reauth failed: %v", err)
+	}
+	if st := mgr.Status(cfg); !st.VaultUnlocked || !st.Auth.VaultPersisted {
+		t.Fatalf("expected vault key preserved after same-account reauth: %+v", st)
+	}
+
+	// Switch to a DIFFERENT user -> MUST drop vault key!
+	fgB, srvB := newFakeGitHub("other-user", true, true)
+	defer srvB.Close()
+	mgr.SetGitHubClient(NewGitHubClient(srvB.URL, srvB.URL, ""))
+	if err := mgr.LoginWithPAT(ctx, cfg, fgB.expectToken, "other-user", "peaceclaude-sync"); err != nil {
+		t.Fatalf("switch-account login failed: %v", err)
+	}
+	if st := mgr.Status(cfg); st.VaultUnlocked || st.Auth.VaultPersisted {
+		t.Fatalf("expected vault key cleared when switching accounts: %+v", st)
+	}
+}
+
+func TestParseExpirationHeaderAndDurability(t *testing.T) {
+	ts := parseGitHubExpirationHeader("2026-12-29 21:17:51 UTC")
+	if ts.Year() != 2026 || ts.Month() != 12 || ts.Day() != 29 || ts.Hour() != 21 || ts.Minute() != 17 {
+		t.Fatalf("unexpected parsed expiration: %v", ts)
+	}
+	if !parseGitHubExpirationHeader("None").IsZero() || !parseGitHubExpirationHeader("").IsZero() {
+		t.Fatal("expected zero time for None/empty expiration header")
+	}
+
+	aAuto := (&AuthState{Login: "u", AccessToken: "t", RefreshToken: "r", TokenExpiresAt: time.Now().Add(time.Hour)}).Redacted()
+	if aAuto.SessionDurability != "auto_refresh" || !aAuto.HasRefreshToken {
+		t.Fatalf("expected auto_refresh, got %+v", aAuto)
+	}
+	aLong := (&AuthState{Login: "u", AccessToken: "t"}).Redacted()
+	if aLong.SessionDurability != "long_lived" {
+		t.Fatalf("expected long_lived for non-expiring token, got %+v", aLong)
+	}
+	aLong30 := (&AuthState{Login: "u", AccessToken: "t", TokenExpiresAt: time.Now().Add(60 * 24 * time.Hour)}).Redacted()
+	if aLong30.SessionDurability != "long_lived" {
+		t.Fatalf("expected long_lived for 60d token, got %+v", aLong30)
+	}
+	aShort := (&AuthState{Login: "u", AccessToken: "t", TokenExpiresAt: time.Now().Add(6 * time.Hour)}).Redacted()
+	if aShort.SessionDurability != "short_lived" {
+		t.Fatalf("expected short_lived for 6h token, got %+v", aShort)
+	}
+}
+
+func TestFetchRemoteLeaseAndSummaryEgressMismatch(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PEACEGATE_HOME", home)
+	cfg := config.Default()
+
+	fg, srv := newFakeGitHub("monkey", true, true)
+	defer srv.Close()
+
+	mgr := NewManager()
+	mgr.SetGitHubClient(NewGitHubClient(srv.URL, srv.URL, ""))
+	if err := mgr.LoginWithPAT(context.Background(), cfg, fg.expectToken, "monkey", "peaceclaude-sync"); err != nil {
+		t.Fatalf("login failed: %v", err)
+	}
+
+	// Missing lease returns (nil, nil)
+	if l, err := mgr.FetchRemoteLease(context.Background(), cfg, "work"); err != nil || l != nil {
+		t.Fatalf("expected nil lease for 404, got lease=%+v err=%v", l, err)
+	}
+
+	// Present lease is decoded and cached in state.Leases
+	now := time.Now().UTC().Truncate(time.Second)
+	leaseBytes, _ := json.Marshal(ProfileLease{
+		Profile:    "work",
+		HostID:     "host-remote-99",
+		DeviceName: "Mac-Mini",
+		EgressIP:   "198.51.100.22",
+		ClaimedAt:  now,
+		UpdatedAt:  now,
+	})
+	fg.mu.Lock()
+	fg.files["locks/work.json"] = leaseBytes
+	fg.shas["locks/work.json"] = "sha-l1"
+	fg.mu.Unlock()
+
+	got, err := mgr.FetchRemoteLease(context.Background(), cfg, "work")
+	if err != nil || got == nil || got.HostID != "host-remote-99" || got.DeviceName != "Mac-Mini" {
+		t.Fatalf("unexpected fetched lease: %+v err=%v", got, err)
+	}
+	if cached := mgr.RemoteLeasesMap(); cached["work"].HostID != "host-remote-99" {
+		t.Fatalf("expected fetched lease cached, got %+v", cached)
+	}
+
+	// Summary surfaces EgressMismatch when EnvDiffs contains egress_ip_mismatch
+	mgr.mu.Lock()
+	mgr.state.EnvDiffs = []EnvDiffItem{{Severity: "warn", Code: "egress_ip_mismatch", Title: "ip drift"}}
+	mgr.mu.Unlock()
+	sum := mgr.Summary()
+	if !sum.EgressMismatch || sum.Conflicts != 1 {
+		t.Fatalf("expected EgressMismatch=true Conflicts=1, got %+v", sum)
+	}
+}

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 
 	"peaceclaude/internal/cloudsync"
 	"peaceclaude/internal/config"
+	"peaceclaude/internal/host"
+	"peaceclaude/internal/profile"
 )
 
 func newDaemonMockGitHub(login string, tok string) *httptest.Server {
@@ -266,5 +269,131 @@ func TestCloudSyncAPILifecycleAndCSRF(t *testing.T) {
 	}
 	if rr := doPost("/api/cloud/auth/device/cancel", map[string]any{}, "http://127.0.0.1:18899"); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"pending_flow":null`) && strings.Contains(rr.Body.String(), `"user_code":"WXYZ-5678"`) {
 		t.Fatalf("device cancel failed: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestDualMacAutoHandoffAndYieldNoPingPong(t *testing.T) {
+	home := filepath.Join(t.TempDir(), ".peaceclaude")
+	t.Setenv("PEACEGATE_HOME", home)
+	t.Setenv("PEACECLAUDE_NO_NOTIFY", "1")
+	t.Setenv("PEACECLAUDE_DISABLE_AUTO_PEACE", "1")
+	t.Setenv("PEACECLAUDE_DISABLE_KEYCHAIN", "1")
+
+	cfg := config.Default()
+	cfg.Listen.ControlPort = 18899
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	pWork, err := profile.Ensure(cfg, "work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pOther, err := profile.Ensure(cfg, "other", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ghSrv := newDaemonMockGitHub("monkey", "ghp_secret_dual_mac")
+	defer ghSrv.Close()
+
+	srv := New(cfg, "/bin/echo")
+	srv.cloudSync.SetKDFIterations(10_000)
+	srv.cloudSync.SetGitHubClient(cloudsync.NewGitHubClient(ghSrv.URL, ghSrv.URL, ""))
+	mux := srv.controlHandler()
+
+	post := func(path string, body any) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(b))
+		req.Host = "127.0.0.1:18899"
+		req.Header.Set("Origin", "http://127.0.0.1:18899")
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		return rr
+	}
+
+	if rr := post("/api/cloud/auth/pat", map[string]any{"token": "ghp_secret_dual_mac", "repo_name": "peaceclaude-sync"}); rr.Code != http.StatusOK {
+		t.Fatalf("pat login failed: %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Verify policy endpoint persists auto_handoff, auto_yield_on_remote_claim & sync_cli_creds_vault=false
+	if rr := post("/api/cloud/repo/setup", map[string]any{
+		"sync_cli_creds_vault":       false,
+		"auto_handoff":               true,
+		"auto_yield_on_remote_claim": true,
+	}); rr.Code != http.StatusOK {
+		t.Fatalf("repo/setup failed: %d %s", rr.Code, rr.Body.String())
+	}
+	snap := srv.configSnapshot()
+	if snap.CloudSync.ShouldSyncCLICredsVault() || !snap.CloudSync.ShouldAutoHandoff() || !snap.CloudSync.ShouldAutoYieldOnRemoteClaim() {
+		t.Fatalf("unexpected persisted policy: %+v", snap.CloudSync)
+	}
+
+	var mu sync.Mutex
+	var stoppedPIDs []string
+	srv.inspectDesktopFn = func(_ *config.Config) host.DesktopInspectReport {
+		return host.DesktopInspectReport{
+			RunningCount: 2,
+			Processes: []host.DesktopProcAudit{
+				{PID: "111", RawCommand: "Claude --user-data-dir=" + pWork.DesktopDir},
+				{PID: "222", RawCommand: "Claude --user-data-dir=" + pOther.DesktopDir},
+			},
+		}
+	}
+	srv.stopPIDsFn = func(pids []string, _ time.Duration) int {
+		mu.Lock()
+		stoppedPIDs = append(stoppedPIDs, pids...)
+		mu.Unlock()
+		return len(pids)
+	}
+
+	now := time.Now().UTC()
+	srv.recordDesktopLaunched("work", now.Add(-60*time.Second))
+	srv.recordDesktopLaunched("other", now.Add(-60*time.Second))
+
+	// Negative 1: remote lease older than localLaunch + 15s grace -> MUST NOT yield (anti ping-pong)
+	staleLeases := map[string]cloudsync.ProfileLease{
+		"work": {
+			Profile:    "work",
+			HostID:     "host-other-mac",
+			DeviceName: "Mac-Mini",
+			UpdatedAt:  now.Add(-55 * time.Second), // only +5s after local launch
+		},
+	}
+	if n := srv.checkAndYieldHandoffLeases(context.Background(), &snap, staleLeases, false); n != 0 {
+		t.Fatalf("must not yield to stale lease, got stopped=%d", n)
+	}
+
+	// Negative 2: auto_yield_on_remote_claim = false -> MUST NOT yield even to newer lease
+	falseVal := false
+	snapOff := snap
+	snapOff.CloudSync.AutoYieldOnRemoteClaim = &falseVal
+	freshLeases := map[string]cloudsync.ProfileLease{
+		"work": {
+			Profile:    "work",
+			HostID:     "host-other-mac",
+			DeviceName: "Mac-Mini",
+			UpdatedAt:  now.Add(-10 * time.Second), // +50s after local launch
+		},
+	}
+	if n := srv.checkAndYieldHandoffLeases(context.Background(), &snapOff, freshLeases, false); n != 0 {
+		t.Fatalf("must not yield when disabled, got stopped=%d", n)
+	}
+
+	// Positive: newer remote claim on "work" gracefully yields ONLY PID 111 and leaves "other" (222) untouched
+	if n := srv.checkAndYieldHandoffLeases(context.Background(), &snap, freshLeases, false); n != 1 {
+		t.Fatalf("expected 1 yielded PID, got %d", n)
+	}
+	mu.Lock()
+	gotStopped := append([]string(nil), stoppedPIDs...)
+	mu.Unlock()
+	if len(gotStopped) != 1 || gotStopped[0] != "111" {
+		t.Fatalf("expected only PID 111 stopped, got %+v", gotStopped)
+	}
+	srv.handoffMu.Lock()
+	ev := srv.lastYieldEvent
+	srv.handoffMu.Unlock()
+	if ev == nil || ev.Profile != "work" || ev.TakenByDevice != "Mac-Mini" {
+		t.Fatalf("expected lastYieldEvent recorded, got %+v", ev)
 	}
 }

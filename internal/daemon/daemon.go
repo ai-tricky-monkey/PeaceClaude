@@ -103,6 +103,12 @@ type Server struct {
 	cloudSync        *cloudsync.Manager
 	routerHist       *host.RouteHistory
 
+	handoffMu        sync.Mutex
+	desktopLaunchAt  map[string]time.Time
+	lastYieldEvent   *HandoffYieldEvent
+	inspectDesktopFn func(*config.Config) host.DesktopInspectReport
+	stopPIDsFn       func([]string, time.Duration) int
+
 	tempGuardMu       sync.Mutex
 	tempGuard         tempAuthGuard
 	setPACFn          func(cfg *config.Config, enabled bool) error
@@ -155,9 +161,10 @@ func New(cfg *config.Config, selfBin string) *Server {
 		bgCancel:   bgCancel,
 		doneCh:     make(chan struct{}),
 		usageCache: make(map[string]profile.UsageSnapshot),
-		remoteMgr:  remote.NewManager(),
-		cloudSync:  cloudsync.NewManager(),
-		routerHist: host.NewRouteHistory(),
+		remoteMgr:       remote.NewManager(),
+		cloudSync:       cloudsync.NewManager(),
+		routerHist:      host.NewRouteHistory(),
+		desktopLaunchAt: make(map[string]time.Time),
 	}
 
 	gate.SetOnStateChange(func(open bool, reason string, res egress.ProbeResult) {

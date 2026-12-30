@@ -1083,7 +1083,7 @@ func (s *Server) handleProfileUse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	if s.cloudSync != nil && next.CloudSync.ShouldAutoSync() && s.cloudSync.Summary().LoggedIn {
+	if s.cloudSync != nil && next.CloudSync.ShouldAutoHandoff() && s.cloudSync.Summary().LoggedIn {
 		s.goBG(func(bgCtx context.Context) {
 			cfgCopy := s.configSnapshot()
 			cctx, cancel := context.WithTimeout(bgCtx, 25*time.Second)
@@ -1532,6 +1532,18 @@ func (s *Server) handleLaunchDesktop(w http.ResponseWriter, r *http.Request) {
 	if body.KeepOthers != nil {
 		exclusive = !*body.KeepOthers
 	}
+	handoffFrom := ""
+	if s.cloudSync != nil && targetProfile != "" {
+		if leases := s.cloudSync.RemoteLeasesMap(); leases != nil {
+			localHostID := cloudsync.EnsureHostID()
+			if l, ok := leases[targetProfile]; ok && l.HostID != "" && l.HostID != localHostID {
+				handoffFrom = l.DeviceName
+				if handoffFrom == "" {
+					handoffFrom = l.HostID
+				}
+			}
+		}
+	}
 	spec, pid, stoppedOthers, err := launcher.LaunchDesktopWithOptions(r.Context(), &cfg, s.selfBin, body.Profile, launcher.DesktopLaunchOptions{
 		ExclusiveSwitch: exclusive,
 	})
@@ -1540,6 +1552,16 @@ func (s *Server) handleLaunchDesktop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile.TouchLastUsed(spec.Profile)
+	s.recordDesktopLaunched(spec.Profile, time.Now().UTC())
+	if s.cloudSync != nil && cfg.CloudSync.ShouldAutoHandoff() && s.cloudSync.Summary().LoggedIn {
+		profCopy := spec.Profile
+		s.goBG(func(bgCtx context.Context) {
+			cfgCopy := s.configSnapshot()
+			cctx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
+			defer cancel()
+			_, _ = s.cloudSync.ClaimLease(cctx, &cfgCopy, profCopy, s.gate.Snapshot().LastGood.EgressIP)
+		})
+	}
 	var syncResults []integrations.ApplyResult
 	if switched {
 		syncResults = s.syncWorkbenchesAfterSwitch()
@@ -1550,6 +1572,9 @@ func (s *Server) handleLaunchDesktop(w http.ResponseWriter, r *http.Request) {
 		"profile":        spec.Profile,
 		"data_dir":       spec.DataDir,
 		"stopped_others": stoppedOthers,
+	}
+	if handoffFrom != "" {
+		resp["handoff_from"] = handoffFrom
 	}
 	if switched {
 		resp["sync_results"] = syncResults
@@ -1582,6 +1607,15 @@ func (s *Server) handleLaunchBrowser(w http.ResponseWriter, r *http.Request) {
 		profName = cfg.ActiveProfile
 	}
 	profile.TouchLastUsed(profName)
+	if s.cloudSync != nil && cfg.CloudSync.ShouldAutoHandoff() && s.cloudSync.Summary().LoggedIn {
+		profCopy := profName
+		s.goBG(func(bgCtx context.Context) {
+			cfgCopy := s.configSnapshot()
+			cctx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
+			defer cancel()
+			_, _ = s.cloudSync.ClaimLease(cctx, &cfgCopy, profCopy, s.gate.Snapshot().LastGood.EgressIP)
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":             true,
 		"browser":        launchRes.Browser,

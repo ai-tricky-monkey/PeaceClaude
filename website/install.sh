@@ -11,7 +11,7 @@ trim_ws() {
   printf '%s' "$v"
 }
 
-FALLBACK_VER="v0.5.1"
+FALLBACK_VER="v0.5.2"
 RAW_VER=""
 DRY_RUN=0
 if [[ -n "${PEACECLAUDE_VERSION+x}" ]]; then
@@ -36,7 +36,7 @@ validate_version_str() {
     exit 1
   fi
   if [[ "$v" == -* || "$v" == *..* || ! "$v" =~ $ALLOW_CHARS || ! "$v" =~ $VER_REGEX ]]; then
-    echo "Error: invalid version '${v}' (allowed: [0-9A-Za-z._-]+, no leading '-', no '..', expected semantic version such as 0.5.1 or v0.5.1)" >&2
+    echo "Error: invalid version '${v}' (allowed: [0-9A-Za-z._-]+, no leading '-', no '..', expected semantic version such as 0.5.2 or v0.5.2)" >&2
     exit 1
   fi
 }

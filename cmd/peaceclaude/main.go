@@ -227,6 +227,30 @@ func cmdCLI(args []string) error {
 		passthrough = append(passthrough, args[i:]...)
 		break
 	}
+	if !dryRun && cfg.CloudSync.ShouldAutoHandoff() {
+		effProf := strings.TrimSpace(profName)
+		if effProf == "" {
+			effProf = cfg.ActiveProfile
+		}
+		ctrlPort := cfg.Listen.ControlPort
+		if ctrlPort > 0 && effProf != "" {
+			go func() {
+				b, _ := json.Marshal(map[string]string{"profile": effProf})
+				urlStr := fmt.Sprintf("http://127.0.0.1:%d/api/cloud/lease/claim", ctrlPort)
+				req, rErr := http.NewRequest(http.MethodPost, urlStr, bytes.NewReader(b))
+				if rErr != nil {
+					return
+				}
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Origin", fmt.Sprintf("http://127.0.0.1:%d", ctrlPort))
+				cli := &http.Client{Timeout: 600 * time.Millisecond}
+				resp, dErr := cli.Do(req)
+				if dErr == nil && resp != nil {
+					_ = resp.Body.Close()
+				}
+			}()
+		}
+	}
 	return launcher.LaunchCLI(context.Background(), cfg, selfBinary(), profName, passthrough, dryRun)
 }
 

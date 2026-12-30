@@ -3636,6 +3636,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   flex: 1 1 280px;
 }
 .prod-acc-avatar {
+  position: relative;
+  overflow: hidden;
   flex: 0 0 42px;
   width: 42px;
   height: 42px;
@@ -3646,6 +3648,18 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   font-size: 18px;
   font-weight: 700;
   border: 1px solid var(--border-strong);
+}
+.prod-acc-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+}
+.prod-acc-avatar-img.loaded {
+  opacity: 1;
 }
 .prod-acc-avatar.sm {
   flex: 0 0 34px;
@@ -4337,6 +4351,38 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   flex-direction: column;
   gap: 6px;
 }
+.cloud-upgrade-session-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cloud-reauth-drawer {
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cloud-inplace-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-inplace-row > select,
+.cloud-inplace-row > input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  font-size: 12.5px;
+}
+.cloud-inplace-row > button {
+  flex-shrink: 0;
+}
 .cloud-user-code {
   font-size: 20px;
   letter-spacing: 0.14em;
@@ -4357,6 +4403,31 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.cloud-tip-banner {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-control);
+  border: 1px solid rgba(245, 184, 73, 0.35);
+  background: var(--amber-soft);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cloud-tip-banner > button {
+  flex-shrink: 0;
+}
+.cloud-tip-banner.is-info {
+  margin-top: 0;
+  margin-bottom: 12px;
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-sec);
 }
 .cloud-diffs-list {
   display: flex;

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -17,6 +18,142 @@ import (
 	"peaceclaude/internal/launcher"
 	"peaceclaude/internal/profile"
 )
+
+type HandoffYieldEvent struct {
+	Profile       string    `json:"profile"`
+	TakenByDevice string    `json:"taken_by_device"`
+	TakenByHostID string    `json:"taken_by_host_id"`
+	StoppedPIDs   int       `json:"stopped_pids"`
+	At            time.Time `json:"at"`
+}
+
+func (s *Server) recordDesktopLaunched(profName string, at time.Time) {
+	if strings.TrimSpace(profName) == "" {
+		return
+	}
+	s.handoffMu.Lock()
+	if s.desktopLaunchAt == nil {
+		s.desktopLaunchAt = make(map[string]time.Time)
+	}
+	s.desktopLaunchAt[profName] = at.UTC()
+	s.handoffMu.Unlock()
+}
+
+func (s *Server) cloudStatusWithHandoff(cfg *config.Config) any {
+	st := s.cloudSync.Status(cfg)
+	s.handoffMu.Lock()
+	var ev *HandoffYieldEvent
+	if s.lastYieldEvent != nil {
+		cp := *s.lastYieldEvent
+		ev = &cp
+	}
+	s.handoffMu.Unlock()
+	return struct {
+		cloudsync.CloudStatus
+		LastYieldEvent *HandoffYieldEvent `json:"last_yield_event,omitempty"`
+	}{
+		CloudStatus:    st,
+		LastYieldEvent: ev,
+	}
+}
+
+// checkAndYieldHandoffLeases gracefully closes any local isolated Claude Desktop instance
+// whose profile lease was actively claimed by another Mac AFTER this local instance started.
+func (s *Server) checkAndYieldHandoffLeases(ctx context.Context, cfg *config.Config, remoteLeases map[string]cloudsync.ProfileLease, fetchRemote bool) int {
+	if cfg == nil || s.cloudSync == nil || !cfg.CloudSync.ShouldAutoYieldOnRemoteClaim() {
+		return 0
+	}
+	st := s.cloudSync.Status(cfg)
+	if !st.Auth.LoggedIn || strings.TrimSpace(st.LastError) != "" {
+		return 0
+	}
+	inspectFn := s.inspectDesktopFn
+	if inspectFn == nil {
+		inspectFn = host.InspectRunningDesktop
+	}
+	stopFn := s.stopPIDsFn
+	if stopFn == nil {
+		stopFn = launcher.TerminatePIDs
+	}
+
+	rep := inspectFn(cfg)
+	list, err := profile.List(cfg)
+	if err != nil || len(list) == 0 {
+		return 0
+	}
+	localHostID := cloudsync.EnsureHostID()
+	now := time.Now().UTC()
+	yielded := 0
+
+	for _, p := range list {
+		pids := findRunningPIDsForProfile(rep, p)
+		if len(pids) == 0 {
+			continue
+		}
+		s.handoffMu.Lock()
+		if s.desktopLaunchAt == nil {
+			s.desktopLaunchAt = make(map[string]time.Time)
+		}
+		localSince, ok := s.desktopLaunchAt[p.Name]
+		if !ok {
+			localSince = now
+			s.desktopLaunchAt[p.Name] = now
+		}
+		s.handoffMu.Unlock()
+
+		var lease *cloudsync.ProfileLease
+		if fetchRemote {
+			lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			fetched, ferr := s.cloudSync.FetchRemoteLease(lctx, cfg, p.Name)
+			cancel()
+			if ferr != nil {
+				log.Printf("[cloud-handoff] fetch remote lease for %s failed: %v", p.Name, ferr)
+				continue
+			}
+			lease = fetched
+		} else if remoteLeases != nil {
+			if l, exists := remoteLeases[p.Name]; exists {
+				cp := l
+				lease = &cp
+			}
+		}
+
+		// Four safety guards against false yields & ping-pong loops:
+		// 1) different host ID, 2) fresh lease (<=24h), 3) strictly newer than local launch (+15s grace), 4) live PIDs.
+		if lease == nil || lease.HostID == "" || lease.HostID == localHostID {
+			continue
+		}
+		if now.Sub(lease.UpdatedAt) > 24*time.Hour {
+			continue
+		}
+		if !lease.UpdatedAt.After(localSince.Add(15 * time.Second)) {
+			continue
+		}
+
+		stopped := stopFn(pids, 4*time.Second)
+		if stopped <= 0 {
+			continue
+		}
+		yielded += stopped
+		ev := &HandoffYieldEvent{
+			Profile:       p.Name,
+			TakenByDevice: lease.DeviceName,
+			TakenByHostID: lease.HostID,
+			StoppedPIDs:   stopped,
+			At:            now,
+		}
+		s.handoffMu.Lock()
+		delete(s.desktopLaunchAt, p.Name)
+		s.lastYieldEvent = ev
+		s.handoffMu.Unlock()
+		log.Printf("[cloud-handoff] yielded profile %s (stopped %d PIDs) to remote device %s (%s)", p.Name, stopped, lease.DeviceName, lease.HostID)
+		s.notifyMacOS(
+			"PeaceClaude 双机接力已自动让出",
+			fmt.Sprintf("账号 %s 已由 %s 接管，本机同账号窗口已静默退出防并发", p.Name, lease.DeviceName),
+		)
+	}
+	return yielded
+}
 
 func (s *Server) buildCloudEnvInput(cfg *config.Config) cloudsync.EnvInput {
 	cliBin, _ := host.FindRealClaudeCLI(cfg)
@@ -104,25 +241,49 @@ func (s *Server) cloudSyncLoop(ctx context.Context) {
 		return
 	case <-initTimer.C:
 	}
-	for {
+	syncTick := time.NewTicker(time.Duration(s.configSnapshot().CloudSync.EffectiveIntervalSec()) * time.Second)
+	leaseTick := time.NewTicker(60 * time.Second)
+	defer syncTick.Stop()
+	defer leaseTick.Stop()
+
+	runFullSync := func() {
 		cfg := s.configSnapshot()
-		if s.cloudSync != nil && cfg.CloudSync.ShouldAutoSync() && s.cloudSync.Summary().LoggedIn {
-			sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			rep, err := s.cloudSync.SyncNow(sctx, &cfg, s.buildCloudEnvInput(&cfg), cloudsync.SyncOptions{Direction: "both"})
-			cancel()
-			if err != nil {
-				log.Printf("[cloud-sync] background sync warning: %v", err)
-			} else if rep != nil && rep.UpstreamConfig != nil {
-				s.applySyncedUpstream(rep.UpstreamConfig)
-			}
+		if s.cloudSync == nil || !s.cloudSync.Summary().LoggedIn {
+			return
 		}
-		wait := time.Duration(cfg.CloudSync.EffectiveIntervalSec()) * time.Second
-		timer := time.NewTimer(wait)
+		fctx, fcancel := context.WithTimeout(ctx, 15*time.Second)
+		if ferr := s.cloudSync.EnsureFreshSession(fctx, &cfg); ferr != nil {
+			log.Printf("[cloud-sync] session refresh warning: %v", ferr)
+		}
+		fcancel()
+		if !cfg.CloudSync.ShouldAutoSync() {
+			return
+		}
+		sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		rep, err := s.cloudSync.SyncNow(sctx, &cfg, s.buildCloudEnvInput(&cfg), cloudsync.SyncOptions{Direction: "both"})
+		cancel()
+		if err != nil {
+			log.Printf("[cloud-sync] background sync warning: %v", err)
+			return
+		}
+		if rep != nil && rep.UpstreamConfig != nil {
+			s.applySyncedUpstream(rep.UpstreamConfig)
+		}
+		s.checkAndYieldHandoffLeases(ctx, &cfg, s.cloudSync.RemoteLeasesMap(), false)
+	}
+
+	runFullSync()
+	for {
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return
-		case <-timer.C:
+		case <-syncTick.C:
+			runFullSync()
+		case <-leaseTick.C:
+			cfg := s.configSnapshot()
+			if s.cloudSync != nil && cfg.CloudSync.ShouldAutoYieldOnRemoteClaim() && s.cloudSync.Summary().LoggedIn {
+				s.checkAndYieldHandoffLeases(ctx, &cfg, nil, true)
+			}
 		}
 	}
 }
@@ -133,7 +294,7 @@ func (s *Server) handleCloudStatus(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "cloud sync manager unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, s.cloudSync.Status(&cfg))
+	writeJSON(w, http.StatusOK, s.cloudStatusWithHandoff(&cfg))
 }
 
 func isAllowedGitHubDeviceURL(raw string) bool {
@@ -293,6 +454,7 @@ func (s *Server) handleCloudDeviceCancel(w http.ResponseWriter, _ *http.Request)
 
 func (s *Server) handleCloudLoginGHCLI(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Account    string `json:"account"`
 		RepoOwner  string `json:"repo_owner"`
 		RepoName   string `json:"repo_name"`
 		DeviceName string `json:"device_name"`
@@ -302,7 +464,7 @@ func (s *Server) handleCloudLoginGHCLI(w http.ResponseWriter, r *http.Request) {
 	cfg := s.configSnapshot()
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	if err := s.cloudSync.LoginWithGHCLI(ctx, &cfg, body.RepoOwner, body.RepoName); err != nil {
+	if err := s.cloudSync.LoginWithGHCLIAccount(ctx, &cfg, body.Account, body.RepoOwner, body.RepoName); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -392,6 +554,8 @@ func (s *Server) handleCloudRepoSetup(w http.ResponseWriter, r *http.Request) {
 		CLICreds   *bool  `json:"sync_cli_creds_vault"`
 		Rules      *bool  `json:"sync_shared_rules"`
 		UseProxy   *bool  `json:"use_proxy_for_github"`
+		AutoHandoff *bool `json:"auto_handoff"`
+		AutoYield  *bool  `json:"auto_yield_on_remote_claim"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -417,6 +581,12 @@ func (s *Server) handleCloudRepoSetup(w http.ResponseWriter, r *http.Request) {
 	if body.UseProxy != nil {
 		next.CloudSync.UseProxyForGitHub = body.UseProxy
 	}
+	if body.AutoHandoff != nil {
+		next.CloudSync.AutoHandoff = body.AutoHandoff
+	}
+	if body.AutoYield != nil {
+		next.CloudSync.AutoYieldOnRemoteClaim = body.AutoYield
+	}
 	if s.saveConfig(&next) == nil {
 		s.swapConfigLocked(next)
 	}
@@ -433,7 +603,7 @@ func (s *Server) handleCloudRepoSetup(w http.ResponseWriter, r *http.Request) {
 		s.markCloudEnabled()
 		cfg = s.configSnapshot()
 	}
-	writeJSON(w, http.StatusOK, s.cloudSync.Status(&cfg))
+	writeJSON(w, http.StatusOK, s.cloudStatusWithHandoff(&cfg))
 }
 
 func (s *Server) handleCloudVaultUnlock(w http.ResponseWriter, r *http.Request) {
@@ -488,7 +658,7 @@ func (s *Server) handleCloudSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"report":           rep,
 		"upstream_applied": upstreamApplied,
-		"status":           s.cloudSync.Status(&cfg),
+		"status":           s.cloudStatusWithHandoff(&cfg),
 	})
 }
 

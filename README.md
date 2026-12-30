@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.5.1-E57A54?style=flat-square" alt="Version v0.5.1" />
+  <img src="https://img.shields.io/badge/version-v0.5.2-E57A54?style=flat-square" alt="Version v0.5.2" />
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/footprint-~18MB%20RAM%20%7C%200%20VM-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/browser%20risk-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -35,7 +35,14 @@
 <tr>
 <td width="46%" valign="middle">
 
-### One-Stop AI Product Download &amp; Setup Center (New in v0.5.0)
+### Multi-Product Account Identity, 180-Day Cloud Auth &amp; Zero-Friction Dual-Mac Handoff (New in v0.5.2)
+
+- **Multi-Product Account Center &amp; Local Read-Only Identity Parsing**: Click any matrix card (**Claude** / **GPT·Codex** / **Antigravity** / **Cursor** / **Gemini CLI**) to view its isolated account list and product details. Purely offline, zero-network read-only parsing extracts real display names, emails, subscription tiers (`Pro` / `Ultra` / `Google AI Ultra 5x`), auth methods, and Cursor privacy mode **without ever touching tokens, keys, or cookies**. Antigravity resolves across `app_storage.json`, `token_usage_archive_v2.json`, and `state.vscdb` strictly by recency and merges complementary fields only for the same email — eliminating stale cross-account leaks.
+- **180-Day Rolling GitHub Auth &amp; Zero-Reprompt E2EE Vault**: Supports full GitHub Device Flow `refresh_token` rotation (proactive 30-minute renewal, transparent 401 retry, atomic `0600` persistence, no `client_secret`). Re-authenticating in-place — or selecting a specific local `gh` CLI account (`gh auth token --user &lt;login&gt;`, free from 8-hour OAuth expiry) or long-lived PAT — verifies the remote canary and preserves your persisted E2EE derived key so you never have to re-type your sync passphrase on the same account/repo.
+- **Zero-Friction Dual-Mac Relay &amp; Auto-Yield**: Launching isolated Claude Desktop, isolated browser, or `peaceclaude cli` silently claims the profile lease in the background (zero blocking modals). A lightweight 60-second lease watcher gracefully yields forgotten duplicate Desktop windows on the previous Mac under 4 anti-ping-pong safety guards. Includes a 1-click **"Dual-Mac Independent CLI"** preset to avoid refresh-token collisions and a global top bar alert for cross-device egress IP drift.
+- **Daily Cockpit Ergonomics**: Configured users open straight to **Accounts**, completed 4/4 onboarding checklists auto-collapse into a single compact bar, the **`⌘K` command palette** jumps to any account/product/page in keystrokes, and in-app release notes render clean rich Markdown.
+
+### One-Stop AI Product Download &amp; Setup Center (v0.5.0)
 
 - **Install &amp; configure Claude, GPT·Codex, Antigravity &amp; Cursor in one place**: No more hunting down installers across four vendor sites. Select the AI products you want, keep or uncheck individual steps, and watch live step-by-step progress with real-time download MB/%, elapsed time, and automatic skip for already-installed apps.
 - **Official signed sources only (zero patching)**: Verifies HTTPS host/path whitelists, optional SHA-256 digests, and macOS Apple `TeamIdentifier` signatures (`Q6L2SF6YDW` / `2DC432GLL2` / `EQHXZ8M8AV` / `VDXQ22DGB9`) before moving `.app` bundles into `/Applications`. Automatically installs `claude` / `codex` CLIs to `~/.local`, enables provider packs, initializes isolation folders, applies recommended privacy switches, wires installed Orca/T3 Code workbenches, and sets up smart browser routing.
@@ -175,7 +182,7 @@ Zero-dependency embedded Go Web UI (`http://127.0.0.1:18899`) + native macOS app
 **Also in the box:**
 
 - **~18 MB RAM &amp; &lt; 0.2s Cold Launch**: single zero-dependency Go daemon + native SwiftUI macOS/iOS apps — 340× lighter than a 6 GB Linux VM.
-- **Zero-Backend GitHub Private-Repo E2EE Sync (`#cloud`)**: sync isolated profile metadata, application-layer IDs, and multi-device environment radar to your own **private** GitHub repository (public repos hard-rejected). Upstream credentials and CLI OAuth secrets are encrypted locally with `PBKDF2-SHA256 (600,000)` + `AES-256-GCM`; Desktop/browser Cookies never leave the device.
+- **Zero-Backend GitHub Private-Repo E2EE Sync (`#cloud`)**: sync isolated profile metadata, application-layer IDs, and multi-device environment radar to your own **private** GitHub repository (public repos hard-rejected) with **180-day rolling `refresh_token` auto-renewal**, multi-account `gh` import, in-place re-auth that preserves your E2EE derived key, and **zero-friction dual-Mac auto-handoff / auto-yield**. Upstream credentials and optional CLI OAuth secrets are encrypted locally with `PBKDF2-SHA256 (600,000)` + `AES-256-GCM`; Desktop/browser Cookies never leave the device.
 - **Enterprise VPN Coexistence (`IP_BOUND_IF`)**: zero TUN hijacking; static egress probes and protected AI streams bind directly to your physical interface alongside corporate VPNs (e.g., CorpLink).
 - **Zero Patching, Original Signatures Intact**: never modifies `app.asar`, never injects plugins, and never installs MITM root certificates — preserving Anthropic's official `Q6L2SF6YDW` code signature end-to-end.
 - **Smart Desktop PAC (`desktop_proxy_mode: "pac"`)**: Claude Desktop opens internal corporate SSO, private CDNs, and `localhost` `DIRECT` while keeping AI APIs and telemetry strictly inside your static gate.
@@ -235,10 +242,10 @@ flowchart LR
 
 ### Desktop — macOS, Windows, Ubuntu Linux
 
-Grab builds from [**GitHub Releases (`v0.5.1`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
+Grab builds from [**GitHub Releases (`v0.5.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) or run our offline-friendly installers:
 
 - **macOS Universal (Apple Silicon &amp; Intel — Zero Go Required)**:
-  - **DMG ([`PeaceClaude-v0.5.1-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
+  - **DMG ([`PeaceClaude-v0.5.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-macos-universal.dmg))**: drag **`PeaceClaude.app`** to `Applications`, then double-click **`Install-PeaceClaude-CLI.command`** to install `peaceclaude` (aliases `pclaude` / `peacegate` / `pgate`) and arm the LaunchAgent.
   - **One-liner (auto-resolves latest official release)**:
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -247,8 +254,8 @@ Grab builds from [**GitHub Releases (`v0.5.1`)**](https://github.com/ai-tricky-m
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.5.1-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-windows-amd64.zip) and run `peaceclaude.exe service install`.
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.5.1-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.1/PeaceClaude-v0.5.1-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
+- **Windows 10 / 11 (`amd64` / `arm64`)**: download [`PeaceClaude-v0.5.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-windows-amd64.zip) and run `peaceclaude.exe service install`.
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**: install [`PeaceClaude-v0.5.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-ubuntu-amd64.deb) via `sudo apt-get install -y` and run `peaceclaude service install`.
 - **Build from Source (Go 1.25+)**:
   ```bash
   chmod +x ./install.sh && ./install.sh

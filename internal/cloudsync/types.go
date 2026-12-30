@@ -24,8 +24,13 @@ type AuthState struct {
 	DisplayName    string    `json:"display_name,omitempty"`
 	AvatarURL      string    `json:"avatar_url,omitempty"`
 	Email          string    `json:"email,omitempty"`
-	AccessToken    string    `json:"access_token"`
-	RepoOwner      string    `json:"repo_owner"`
+	AccessToken           string    `json:"access_token"`
+	ClientID              string    `json:"client_id,omitempty"`
+	RefreshToken          string    `json:"refresh_token,omitempty"`
+	TokenExpiresAt        time.Time `json:"token_expires_at,omitempty"`
+	RefreshTokenExpiresAt time.Time `json:"refresh_token_expires_at,omitempty"`
+	GHAccount             string    `json:"gh_account,omitempty"`
+	RepoOwner             string    `json:"repo_owner"`
 	RepoName       string    `json:"repo_name"`
 	RepoPrivate    bool      `json:"repo_private"`
 	RepoHTMLURL    string    `json:"repo_html_url,omitempty"`
@@ -50,30 +55,46 @@ type RedactedAuth struct {
 	RepoName       string    `json:"repo_name,omitempty"`
 	RepoPrivate    bool      `json:"repo_private"`
 	RepoHTMLURL    string    `json:"repo_html_url,omitempty"`
-	Branch         string    `json:"branch,omitempty"`
-	VaultPersisted bool      `json:"vault_persisted"`
-	LoggedInAt     time.Time `json:"logged_in_at,omitempty"`
+	Branch                string    `json:"branch,omitempty"`
+	VaultPersisted        bool      `json:"vault_persisted"`
+	LoggedInAt            time.Time `json:"logged_in_at,omitempty"`
+	HasRefreshToken       bool      `json:"has_refresh_token"`
+	TokenExpiresAt        time.Time `json:"token_expires_at,omitempty"`
+	RefreshTokenExpiresAt time.Time `json:"refresh_token_expires_at,omitempty"`
+	SessionDurability     string    `json:"session_durability,omitempty"` // "auto_refresh" | "long_lived" | "short_lived"
+	GHAccount             string    `json:"gh_account,omitempty"`
 }
 
 func (a *AuthState) Redacted() RedactedAuth {
 	if a == nil || a.AccessToken == "" || a.Login == "" {
 		return RedactedAuth{LoggedIn: false}
 	}
+	durability := "long_lived"
+	if a.RefreshToken != "" {
+		durability = "auto_refresh"
+	} else if !a.TokenExpiresAt.IsZero() && time.Until(a.TokenExpiresAt) < 30*24*time.Hour {
+		durability = "short_lived"
+	}
 	return RedactedAuth{
-		LoggedIn:       true,
-		Provider:       a.Provider,
-		AuthMethod:     a.AuthMethod,
-		Login:          a.Login,
-		DisplayName:    a.DisplayName,
-		AvatarURL:      a.AvatarURL,
-		Email:          a.Email,
-		RepoOwner:      a.RepoOwner,
-		RepoName:       a.RepoName,
-		RepoPrivate:    a.RepoPrivate,
-		RepoHTMLURL:    a.RepoHTMLURL,
-		Branch:         a.Branch,
-		VaultPersisted: a.VaultPersisted,
-		LoggedInAt:     a.LoggedInAt,
+		LoggedIn:              true,
+		Provider:              a.Provider,
+		AuthMethod:            a.AuthMethod,
+		Login:                 a.Login,
+		DisplayName:           a.DisplayName,
+		AvatarURL:             a.AvatarURL,
+		Email:                 a.Email,
+		RepoOwner:             a.RepoOwner,
+		RepoName:              a.RepoName,
+		RepoPrivate:           a.RepoPrivate,
+		RepoHTMLURL:           a.RepoHTMLURL,
+		Branch:                a.Branch,
+		VaultPersisted:        a.VaultPersisted,
+		LoggedInAt:            a.LoggedInAt,
+		HasRefreshToken:       a.RefreshToken != "",
+		TokenExpiresAt:        a.TokenExpiresAt,
+		RefreshTokenExpiresAt: a.RefreshTokenExpiresAt,
+		SessionDurability:     durability,
+		GHAccount:             a.GHAccount,
 	}
 }
 
@@ -235,6 +256,7 @@ type CloudStatus struct {
 	VaultHasCanary  bool                   `json:"vault_has_canary"`
 	Syncing         bool                   `json:"syncing"`
 	GHCLIAvailable  bool                   `json:"gh_cli_available"`
+	GHAccounts      []string               `json:"gh_accounts,omitempty"`
 	LastSyncAt      time.Time              `json:"last_sync_at,omitempty"`
 	LastError       string                 `json:"last_error,omitempty"`
 	Devices         []DeviceSnapshot       `json:"devices"`
@@ -251,8 +273,9 @@ type CloudSummary struct {
 	Login         string    `json:"login,omitempty"`
 	RepoFullName  string    `json:"repo_full_name,omitempty"`
 	VaultUnlocked bool      `json:"vault_unlocked"`
-	DevicesCount  int       `json:"devices_count"`
-	Conflicts     int       `json:"conflicts"`
-	LastSyncAt    time.Time `json:"last_sync_at,omitempty"`
-	LastError     string    `json:"last_error,omitempty"`
+	DevicesCount   int       `json:"devices_count"`
+	Conflicts      int       `json:"conflicts"`
+	EgressMismatch bool      `json:"egress_mismatch,omitempty"`
+	LastSyncAt     time.Time `json:"last_sync_at,omitempty"`
+	LastError      string    `json:"last_error,omitempty"`
 }

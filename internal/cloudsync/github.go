@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os/exec"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -25,10 +26,11 @@ const (
 )
 
 type GitHubUser struct {
-	Login     string `json:"login"`
-	Name      string `json:"name"`
-	AvatarURL string `json:"avatar_url"`
-	Email     string `json:"email"`
+	Login          string    `json:"login"`
+	Name           string    `json:"name"`
+	AvatarURL      string    `json:"avatar_url"`
+	Email          string    `json:"email"`
+	TokenExpiresAt time.Time `json:"-"`
 }
 
 type GitHubRepo struct {
@@ -64,12 +66,15 @@ type DeviceCodeResp struct {
 }
 
 type DeviceTokenResp struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	Scope       string `json:"scope"`
-	Interval    int    `json:"interval"`
-	Error       string `json:"error"`
-	ErrorDesc   string `json:"error_description"`
+	AccessToken           string `json:"access_token"`
+	TokenType             string `json:"token_type"`
+	Scope                 string `json:"scope"`
+	Interval              int    `json:"interval"`
+	ExpiresIn             int    `json:"expires_in"`
+	RefreshToken          string `json:"refresh_token"`
+	RefreshTokenExpiresIn int    `json:"refresh_token_expires_in"`
+	Error                 string `json:"error"`
+	ErrorDesc             string `json:"error_description"`
 }
 
 // GitHubClient talks to GitHub REST API and OAuth Device Flow endpoints.
@@ -224,16 +229,97 @@ func (c *GitHubClient) PollDeviceFlow(ctx context.Context, clientID, deviceCode 
 	return &out, nil
 }
 
+// RefreshDeviceToken exchanges a GitHub Device Flow refresh token for a new token pair.
+// client_secret is intentionally omitted per GitHub's Device Flow public-client specification.
+func (c *GitHubClient) RefreshDeviceToken(ctx context.Context, clientID, refreshToken string) (*DeviceTokenResp, error) {
+	clientID = strings.TrimSpace(clientID)
+	refreshToken = strings.TrimSpace(refreshToken)
+	if clientID == "" || refreshToken == "" {
+		return nil, errors.New("缺少 client_id 或 refresh_token，无法续期")
+	}
+	form := url.Values{
+		"client_id":     {clientID},
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {refreshToken},
+	}.Encode()
+	resp, err := c.do(func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.OAuthBaseURL+"/login/oauth/access_token", strings.NewReader(form))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("User-Agent", "PeaceClaude-Sync")
+		return req, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("刷新 GitHub 授权令牌失败: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var out DeviceTokenResp
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("解析 GitHub 续期响应失败 (HTTP %d)", resp.StatusCode)
+	}
+	if resp.StatusCode >= 400 || out.Error != "" || strings.TrimSpace(out.AccessToken) == "" {
+		msg := out.ErrorDesc
+		if msg == "" {
+			msg = out.Error
+		}
+		if msg == "" {
+			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		if out.Error == "bad_refresh_token" || out.Error == "invalid_grant" || resp.StatusCode == http.StatusUnauthorized {
+			return nil, fmt.Errorf("%w: GitHub 续期失败（%s）", ErrUnauthorized, msg)
+		}
+		return nil, fmt.Errorf("GitHub 续期失败: %s", msg)
+	}
+	return &out, nil
+}
+
+func parseGitHubExpirationHeader(h string) time.Time {
+	s := strings.TrimSpace(h)
+	if s == "" || strings.EqualFold(s, "none") {
+		return time.Time{}
+	}
+	for _, layout := range []string{
+		"2006-01-02 15:04:05 UTC",
+		"2006-01-02 15:04:05 MST",
+		time.RFC3339,
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
+}
+
 // ImportGHCLIToken extracts the active token from `gh auth token` without printing it.
 func ImportGHCLIToken(ctx context.Context) (string, error) {
+	return ImportGHCLITokenForAccount(ctx, "")
+}
+
+// ImportGHCLITokenForAccount extracts the token for a specific gh CLI account (or default when empty).
+func ImportGHCLITokenForAccount(ctx context.Context, account string) (string, error) {
 	bin, err := exec.LookPath("gh")
 	if err != nil {
 		return "", errors.New("未检测到本机 gh CLI，请先安装并执行 gh auth login，或改用 PAT 直连")
 	}
+	args := []string{"auth", "token"}
+	acc := strings.TrimSpace(account)
+	if acc != "" {
+		if !isSafeToken(acc) {
+			return "", fmt.Errorf("无效的 gh 账号名 %q", acc)
+		}
+		args = append(args, "--user", acc)
+	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, bin, "auth", "token").Output()
+	out, err := exec.CommandContext(cctx, bin, args...).Output()
 	if err != nil {
+		if acc != "" {
+			return "", fmt.Errorf("读取本机 gh 账号 %s 的令牌失败，请确认已执行 gh auth login", acc)
+		}
 		return "", errors.New("gh auth token 读取失败，请先执行 gh auth login 登录 GitHub")
 	}
 	tok := strings.TrimSpace(string(out))
@@ -243,18 +329,47 @@ func ImportGHCLIToken(ctx context.Context) (string, error) {
 	return tok, nil
 }
 
+var ghAuthAccountRe = regexp.MustCompile(`Logged in to github\.com account ([A-Za-z0-9-]+)`)
+
+// ListGHCLIAccounts returns logged-in github.com account logins discovered from `gh auth status`.
+func ListGHCLIAccounts(ctx context.Context) []string {
+	bin, err := exec.LookPath("gh")
+	if err != nil {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(cctx, bin, "auth", "status").CombinedOutput()
+	seen := map[string]bool{}
+	var accounts []string
+	for _, m := range ghAuthAccountRe.FindAllStringSubmatch(string(out), -1) {
+		login := strings.TrimSpace(m[1])
+		if login == "" || seen[strings.ToLower(login)] {
+			continue
+		}
+		seen[strings.ToLower(login)] = true
+		accounts = append(accounts, login)
+	}
+	return accounts
+}
+
 func HasGHCLI() bool {
 	_, err := exec.LookPath("gh")
 	return err == nil
 }
 
 func (c *GitHubClient) apiRequest(ctx context.Context, token, method, apiPath string, payload any) (int, []byte, error) {
+	status, body, _, err := c.apiRequestWithHeaders(ctx, token, method, apiPath, payload)
+	return status, body, err
+}
+
+func (c *GitHubClient) apiRequestWithHeaders(ctx context.Context, token, method, apiPath string, payload any) (int, []byte, http.Header, error) {
 	var rawBody []byte
 	if payload != nil {
 		var err error
 		rawBody, err = json.Marshal(payload)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 	}
 	resp, err := c.do(func() (*http.Request, error) {
@@ -278,11 +393,19 @@ func (c *GitHubClient) apiRequest(ctx context.Context, token, method, apiPath st
 		return req, nil
 	})
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	return resp.StatusCode, body, err
+	return resp.StatusCode, body, resp.Header.Clone(), err
+}
+
+func githubAPIErr(status int, body []byte) error {
+	msg := githubErrMsg(status, body)
+	if status == http.StatusUnauthorized {
+		return fmt.Errorf("%w: %s", ErrUnauthorized, msg)
+	}
+	return errors.New(msg)
 }
 
 func githubErrMsg(status int, body []byte) string {
@@ -296,15 +419,12 @@ func githubErrMsg(status int, body []byte) string {
 }
 
 func (c *GitHubClient) GetViewer(ctx context.Context, token string) (*GitHubUser, error) {
-	status, body, err := c.apiRequest(ctx, token, http.MethodGet, "/user", nil)
+	status, body, hdrs, err := c.apiRequestWithHeaders(ctx, token, http.MethodGet, "/user", nil)
 	if err != nil {
 		return nil, fmt.Errorf("连接 GitHub API 失败: %w", err)
 	}
-	if status == http.StatusUnauthorized {
-		return nil, errors.New("GitHub Token 无效或已过期（HTTP 401）")
-	}
 	if status >= 400 {
-		return nil, errors.New(githubErrMsg(status, body))
+		return nil, githubAPIErr(status, body)
 	}
 	var u GitHubUser
 	if err := json.Unmarshal(body, &u); err != nil {
@@ -313,6 +433,7 @@ func (c *GitHubClient) GetViewer(ctx context.Context, token string) (*GitHubUser
 	if strings.TrimSpace(u.Login) == "" {
 		return nil, errors.New("GitHub 用户信息返回为空")
 	}
+	u.TokenExpiresAt = parseGitHubExpirationHeader(hdrs.Get("github-authentication-token-expiration"))
 	return &u, nil
 }
 
@@ -343,7 +464,7 @@ func (c *GitHubClient) EnsurePrivateRepo(ctx context.Context, token, viewerLogin
 		return &r, nil
 	}
 	if status != http.StatusNotFound {
-		return nil, errors.New(githubErrMsg(status, body))
+		return nil, githubAPIErr(status, body)
 	}
 	if !strings.EqualFold(owner, viewerLogin) {
 		return nil, fmt.Errorf("仓库 %s/%s 不存在，且无法在他人/组织 %q 下自动创建", owner, repoName, owner)
@@ -359,7 +480,7 @@ func (c *GitHubClient) EnsurePrivateRepo(ctx context.Context, token, viewerLogin
 		return nil, fmt.Errorf("创建私有仓库失败: %w", err)
 	}
 	if cStatus != http.StatusCreated && cStatus != http.StatusOK {
-		return nil, errors.New(githubErrMsg(cStatus, cBody))
+		return nil, githubAPIErr(cStatus, cBody)
 	}
 	var created GitHubRepo
 	if err := json.Unmarshal(cBody, &created); err != nil {
@@ -387,7 +508,7 @@ func (c *GitHubClient) GetFile(ctx context.Context, token, owner, repo, branch, 
 		return nil, "", ErrNotFound
 	}
 	if status >= 400 {
-		return nil, "", errors.New(githubErrMsg(status, body))
+		return nil, "", githubAPIErr(status, body)
 	}
 	var entry RepoContentEntry
 	if err := json.Unmarshal(body, &entry); err != nil {
@@ -443,7 +564,7 @@ func (c *GitHubClient) PutFile(ctx context.Context, token, owner, repo, branch, 
 			}
 		}
 		if status >= 400 {
-			return "", errors.New(githubErrMsg(status, body))
+			return "", githubAPIErr(status, body)
 		}
 		var out struct {
 			Content struct {
@@ -480,7 +601,7 @@ func (c *GitHubClient) DeleteFile(ctx context.Context, token, owner, repo, branc
 		return err
 	}
 	if status >= 400 && status != http.StatusNotFound {
-		return errors.New(githubErrMsg(status, body))
+		return githubAPIErr(status, body)
 	}
 	return nil
 }
@@ -500,7 +621,7 @@ func (c *GitHubClient) ListDir(ctx context.Context, token, owner, repo, branch, 
 		return nil, nil
 	}
 	if status >= 400 {
-		return nil, errors.New(githubErrMsg(status, body))
+		return nil, githubAPIErr(status, body)
 	}
 	var entries []RepoContentEntry
 	if err := json.Unmarshal(body, &entries); err != nil {
@@ -509,4 +630,7 @@ func (c *GitHubClient) ListDir(ctx context.Context, token, owner, repo, branch, 
 	return entries, nil
 }
 
-var ErrNotFound = errors.New("repository file not found")
+var (
+	ErrNotFound     = errors.New("repository file not found")
+	ErrUnauthorized = errors.New("GitHub Token 无效或已过期（HTTP 401）")
+)

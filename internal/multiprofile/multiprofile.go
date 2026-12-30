@@ -49,10 +49,11 @@ type ProductProfile struct {
 	DesktopDir    string    `json:"desktop_dir,omitempty"`
 	EnvVar        string    `json:"env_var,omitempty"`
 	EnvValue      string    `json:"env_value,omitempty"`
-	AuthDetected  bool      `json:"auth_detected"`
-	AuthHint      string    `json:"auth_hint"`
-	CreatedAt     time.Time `json:"created_at,omitempty"`
-	LaunchCommand string    `json:"launch_command"`
+	AuthDetected  bool                `json:"auth_detected"`
+	AuthHint      string              `json:"auth_hint"`
+	Account       *ProductAccountInfo `json:"account,omitempty"`
+	CreatedAt     time.Time           `json:"created_at,omitempty"`
+	LaunchCommand string              `json:"launch_command"`
 }
 
 type isolatedMeta struct {
@@ -234,19 +235,36 @@ func writeIsolatedMeta(dir string, m isolatedMeta) error {
 }
 
 func detectProductAuth(product, rootDir, activeDir string) (bool, string) {
+	acct := InspectProductAccount(product, rootDir, activeDir)
+	authOK, hint := detectProductAuthWithAccount(product, rootDir, activeDir, acct)
+	return authOK, hint
+}
+
+func detectProductAuthWithAccount(product, rootDir, activeDir string, acct *ProductAccountInfo) (bool, string) {
 	switch product {
 	case "codex":
+		if acct != nil && (acct.Email != "" || acct.DisplayName != "" || acct.Plan != "" || acct.AuthMethod != "") {
+			return true, "已读取本地登录账号（" + firstNonEmpty(acct.Source, "auth.json") + "）"
+		}
 		if isNonEmptyFile(filepath.Join(activeDir, "auth.json"), 4) {
 			return true, "检测到 auth.json 登录凭据"
 		}
 		return false, "尚未登录（可运行 `peaceclaude run codex -- login`）"
 	case "gemini":
-		if isNonEmptyFile(filepath.Join(activeDir, "oauth_creds.json"), 4) ||
-			isNonEmptyFile(filepath.Join(activeDir, "google_accounts.json"), 4) {
+		if acct != nil && acct.Email != "" {
+			return true, "已登录 Gemini Google 账号"
+		}
+		if acct != nil && acct.AuthMethod != "" {
+			return true, "已配置 " + acct.AuthMethod + " 认证模式"
+		}
+		if isNonEmptyFile(filepath.Join(activeDir, "oauth_creds.json"), 4) {
 			return true, "检测到 Gemini OAuth / 账号凭据"
 		}
 		return false, "尚未登录（首次运行 `peaceclaude run gemini` 按提示登录）"
 	case "antigravity":
+		if acct != nil && (acct.Email != "" || acct.DisplayName != "") {
+			return true, "已读取本地登录账号（" + firstNonEmpty(acct.Source, "state.vscdb") + "）"
+		}
 		if isNonEmptyFile(filepath.Join(activeDir, "antigravity_state.pbtxt"), 1) ||
 			isNonEmptyFile(filepath.Join(activeDir, "agyhub_summaries_proto.pb"), 1) ||
 			isNonEmptyFile(filepath.Join(rootDir, ".gemini", "antigravity-cli", "auth.json"), 4) {
@@ -254,6 +272,9 @@ func detectProductAuth(product, rootDir, activeDir string) (bool, string) {
 		}
 		return false, "尚未初始化 Antigravity 状态（运行 `peaceclaude run antigravity` 初始化）"
 	case "cursor":
+		if acct != nil && (acct.Email != "" || acct.DisplayName != "" || acct.Plan != "") {
+			return true, "已读取本地登录账号（" + firstNonEmpty(acct.Source, "state.vscdb") + "）"
+		}
 		home := filepath.Dir(activeDir)
 		appSup := filepath.Join(home, "Library", "Application Support", "Cursor")
 		if isNonEmptyFile(filepath.Join(activeDir, "cli-config.json"), 4) ||
@@ -294,7 +315,8 @@ func buildIsolatedProductProfile(spec ProductSpec, name, activeName string) Prod
 	}
 	meta := readIsolatedMeta(profRoot)
 	disp := firstNonEmpty(meta.DisplayName, name)
-	authOK, authHint := detectProductAuth(spec.ID, profRoot, activePath)
+	acct := InspectProductAccount(spec.ID, profRoot, activePath)
+	authOK, authHint := detectProductAuthWithAccount(spec.ID, profRoot, activePath, acct)
 	active := (name == activeName)
 	return ProductProfile{
 		Product:       spec.ID,
@@ -310,6 +332,7 @@ func buildIsolatedProductProfile(spec ProductSpec, name, activeName string) Prod
 		EnvValue:      profRoot,
 		AuthDetected:  authOK,
 		AuthHint:      authHint,
+		Account:       acct,
 		CreatedAt:     meta.CreatedAt,
 		LaunchCommand: launchCommandFor(spec.ID, name, active),
 	}
@@ -366,7 +389,8 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 	}
 
 	if spec.ID == "cursor" {
-		authOK, authHint := detectProductAuth("cursor", home, spec.NativeDir)
+		acct := InspectProductAccount("cursor", home, spec.NativeDir)
+		authOK, authHint := detectProductAuthWithAccount("cursor", home, spec.NativeDir, acct)
 		return []ProductProfile{{
 			Product:       "cursor",
 			Name:          "default",
@@ -379,6 +403,7 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 			RootDir:       spec.NativeDir,
 			AuthDetected:  authOK,
 			AuthHint:      authHint,
+			Account:       acct,
 			LaunchCommand: launchCommandFor("cursor", "default", true),
 		}}, nil
 	}
@@ -388,7 +413,8 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 	if spec.ID == "codex" {
 		defRoot = spec.NativeDir
 	}
-	defAuthOK, defAuthHint := detectProductAuth(spec.ID, defRoot, spec.NativeDir)
+	defAcct := InspectProductAccount(spec.ID, defRoot, spec.NativeDir)
+	defAuthOK, defAuthHint := detectProductAuthWithAccount(spec.ID, defRoot, spec.NativeDir, defAcct)
 	defActive := (activeName == "default")
 	if !defActive {
 		// Check whether selected custom profile still exists on disk; if not, highlight default cleanly.
@@ -411,6 +437,7 @@ func List(cfg *config.Config, homeDir, product string) ([]ProductProfile, error)
 		RootDir:       defRoot,
 		AuthDetected:  defAuthOK,
 		AuthHint:      defAuthHint,
+		Account:       defAcct,
 		LaunchCommand: launchCommandFor(spec.ID, "default", defActive),
 	}}
 

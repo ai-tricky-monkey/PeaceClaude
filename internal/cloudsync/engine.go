@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,6 +21,7 @@ import (
 type Manager struct {
 	mu              sync.RWMutex
 	pollMu          sync.Mutex
+	refreshMu       sync.Mutex
 	nowFn           func() time.Time
 	baseDir         string
 	client          *GitHubClient
@@ -172,6 +174,13 @@ func (m *Manager) Status(cfg *config.Config) CloudStatus {
 	if st == nil {
 		st = &LocalSyncState{}
 	}
+	var ghAccounts []string
+	ghAvail := HasGHCLI()
+	if ghAvail {
+		gctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ghAccounts = ListGHCLIAccounts(gctx)
+		cancel()
+	}
 	return CloudStatus{
 		HostID:         EnsureHostID(),
 		DeviceName:     ResolveDeviceName(cfg),
@@ -180,7 +189,8 @@ func (m *Manager) Status(cfg *config.Config) CloudStatus {
 		VaultUnlocked:  len(m.vaultKey) == aesKeySize,
 		VaultHasCanary: st.HasCanary,
 		Syncing:        m.syncing,
-		GHCLIAvailable: HasGHCLI(),
+		GHCLIAvailable: ghAvail,
+		GHAccounts:     ghAccounts,
 		LastSyncAt:     st.LastSyncAt,
 		LastError:      st.LastError,
 		Devices:        append([]DeviceSnapshot(nil), st.Devices...),
@@ -209,20 +219,25 @@ func (m *Manager) Summary() CloudSummary {
 		st = &LocalSyncState{}
 	}
 	conflicts := 0
+	egressMismatch := false
 	for _, d := range st.EnvDiffs {
 		if d.Severity == "warn" {
 			conflicts++
 		}
+		if d.Code == "egress_ip_mismatch" {
+			egressMismatch = true
+		}
 	}
 	return CloudSummary{
-		LoggedIn:      true,
-		Login:         m.auth.Login,
-		RepoFullName:  m.auth.RepoOwner + "/" + m.auth.RepoName,
-		VaultUnlocked: len(m.vaultKey) == aesKeySize,
-		DevicesCount:  len(st.Devices),
-		Conflicts:     conflicts,
-		LastSyncAt:    st.LastSyncAt,
-		LastError:     st.LastError,
+		LoggedIn:       true,
+		Login:          m.auth.Login,
+		RepoFullName:   m.auth.RepoOwner + "/" + m.auth.RepoName,
+		VaultUnlocked:  len(m.vaultKey) == aesKeySize,
+		DevicesCount:   len(st.Devices),
+		Conflicts:      conflicts,
+		EgressMismatch: egressMismatch,
+		LastSyncAt:     st.LastSyncAt,
+		LastError:      st.LastError,
 	}
 }
 
@@ -317,7 +332,14 @@ func (m *Manager) PollDeviceFlow(ctx context.Context, cfg *config.Config) (autho
 		m.pendingClientID = ""
 		m.mu.Unlock()
 		owner, repoName, branch := loginRepoTarget(cfg, "", "")
-		if err := m.finalizeLogin(ctx, cfg, "device_flow", resp.AccessToken, owner, repoName, branch); err != nil {
+		if err := m.finalizeLogin(ctx, cfg, loginCredentials{
+			Method:                "device_flow",
+			AccessToken:           resp.AccessToken,
+			RefreshToken:          resp.RefreshToken,
+			ClientID:              cid,
+			ExpiresIn:             resp.ExpiresIn,
+			RefreshTokenExpiresIn: resp.RefreshTokenExpiresIn,
+		}, owner, repoName, branch); err != nil {
 			return false, "error", err
 		}
 		return true, "authorized", nil
@@ -368,12 +390,21 @@ func (m *Manager) PollDeviceFlow(ctx context.Context, cfg *config.Config) (autho
 }
 
 func (m *Manager) LoginWithGHCLI(ctx context.Context, cfg *config.Config, owner, repoName string) error {
-	tok, err := ImportGHCLIToken(ctx)
+	return m.LoginWithGHCLIAccount(ctx, cfg, "", owner, repoName)
+}
+
+func (m *Manager) LoginWithGHCLIAccount(ctx context.Context, cfg *config.Config, account, owner, repoName string) error {
+	acc := strings.TrimSpace(account)
+	tok, err := ImportGHCLITokenForAccount(ctx, acc)
 	if err != nil {
 		return err
 	}
 	o, r, b := loginRepoTarget(cfg, owner, repoName)
-	return m.finalizeLogin(ctx, cfg, "gh_cli", tok, o, r, b)
+	return m.finalizeLogin(ctx, cfg, loginCredentials{
+		Method:      "gh_cli",
+		AccessToken: tok,
+		GHAccount:   acc,
+	}, o, r, b)
 }
 
 func (m *Manager) LoginWithPAT(ctx context.Context, cfg *config.Config, token, owner, repoName string) error {
@@ -382,7 +413,10 @@ func (m *Manager) LoginWithPAT(ctx context.Context, cfg *config.Config, token, o
 		return errors.New("GitHub Personal Access Token 不能为空")
 	}
 	o, r, b := loginRepoTarget(cfg, owner, repoName)
-	return m.finalizeLogin(ctx, cfg, "pat", tok, o, r, b)
+	return m.finalizeLogin(ctx, cfg, loginCredentials{
+		Method:      "pat",
+		AccessToken: tok,
+	}, o, r, b)
 }
 
 // loginRepoTarget never inherits a previous account's RepoOwner from config.json;
@@ -426,7 +460,18 @@ func repoDefaults(cfg *config.Config, owner, repoName, branch string) (string, s
 	return strings.TrimSpace(owner), strings.TrimSpace(repoName), strings.TrimSpace(branch)
 }
 
-func (m *Manager) finalizeLogin(ctx context.Context, cfg *config.Config, method, token, owner, repoName, branch string) error {
+type loginCredentials struct {
+	Method                string
+	AccessToken           string
+	RefreshToken          string
+	ClientID              string
+	ExpiresIn             int
+	RefreshTokenExpiresIn int
+	GHAccount             string
+}
+
+func (m *Manager) finalizeLogin(ctx context.Context, cfg *config.Config, creds loginCredentials, owner, repoName, branch string) error {
+	token := strings.TrimSpace(creds.AccessToken)
 	cli := m.clientFor(cfg)
 	user, err := cli.GetViewer(ctx, token)
 	if err != nil {
@@ -444,40 +489,107 @@ func (m *Manager) finalizeLogin(ctx context.Context, cfg *config.Config, method,
 			branch = repo.DefaultBranch
 		}
 	}
+	now := m.now().UTC()
+	var tokenExp, refreshExp time.Time
+	if creds.ExpiresIn > 0 {
+		tokenExp = now.Add(time.Duration(creds.ExpiresIn) * time.Second)
+	} else if !user.TokenExpiresAt.IsZero() {
+		tokenExp = user.TokenExpiresAt.UTC()
+	}
+	if creds.RefreshTokenExpiresIn > 0 {
+		refreshExp = now.Add(time.Duration(creds.RefreshTokenExpiresIn) * time.Second)
+	}
+	ghAcc := strings.TrimSpace(creds.GHAccount)
+	if creds.Method == "gh_cli" && ghAcc == "" {
+		ghAcc = user.Login
+	}
 	a := &AuthState{
-		Provider:    "github",
-		AuthMethod:  method,
-		Login:       user.Login,
-		DisplayName: user.Name,
-		AvatarURL:   user.AvatarURL,
-		Email:       user.Email,
-		AccessToken: token,
-		RepoOwner:   repo.Owner.Login,
-		RepoName:    repo.Name,
-		RepoPrivate: repo.Private,
-		RepoHTMLURL: repo.HTMLURL,
-		Branch:      branch,
-		LoggedInAt:  time.Now().UTC(),
+		Provider:              "github",
+		AuthMethod:            creds.Method,
+		Login:                 user.Login,
+		DisplayName:           user.Name,
+		AvatarURL:             user.AvatarURL,
+		Email:                 user.Email,
+		AccessToken:           token,
+		ClientID:              strings.TrimSpace(creds.ClientID),
+		RefreshToken:          strings.TrimSpace(creds.RefreshToken),
+		TokenExpiresAt:        tokenExp,
+		RefreshTokenExpiresAt: refreshExp,
+		GHAccount:             ghAcc,
+		RepoOwner:             repo.Owner.Login,
+		RepoName:              repo.Name,
+		RepoPrivate:           repo.Private,
+		RepoHTMLURL:           repo.HTMLURL,
+		Branch:                branch,
+		LoggedInAt:            now,
 	}
 	if a.RepoOwner == "" {
 		a.RepoOwner = owner
 	}
+	var man Manifest
 	hasCanary := false
 	if manRaw, _, mErr := cli.GetFile(ctx, token, a.RepoOwner, a.RepoName, branch, ManifestPath); mErr == nil {
-		var man Manifest
 		if json.Unmarshal(manRaw, &man) == nil && man.VaultCanary != nil {
 			hasCanary = true
 		}
 	}
+
+	// Preserve existing E2EE derived key when re-authenticating the exact same account & private repo.
+	m.mu.RLock()
+	prevAuth := m.auth
+	prevKey := append([]byte(nil), m.vaultKey...)
+	prevSalt := append([]byte(nil), m.vaultSalt...)
+	prevIter := m.vaultIter
+	m.mu.RUnlock()
+	if prevAuth == nil {
+		if diskAuth, dErr := LoadAuth(); dErr == nil && diskAuth != nil {
+			prevAuth = diskAuth
+		}
+	}
+	if len(prevKey) != aesKeySize && prevAuth != nil && prevAuth.VaultPersisted && prevAuth.VaultKeyB64 != "" {
+		if k, dErr := base64.StdEncoding.DecodeString(prevAuth.VaultKeyB64); dErr == nil && len(k) == aesKeySize {
+			prevKey = k
+			prevIter = prevAuth.VaultKDFIter
+			if prevAuth.VaultSaltB64 != "" {
+				prevSalt, _ = base64.StdEncoding.DecodeString(prevAuth.VaultSaltB64)
+			}
+		}
+	}
+	preserveVault := false
+	if prevAuth != nil && len(prevKey) == aesKeySize &&
+		strings.EqualFold(prevAuth.Login, user.Login) &&
+		strings.EqualFold(prevAuth.RepoOwner, a.RepoOwner) &&
+		strings.EqualFold(prevAuth.RepoName, a.RepoName) {
+		if !hasCanary || VerifyCanary(prevKey, man.VaultCanary) == nil {
+			preserveVault = true
+		}
+	}
+	if preserveVault {
+		a.VaultPersisted = prevAuth.VaultPersisted
+		if a.VaultPersisted {
+			a.VaultKeyB64 = base64.StdEncoding.EncodeToString(prevKey)
+			if len(prevSalt) > 0 {
+				a.VaultSaltB64 = base64.StdEncoding.EncodeToString(prevSalt)
+			}
+			a.VaultKDFIter = prevIter
+		}
+	}
+
 	if err := SaveAuth(a); err != nil {
 		return err
 	}
 	m.mu.Lock()
 	m.ensureLoadedLocked()
 	m.auth = a
-	m.vaultKey = nil
-	m.vaultSalt = nil
-	m.vaultIter = 0
+	if preserveVault {
+		m.vaultKey = prevKey
+		m.vaultSalt = prevSalt
+		m.vaultIter = prevIter
+	} else {
+		m.vaultKey = nil
+		m.vaultSalt = nil
+		m.vaultIter = 0
+	}
 	if m.state == nil {
 		m.state = &LocalSyncState{}
 	}
@@ -488,12 +600,129 @@ func (m *Manager) finalizeLogin(ctx context.Context, cfg *config.Config, method,
 	return nil
 }
 
-func (m *Manager) SetupRepo(ctx context.Context, cfg *config.Config, owner, repoName, branch string) (*GitHubRepo, error) {
+func isUnauthorizedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrUnauthorized) {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "HTTP 401") || strings.Contains(msg, "Bad credentials")
+}
+
+// EnsureFreshSession proactively refreshes expiring OAuth tokens when a refresh token is stored.
+func (m *Manager) EnsureFreshSession(ctx context.Context, cfg *config.Config) error {
+	_, err := m.ensureFreshAuth(ctx, cfg, false)
+	return err
+}
+
+func (m *Manager) ensureFreshAuth(ctx context.Context, cfg *config.Config, forceRefresh bool) (*AuthState, error) {
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
 	m.mu.RLock()
-	a := m.auth
-	m.mu.RUnlock()
-	if a == nil || a.AccessToken == "" {
+	if m.auth == nil || m.auth.AccessToken == "" {
+		m.mu.RUnlock()
 		return nil, errors.New("请先登录 GitHub 账号")
+	}
+	cur := *m.auth
+	m.mu.RUnlock()
+
+	now := m.now().UTC()
+	cli := m.clientFor(cfg)
+
+	// Path 1: GitHub Device Flow refresh token rotation (180-day sliding window, no client_secret needed).
+	shouldRefreshOAuth := cur.RefreshToken != "" && (forceRefresh || (!cur.TokenExpiresAt.IsZero() && !now.Add(30*time.Minute).Before(cur.TokenExpiresAt)))
+	if shouldRefreshOAuth {
+		cid := strings.TrimSpace(cur.ClientID)
+		if cid == "" && cfg != nil {
+			cid = strings.TrimSpace(cfg.CloudSync.GitHubClientID)
+		}
+		if cid == "" {
+			cid = DefaultGitHubClientID
+		}
+		resp, err := cli.RefreshDeviceToken(ctx, cid, cur.RefreshToken)
+		if err != nil {
+			if forceRefresh || cur.TokenExpiresAt.IsZero() || !now.Before(cur.TokenExpiresAt) {
+				return nil, err
+			}
+			log.Printf("[cloud-sync] proactive token refresh deferred (current token still valid): %v", err)
+			return &cur, nil
+		}
+		updated := cur
+		updated.AccessToken = strings.TrimSpace(resp.AccessToken)
+		if strings.TrimSpace(resp.RefreshToken) != "" {
+			updated.RefreshToken = strings.TrimSpace(resp.RefreshToken)
+		}
+		if updated.ClientID == "" {
+			updated.ClientID = cid
+		}
+		if resp.ExpiresIn > 0 {
+			updated.TokenExpiresAt = now.Add(time.Duration(resp.ExpiresIn) * time.Second)
+		}
+		if resp.RefreshTokenExpiresIn > 0 {
+			updated.RefreshTokenExpiresAt = now.Add(time.Duration(resp.RefreshTokenExpiresIn) * time.Second)
+		}
+		// Persist strictly BEFORE swapping in-memory state because GitHub refresh tokens are single-use.
+		if err := SaveAuth(&updated); err != nil {
+			return nil, fmt.Errorf("持久化续期后的 GitHub 令牌失败: %w", err)
+		}
+		m.mu.Lock()
+		m.auth = &updated
+		m.mu.Unlock()
+		return &updated, nil
+	}
+
+	// Path 2: gh CLI token recovery on 401.
+	if forceRefresh && cur.AuthMethod == "gh_cli" {
+		tok, err := ImportGHCLITokenForAccount(ctx, cur.GHAccount)
+		if err != nil {
+			return nil, err
+		}
+		if tok != "" && tok != cur.AccessToken {
+			user, vErr := cli.GetViewer(ctx, tok)
+			if vErr != nil {
+				return nil, vErr
+			}
+			if !strings.EqualFold(user.Login, cur.Login) {
+				return nil, fmt.Errorf("本机 gh 账号已切换为 @%s，与当前同步账号 @%s 不一致", user.Login, cur.Login)
+			}
+			updated := cur
+			updated.AccessToken = tok
+			updated.TokenExpiresAt = user.TokenExpiresAt
+			if err := SaveAuth(&updated); err != nil {
+				return nil, err
+			}
+			m.mu.Lock()
+			m.auth = &updated
+			m.mu.Unlock()
+			return &updated, nil
+		}
+		return &cur, ErrUnauthorized
+	}
+
+	// Path 3: Backfill missing TokenExpiresAt metadata for legacy sessions (no forced re-login).
+	if !forceRefresh && cur.TokenExpiresAt.IsZero() && cur.RefreshToken == "" && cur.AuthMethod == "device_flow" {
+		if user, vErr := cli.GetViewer(ctx, cur.AccessToken); vErr == nil && !user.TokenExpiresAt.IsZero() {
+			updated := cur
+			updated.TokenExpiresAt = user.TokenExpiresAt
+			if SaveAuth(&updated) == nil {
+				m.mu.Lock()
+				m.auth = &updated
+				m.mu.Unlock()
+				return &updated, nil
+			}
+		}
+	}
+
+	return &cur, nil
+}
+
+func (m *Manager) SetupRepo(ctx context.Context, cfg *config.Config, owner, repoName, branch string) (*GitHubRepo, error) {
+	a, err := m.ensureFreshAuth(ctx, cfg, false)
+	if err != nil {
+		return nil, err
 	}
 	o, r, b := repoDefaults(cfg, owner, repoName, branch)
 	if o == "" {
@@ -542,13 +771,13 @@ func (m *Manager) UnlockVault(ctx context.Context, cfg *config.Config, passphras
 	if strings.TrimSpace(passphrase) == "" {
 		return errors.New("请输入 E2EE 加密主口令")
 	}
+	a, err := m.ensureFreshAuth(ctx, cfg, false)
+	if err != nil {
+		return err
+	}
 	m.mu.RLock()
-	a := m.auth
 	iter := m.effectiveKDFIterLocked()
 	m.mu.RUnlock()
-	if a == nil || a.AccessToken == "" {
-		return errors.New("请先登录 GitHub 账号")
-	}
 	cli := m.clientFor(cfg)
 	if _, err := cli.EnsurePrivateRepo(ctx, a.AccessToken, a.Login, a.RepoOwner, a.RepoName); err != nil {
 		return err
@@ -696,7 +925,16 @@ func (m *Manager) SyncNow(ctx context.Context, cfg *config.Config, envIn EnvInpu
 	}
 
 	cli := m.clientFor(cfg)
+	if freshAuth, ferr := m.ensureFreshAuth(ctx, cfg, false); ferr == nil && freshAuth != nil {
+		auth = *freshAuth
+	}
 	repo, err := cli.EnsurePrivateRepo(ctx, auth.AccessToken, auth.Login, auth.RepoOwner, auth.RepoName)
+	if err != nil && isUnauthorizedErr(err) && (auth.RefreshToken != "" || auth.AuthMethod == "gh_cli") {
+		if freshAuth, ferr := m.ensureFreshAuth(ctx, cfg, true); ferr == nil && freshAuth != nil {
+			auth = *freshAuth
+			repo, err = cli.EnsurePrivateRepo(ctx, auth.AccessToken, auth.Login, auth.RepoOwner, auth.RepoName)
+		}
+	}
 	if err != nil {
 		return recordErr(err)
 	}
@@ -718,6 +956,12 @@ func (m *Manager) SyncNow(ctx context.Context, cfg *config.Config, envIn EnvInpu
 	// 1. Manifest & E2EE canary check
 	var man Manifest
 	manRaw, manSHA, err := cli.GetFile(ctx, auth.AccessToken, auth.RepoOwner, auth.RepoName, auth.Branch, ManifestPath)
+	if err != nil && isUnauthorizedErr(err) && (auth.RefreshToken != "" || auth.AuthMethod == "gh_cli") {
+		if freshAuth, ferr := m.ensureFreshAuth(ctx, cfg, true); ferr == nil && freshAuth != nil {
+			auth = *freshAuth
+			manRaw, manSHA, err = cli.GetFile(ctx, auth.AccessToken, auth.RepoOwner, auth.RepoName, auth.Branch, ManifestPath)
+		}
+	}
 	if err == nil {
 		_ = json.Unmarshal(manRaw, &man)
 	} else if !errors.Is(err, ErrNotFound) {
@@ -1226,15 +1470,62 @@ func (m *Manager) syncSharedRules(ctx context.Context, cli *GitHubClient, auth A
 	}
 }
 
+// FetchRemoteLease performs a single lightweight GET for locks/<profile>.json
+// and updates the in-memory lease cache when present.
+func (m *Manager) FetchRemoteLease(ctx context.Context, cfg *config.Config, profileName string) (*ProfileLease, error) {
+	if err := profile.ValidateName(profileName); err != nil {
+		return nil, err
+	}
+	a, err := m.ensureFreshAuth(ctx, cfg, false)
+	if err != nil {
+		return nil, err
+	}
+	cli := m.clientFor(cfg)
+	lockPath := "locks/" + profileName + ".json"
+	raw, _, err := cli.GetFile(ctx, a.AccessToken, a.RepoOwner, a.RepoName, a.Branch, lockPath)
+	if err != nil && isUnauthorizedErr(err) && (a.RefreshToken != "" || a.AuthMethod == "gh_cli") {
+		if fresh, ferr := m.ensureFreshAuth(ctx, cfg, true); ferr == nil && fresh != nil {
+			a = fresh
+			raw, _, err = cli.GetFile(ctx, a.AccessToken, a.RepoOwner, a.RepoName, a.Branch, lockPath)
+		}
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var lease ProfileLease
+	if err := json.Unmarshal(raw, &lease); err != nil || lease.Profile == "" {
+		return nil, nil
+	}
+	m.mu.Lock()
+	if m.state == nil {
+		m.state = &LocalSyncState{}
+	}
+	replaced := false
+	for i := range m.state.Leases {
+		if m.state.Leases[i].Profile == profileName {
+			m.state.Leases[i] = lease
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		m.state.Leases = append(m.state.Leases, lease)
+	}
+	_ = SaveSyncState(m.state)
+	m.mu.Unlock()
+	return &lease, nil
+}
+
 func (m *Manager) ClaimLease(ctx context.Context, cfg *config.Config, profileName, egressIP string) (*ProfileLease, error) {
 	if err := profile.ValidateName(profileName); err != nil {
 		return nil, err
 	}
-	m.mu.RLock()
-	a := m.auth
-	m.mu.RUnlock()
-	if a == nil || a.AccessToken == "" {
-		return nil, errors.New("请先登录 GitHub 账号")
+	a, err := m.ensureFreshAuth(ctx, cfg, false)
+	if err != nil {
+		return nil, err
 	}
 	cli := m.clientFor(cfg)
 	if _, err := cli.EnsurePrivateRepo(ctx, a.AccessToken, a.Login, a.RepoOwner, a.RepoName); err != nil {
@@ -1282,11 +1573,9 @@ func (m *Manager) RemoveRemoteDevice(ctx context.Context, cfg *config.Config, ta
 	if !isSafeToken(targetHostID) {
 		return fmt.Errorf("无效的设备 ID: %q", targetHostID)
 	}
-	m.mu.RLock()
-	a := m.auth
-	m.mu.RUnlock()
-	if a == nil || a.AccessToken == "" {
-		return errors.New("请先登录 GitHub 账号")
+	a, err := m.ensureFreshAuth(ctx, cfg, false)
+	if err != nil {
+		return err
 	}
 	cli := m.clientFor(cfg)
 	if _, err := cli.EnsurePrivateRepo(ctx, a.AccessToken, a.Login, a.RepoOwner, a.RepoName); err != nil {

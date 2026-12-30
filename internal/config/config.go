@@ -291,10 +291,12 @@ type CloudSyncConfig struct {
 	DeviceName        string `json:"device_name,omitempty"`
 	AutoSync          *bool  `json:"auto_sync,omitempty"`
 	SyncIntervalSec   int    `json:"sync_interval_sec,omitempty"`
-	SyncUpstreamVault *bool  `json:"sync_upstream_vault,omitempty"`
-	SyncCLICredsVault *bool  `json:"sync_cli_creds_vault,omitempty"`
-	SyncSharedRules   *bool  `json:"sync_shared_rules,omitempty"`
-	UseProxyForGitHub *bool  `json:"use_proxy_for_github,omitempty"`
+	SyncUpstreamVault      *bool `json:"sync_upstream_vault,omitempty"`
+	SyncCLICredsVault      *bool `json:"sync_cli_creds_vault,omitempty"`
+	SyncSharedRules        *bool `json:"sync_shared_rules,omitempty"`
+	UseProxyForGitHub      *bool `json:"use_proxy_for_github,omitempty"`
+	AutoHandoff            *bool `json:"auto_handoff,omitempty"`
+	AutoYieldOnRemoteClaim *bool `json:"auto_yield_on_remote_claim,omitempty"`
 }
 
 func (c CloudSyncConfig) ShouldAutoSync() bool {
@@ -328,6 +330,20 @@ func (c CloudSyncConfig) ShouldSyncSharedRules() bool {
 func (c CloudSyncConfig) ShouldUseProxyForGitHub() bool {
 	if c.UseProxyForGitHub != nil {
 		return *c.UseProxyForGitHub
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldAutoHandoff() bool {
+	if c.AutoHandoff != nil {
+		return *c.AutoHandoff
+	}
+	return true
+}
+
+func (c CloudSyncConfig) ShouldAutoYieldOnRemoteClaim() bool {
+	if c.AutoYieldOnRemoteClaim != nil {
+		return *c.AutoYieldOnRemoteClaim
 	}
 	return true
 }

@@ -717,8 +717,24 @@
         action: async () => {
           switchTab('cloud');
           await loadCloud();
-          try { await api('/api/cloud/auth/logout', { method: 'POST', body: '{}' }); } catch {}
           await startGitHubDeviceFlow('');
+        },
+      };
+    } else if (statusData?.cloud_sync?.egress_mismatch) {
+      next = {
+        key: 'cloud-egress-mismatch',
+        severity: 'warn',
+        text: '检测到多台 Mac 静态出口 IP 不一致，建议立即拉取云端上游配置以保持同一出口 IP。',
+        btnText: '立即同步配置',
+        action: async () => {
+          try {
+            const resp = await api('/api/cloud/sync', { method: 'POST', body: JSON.stringify({ direction: 'pull' }) });
+            if (resp.status) renderCloud(resp.status);
+            await refreshAll();
+            toast('已拉取云端上游配置并重新检查静态出口', 'ok');
+          } catch (e) {
+            toast('同步配置失败: ' + e.message, 'err');
+          }
         },
       };
     } else if (cliUpdCount > 0 && currentTab !== 'integrations') {
@@ -2608,7 +2624,8 @@
         body: '{}',
         onSuccess: async (r) => {
           const extra = r.stopped_others && r.stopped_others.length ? '（已关闭原实例防回调串号）' : '';
-          toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}`, 'ok');
+          const handoff = r.handoff_from ? ` · 已自动从 ${r.handoff_from} 接管，对方将静默让出` : '';
+          toast(`已打开 ${r.profile} Desktop (PID ${r.pid})${extra}${handoff}`, 'ok');
           loadAccounts(false);
         },
       });
@@ -2784,7 +2801,8 @@
           body: { profile: name, set_active: true },
           onSuccess: async (r) => {
             const sw = r.stopped_others && r.stopped_others.length ? '（已关闭旧实例以防回调串号）' : '';
-            notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})${sw}`);
+            const handoff = r.handoff_from ? ` · 已自动从 ${r.handoff_from} 接管，对方将静默让出` : '';
+            notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})${sw}${handoff}`);
             await refreshAll();
             await loadAccounts(false);
           },
@@ -2898,7 +2916,8 @@
         profileName: name,
         body: { profile: name, set_active: true },
         onSuccess: async (r) => {
-          notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})`);
+          const handoff = r.handoff_from ? ` · 已自动从 ${r.handoff_from} 接管，对方将静默让出` : '';
+          notifySyncResults(r, `已切换至 ${name} Desktop (PID ${r.pid})${handoff}`);
           await openAccountDetail(name, false);
           await loadAccounts(false);
           await refreshAll();
@@ -3761,6 +3780,46 @@
       ${doms.length ? `<div class="prod-detail-domains"><small class="muted">受护域名（${doms.length}）</small><div class="prod-domain-pills">${doms.map((d) => `<span class="prod-domain-pill mono">${esc(d)}</span>`).join('')}</div></div>` : ''}`;
   }
 
+  function productAvatarHTML(mono, avatarURL, sizeCls) {
+    const safeURL = (typeof avatarURL === 'string' && avatarURL.startsWith('https://')) ? avatarURL : '';
+    const imgHTML = safeURL
+      ? `<img class="prod-acc-avatar-img" src="${esc(safeURL)}" alt="" referrerpolicy="no-referrer" onload="this.classList.add('loaded')" onerror="this.remove()" />`
+      : '';
+    return `<div class="prod-acc-avatar${sizeCls ? ' ' + sizeCls : ''}" style="background:${mono.bg};color:${mono.fg};"><span>${esc(mono.glyph)}</span>${imgHTML}</div>`;
+  }
+
+  function productPlanBadgeHTML(acct) {
+    if (!acct || !acct.plan) return '';
+    let tierCls = '';
+    if (acct.plan_tier === 'max') tierCls = 'tier-max';
+    else if (acct.plan_tier === 'pro') tierCls = 'tier-pro';
+    else if (acct.plan_tier === 'free') tierCls = 'tier-free';
+    else tierCls = planTierClass(acct.plan);
+    return `<span class="plan-badge ${tierCls}">${esc(acct.plan)}</span>`;
+  }
+
+  function productAccountHasIdentity(acct) {
+    return !!(acct && (acct.display_name || acct.email || acct.plan || acct.auth_method || acct.account_id));
+  }
+
+  function formatSubStatusLabel(st) {
+    const low = String(st || '').toLowerCase();
+    if (!low) return '';
+    if (low === 'active') return '订阅有效';
+    if (low === 'trialing') return '试用中';
+    if (low === 'past_due') return '待续费';
+    if (low === 'canceled' || low === 'cancelled') return '已取消';
+    return st;
+  }
+
+  function formatDateShort(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return s.slice(0, 10);
+    return d.toISOString().slice(0, 10);
+  }
+
   function renderAccountsProductView() {
     const products = productsOverviewData?.products || [];
     const selID = accountsSelectedProduct || 'claude';
@@ -3850,6 +3909,22 @@
     }
 
     const mono = PRODUCT_BADGE_MONO[selProd.id] || { glyph: selProd.name.slice(0, 1), bg: 'var(--bg-subtle)', fg: 'var(--text)' };
+    const acct = activeProf.account || selProd.active_account || null;
+    const hasAcct = productAccountHasIdentity(acct);
+    const heroTitle = (acct && (acct.display_name || acct.email)) || activeProf.display_name || activeProf.name;
+    const heroStateLabel = (acct && (acct.email || acct.display_name))
+      ? '● 已登录'
+      : (activeProf.auth_detected ? '● 已检测到凭据' : '○ 待登录');
+    const heroSubParts = [];
+    if (hasAcct) {
+      if (acct.email && acct.display_name) heroSubParts.push(acct.email);
+      else if (acct.email && !acct.display_name && heroTitle !== acct.email) heroSubParts.push(acct.email);
+      heroSubParts.push(`@${activeProf.name}`);
+      if (acct.auth_method) heroSubParts.push(acct.auth_method);
+      if (!acct.email && activeProf.auth_hint) heroSubParts.push(activeProf.auth_hint);
+    }
+    const heroSubText = hasAcct ? heroSubParts.join(' · ') : (activeProf.auth_hint || selProd.isolation_note || '');
+    const privacyBadge = (acct && acct.privacy_mode === true) ? '<span class="status-tag pass">隐私模式</span>' : '';
     const launchMeta = OS_LAUNCH_META[selProd.id] || null;
     const deskInstalled = !!(selProd.desktop_install && selProd.desktop_install.installed);
     const launchBtns = [];
@@ -3895,17 +3970,26 @@
         const delKey = `${selProd.id}:${prof.name}`;
         const confirming = pendingConfirm.prodDelete === delKey;
         const canDel = !prof.is_default && !prof.active;
+        const pAcct = prof.account || null;
+        const pTitle = (pAcct && (pAcct.display_name || pAcct.email)) || prof.display_name || prof.name;
+        const pSub = (pAcct && (pAcct.email || pAcct.auth_method))
+          ? [pAcct.email, pAcct.auth_method].filter(Boolean).join(' · ')
+          : (prof.auth_hint || midTrunc(prof.path || '', 68));
+        const pStateText = (pAcct && (pAcct.email || pAcct.display_name))
+          ? '已登录'
+          : (prof.auth_detected ? '已检测到凭据' : '待登录');
         return `
           <div class="roster-row">
             <div class="roster-col-id">
-              <div class="prod-acc-avatar sm" style="background:${mono.bg};color:${mono.fg};">${esc(mono.glyph)}</div>
+              ${productAvatarHTML(mono, pAcct?.avatar_url, 'sm')}
               <div style="min-width:0;">
                 <div class="roster-name-line">
-                  <strong class="name-ellipsis" title="${esc(prof.display_name || prof.name)}">${esc(prof.display_name || prof.name)}</strong>
+                  <strong class="name-ellipsis" title="${esc(pTitle)}">${esc(pTitle)}</strong>
                   <span class="mono muted" style="font-size:11.5px;">@${esc(prof.name)}</span>
-                  <span class="status-tag ${prof.auth_detected ? 'pass' : 'muted-tag'}" style="font-size:10.5px;">${prof.auth_detected ? '已检测到凭据' : '待登录'}</span>
+                  ${productPlanBadgeHTML(pAcct)}
+                  <span class="status-tag ${prof.auth_detected ? 'pass' : 'muted-tag'}" style="font-size:10.5px;">${pStateText}</span>
                 </div>
-                <div class="roster-sub" title="${esc(prof.path || '')}">${esc(prof.auth_hint || midTrunc(prof.path || '', 68))}</div>
+                <div class="roster-sub" title="${esc(pSub || prof.path || '')}">${esc(pSub)}</div>
               </div>
             </div>
             <div class="roster-col-state" style="min-width:170px;">
@@ -3936,37 +4020,60 @@
       ? `<div class="cli-strip"><div class="cli-strip-cmds"><span class="muted">护航方式</span><code>cursor 安全域包</code><code>${esc(selProd.native_dir || '~/.cursor')}</code></div><span class="muted">${esc(selProd.isolation_note || '')}</span></div>`
       : `<div class="cli-strip"><div class="cli-strip-cmds"><span class="muted">终端直连</span><code>peaceclaude run ${esc(selProd.id)}</code><code>peaceclaude run ${esc(selProd.id)} --profile &lt;ID&gt;</code></div><span class="muted">各档案物理隔离目录，互不覆盖登录态与历史会话</span></div>`;
 
+    const metaCells = [];
+    if (hasAcct) {
+      const emailMethod = [acct.email || '—', acct.auth_method || ''].filter(Boolean).join(' · ');
+      metaCells.push(`
+        <div class="prod-acc-meta-cell">
+          <small class="muted">账号邮箱 / 登录方式</small>
+          <span class="prod-path-inline" title="${esc(emailMethod)}">${esc(emailMethod)}</span>
+        </div>`);
+      const planParts = [];
+      if (acct.plan) planParts.push(acct.plan);
+      if (acct.subscription_status) planParts.push(formatSubStatusLabel(acct.subscription_status));
+      if (acct.account_id) planParts.push(acct.account_id);
+      if (acct.subscription_until) planParts.push(`至 ${formatDateShort(acct.subscription_until)}`);
+      const planSummary = planParts.length ? planParts.join(' · ') : (acct.source ? `来源 ${acct.source}` : '—');
+      metaCells.push(`
+        <div class="prod-acc-meta-cell">
+          <small class="muted">订阅套餐 / 账号 ID</small>
+          <span class="prod-path-inline" title="${esc(planSummary)}">${esc(planSummary)}</span>
+        </div>`);
+    }
+    metaCells.push(`
+      <div class="prod-acc-meta-cell">
+        <small class="muted">隔离环境变量 / 策略</small>
+        <code class="prod-path-inline" title="${esc(envHint)}">${esc(midTrunc(envHint, 58))}</code>
+      </div>`);
+    metaCells.push(`
+      <div class="prod-acc-meta-cell">
+        <small class="muted">档案配置目录</small>
+        <div class="prod-detail-inline">
+          <code class="prod-path-inline" title="${esc(activeProf.path || '')}">${esc(midTrunc(activeProf.path || '—', 58))}</code>
+          ${activeProf.path ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="copy-path" data-path="${esc(activeProf.path)}">复制</button><button type="button" class="btn btn-ghost btn-sm" data-prod-act="open-path" data-path="${esc(activeProf.path)}">Finder</button>` : ''}
+        </div>
+      </div>`);
+
     if (prodStage) {
       prodStage.innerHTML = `
         <article class="card prod-acc-hero">
           <div class="prod-acc-hero-top">
             <div class="prod-acc-hero-id">
-              <div class="prod-acc-avatar" style="background:${mono.bg};color:${mono.fg};">${esc(mono.glyph)}</div>
+              ${productAvatarHTML(mono, acct?.avatar_url, '')}
               <div style="min-width:0;">
                 <div class="prod-acc-title-row">
-                  <strong class="name-ellipsis" title="${esc(activeProf.display_name || activeProf.name)}">${esc(activeProf.display_name || activeProf.name)}</strong>
-                  <span class="mono muted" style="font-size:12px;">@${esc(activeProf.name)}</span>
+                  <strong class="name-ellipsis" title="${esc(heroTitle)}">${esc(heroTitle)}</strong>
+                  ${productPlanBadgeHTML(acct)}
                   <span class="active-use-badge">当前使用</span>
-                  <span class="status-tag ${activeProf.auth_detected ? 'pass' : 'muted-tag'}">${activeProf.auth_detected ? '● 已检测到凭据' : '○ 待登录'}</span>
+                  <span class="status-tag ${activeProf.auth_detected ? 'pass' : 'muted-tag'}">${heroStateLabel}</span>
+                  ${privacyBadge}
                 </div>
-                <div class="prod-acc-sub">${esc(activeProf.auth_hint || selProd.isolation_note || '')}</div>
+                <div class="prod-acc-sub" title="${esc(heroSubText)}">${esc(heroSubText)}</div>
               </div>
             </div>
             <div class="btn-row prod-acc-actions">${launchBtns.join('')}</div>
           </div>
-          <div class="prod-acc-meta-row">
-            <div class="prod-acc-meta-cell">
-              <small class="muted">隔离环境变量 / 策略</small>
-              <code class="prod-path-inline" title="${esc(envHint)}">${esc(midTrunc(envHint, 58))}</code>
-            </div>
-            <div class="prod-acc-meta-cell">
-              <small class="muted">档案配置目录</small>
-              <div class="prod-detail-inline">
-                <code class="prod-path-inline" title="${esc(activeProf.path || '')}">${esc(midTrunc(activeProf.path || '—', 58))}</code>
-                ${activeProf.path ? `<button type="button" class="btn btn-ghost btn-sm" data-prod-act="copy-path" data-path="${esc(activeProf.path)}">复制</button><button type="button" class="btn btn-ghost btn-sm" data-prod-act="open-path" data-path="${esc(activeProf.path)}">Finder</button>` : ''}
-              </div>
-            </div>
-          </div>
+          <div class="prod-acc-meta-row">${metaCells.join('')}</div>
         </article>
         ${createFormHTML}
         <div class="card roster-card" style="margin-top:var(--sp-3);">
@@ -4010,9 +4117,16 @@
         const stDot = p.pack_enabled ? 'ok' : 'warn';
         const stText = p.pack_enabled ? '已护航' : '未开启';
         let subFull = '';
+        const pa = p.active_account || null;
         if (p.id === 'claude') {
           const cnt = (accountsData?.accounts?.length) || (p.profiles || []).length || 1;
           subFull = `${cnt} 个账号 · 当前: ${p.active_profile || 'default'}`;
+        } else if (pa && (pa.display_name || pa.email)) {
+          const who = pa.display_name || pa.email;
+          subFull = pa.plan ? `${pa.plan} · ${who}` : `当前: ${who}`;
+        } else if (pa && pa.auth_method) {
+          const cnt = (p.profiles || []).length || 1;
+          subFull = `${cnt} 个档案 · ${pa.auth_method}`;
         } else if (p.supports_multi_profile) {
           const cnt = (p.profiles || []).length || 1;
           subFull = `${cnt} 个档案 · 当前: ${p.active_profile || 'default'}`;
@@ -5387,10 +5501,25 @@
     }
     if ($('cloud-gh-hint')) {
       $('cloud-gh-hint').innerHTML = st.gh_cli_available
-        ? '已检测到本机 <code>gh</code> CLI，可一键复用登录态并自动绑定私有仓库。'
+        ? '已检测到本机 <code>gh</code> CLI，可一键复用登录态（无 8 小时过期）并自动绑定私有仓库。'
         : '未检测到本机 <code>gh</code> CLI；请先执行 <code>gh auth login</code>，或切换到 PAT 直连 / Device Flow。';
     }
     if ($('btn-cloud-login-gh')) $('btn-cloud-login-gh').disabled = !st.gh_cli_available || cloudBusy;
+
+    const ghAccounts = Array.isArray(st.gh_accounts) ? st.gh_accounts : [];
+    const fillGhSelect = (sel) => {
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = ghAccounts.map((acc) => `<option value="${esc(acc)}">@${esc(acc)}</option>`).join('');
+      const preferred = (auth.login && ghAccounts.some((x) => x.toLowerCase() === auth.login.toLowerCase()))
+        ? ghAccounts.find((x) => x.toLowerCase() === auth.login.toLowerCase())
+        : (prev && ghAccounts.includes(prev) ? prev : (ghAccounts[0] || ''));
+      if (preferred) sel.value = preferred;
+    };
+    fillGhSelect($('cloud-gh-account'));
+    fillGhSelect($('cloud-inplace-gh-account'));
+    $('cloud-gh-account-wrap')?.classList.toggle('hidden', ghAccounts.length <= 1);
+    $('cloud-inplace-gh-wrap')?.classList.toggle('hidden', !st.gh_cli_available || ghAccounts.length === 0);
 
     if (loggedIn) {
       $('cloud-summary-line').textContent = `已连接 @${auth.login} · 私有库 ${auth.repo_owner}/${auth.repo_name} · 共 ${devices.length} 台设备 · ${st.vault_unlocked ? '保险箱已解锁' : '保险箱未解锁'}`;
@@ -5416,15 +5545,36 @@
       }
       $('cloud-local-host').textContent = `${st.device_name} · ${st.host_id}`;
       const methodMap = { gh_cli: '本机 gh CLI', pat: 'Personal Access Token', device_flow: 'OAuth Device Flow' };
-      $('cloud-auth-method').textContent = methodMap[auth.auth_method] || auth.auth_method || '—';
+      const ghSuffix = (auth.auth_method === 'gh_cli' && auth.gh_account) ? ` (@${auth.gh_account})` : '';
+      $('cloud-auth-method').textContent = (methodMap[auth.auth_method] || auth.auth_method || '—') + ghSuffix;
+      const durEl = $('cloud-token-durability');
+      if (durEl) {
+        if (auth.session_durability === 'auto_refresh') {
+          const refUntil = isValidISO(auth.refresh_token_expires_at) ? `Refresh 有效期至 ${auth.refresh_token_expires_at.slice(0, 10)}` : '支持滚动自动续期';
+          durEl.innerHTML = `<span class="status-tag pass" title="${esc(refUntil)}">180 天滚动自动续期（免重登）</span>`;
+        } else if (auth.session_durability === 'long_lived') {
+          const expNote = isValidISO(auth.token_expires_at) ? `有效期至 ${auth.token_expires_at.slice(0, 10)}` : '长效免登（无 8 小时过期）';
+          durEl.innerHTML = `<span class="status-tag pass">${esc(expNote)}</span>`;
+        } else {
+          let hhmm = '';
+          if (isValidISO(auth.token_expires_at)) {
+            const dt = new Date(auth.token_expires_at);
+            if (!Number.isNaN(dt.getTime())) {
+              hhmm = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+            }
+          }
+          const txt = hhmm ? `短期令牌（将于 ${hhmm} 过期，点下方切换长效免登）` : '短期令牌（建议点下方升级长效免登）';
+          durEl.innerHTML = `<span class="status-tag warn">${esc(txt)}</span>`;
+        }
+      }
       $('cloud-last-sync').textContent = isValidISO(st.last_sync_at) ? fmtTime(st.last_sync_at) : '尚未同步';
     } else {
       $('cloud-summary-line').textContent = '使用 GitHub 账号与本人私有仓库零后端加密同步多机 Profile、应用层指纹与静态出口';
     }
 
-    // Device Flow pending card
+    // Device Flow pending card (visible for both initial login and in-place re-authorization)
     const pf = st.pending_flow;
-    if (pf && pf.user_code && !loggedIn && !cloudDeviceDismissed) {
+    if (pf && pf.user_code && !cloudDeviceDismissed) {
       $('cloud-device-box')?.classList.remove('hidden');
       $('btn-cloud-device-poll')?.classList.remove('hidden');
       $('cloud-device-code').textContent = pf.user_code;
@@ -5460,6 +5610,21 @@
     if ($('cfg-cloud-cli')) $('cfg-cloud-cli').checked = cfg.sync_cli_creds_vault !== false;
     if ($('cfg-cloud-rules')) $('cfg-cloud-rules').checked = cfg.sync_shared_rules !== false;
     if ($('cfg-cloud-proxy')) $('cfg-cloud-proxy').checked = cfg.use_proxy_for_github !== false;
+    if ($('cfg-cloud-auto-handoff')) $('cfg-cloud-auto-handoff').checked = cfg.auto_handoff !== false;
+    if ($('cfg-cloud-auto-yield')) $('cfg-cloud-auto-yield').checked = cfg.auto_yield_on_remote_claim !== false;
+
+    const showMultiMacTip = loggedIn && devices.length >= 2 && cfg.sync_cli_creds_vault !== false;
+    $('cloud-multi-mac-cli-tip')?.classList.toggle('hidden', !showMultiMacTip);
+
+    const yieldEv = st.last_yield_event;
+    if ($('cloud-yield-notice')) {
+      if (yieldEv && yieldEv.profile) {
+        $('cloud-yield-notice').textContent = `最近自动让出：${isValidISO(yieldEv.at) ? fmtTime(yieldEv.at) : ''} · 账号 @${yieldEv.profile} 已由 ${yieldEv.taken_by_device || yieldEv.taken_by_host_id} 接管，本机同账号 Desktop 已静默退出防并发。`;
+        $('cloud-yield-notice').classList.remove('hidden');
+      } else {
+        $('cloud-yield-notice').classList.add('hidden');
+      }
+    }
 
     // Diffs & Devices Radar
     if ($('cloud-devices-count')) $('cloud-devices-count').textContent = `${devices.length} 台`;
@@ -5634,19 +5799,55 @@
       renderCloud(await api('/api/cloud/auth/device/cancel', { method: 'POST', body: '{}' }));
     } catch {}
   });
-  $('btn-cloud-reauth')?.addEventListener('click', () => withBtnBusy($('btn-cloud-reauth'), '清理并跳转…', async () => {
-    try {
-      await api('/api/cloud/auth/logout', { method: 'POST', body: '{}' });
-    } catch {}
+  $('btn-cloud-reauth')?.addEventListener('click', () => withBtnBusy($('btn-cloud-reauth'), '正在发起授权…', async () => {
     await startGitHubDeviceFlow('');
+  }));
+
+  $('btn-cloud-open-reauth-drawer')?.addEventListener('click', () => {
+    $('cloud-reauth-drawer')?.classList.toggle('hidden');
+  });
+  $('btn-cloud-inplace-device')?.addEventListener('click', () => withBtnBusy($('btn-cloud-inplace-device'), '正在发起授权…', async () => {
+    await startGitHubDeviceFlow('');
+  }));
+  $('btn-cloud-inplace-gh')?.addEventListener('click', () => withBtnBusy($('btn-cloud-inplace-gh'), '切换中…', async () => {
+    const account = $('cloud-inplace-gh-account')?.value || '';
+    const st = await api('/api/cloud/auth/gh-cli', {
+      method: 'POST',
+      body: JSON.stringify({
+        account,
+        repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
+        device_name: $('cloud-device-name')?.value.trim() || '',
+      }),
+    });
+    $('cloud-reauth-drawer')?.classList.add('hidden');
+    toast(`已切换至本机 gh 账号 @${st.auth?.login}（保留本地同步密钥）`, 'ok');
+    await onCloudLoginSuccess(st);
+  }));
+  $('btn-cloud-inplace-pat')?.addEventListener('click', () => withBtnBusy($('btn-cloud-inplace-pat'), '校验中…', async () => {
+    const token = $('cloud-inplace-pat-input')?.value.trim() || '';
+    if (!token) { toast('请输入 GitHub 长效 PAT', 'err'); return; }
+    const st = await api('/api/cloud/auth/pat', {
+      method: 'POST',
+      body: JSON.stringify({
+        token,
+        repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
+        device_name: $('cloud-device-name')?.value.trim() || '',
+      }),
+    });
+    if ($('cloud-inplace-pat-input')) $('cloud-inplace-pat-input').value = '';
+    $('cloud-reauth-drawer')?.classList.add('hidden');
+    toast(`已绑定长效 PAT (@${st.auth?.login})，同步密码已保留`, 'ok');
+    await onCloudLoginSuccess(st);
   }));
 
   $('btn-cloud-login-gh')?.addEventListener('click', async () => {
     cloudBusy = true;
     try {
+      const account = $('cloud-gh-account')?.value || '';
       const st = await api('/api/cloud/auth/gh-cli', {
         method: 'POST',
         body: JSON.stringify({
+          account,
           repo_name: $('cloud-repo-name')?.value.trim() || 'peaceclaude-sync',
           device_name: $('cloud-device-name')?.value.trim() || '',
         }),
@@ -5822,12 +6023,26 @@
           sync_cli_creds_vault: !!$('cfg-cloud-cli')?.checked,
           sync_shared_rules: !!$('cfg-cloud-rules')?.checked,
           use_proxy_for_github: !!$('cfg-cloud-proxy')?.checked,
+          auto_handoff: !!$('cfg-cloud-auto-handoff')?.checked,
+          auto_yield_on_remote_claim: !!$('cfg-cloud-auto-yield')?.checked,
         }),
       });
       renderCloud(st);
       toast('同步策略已保存', 'ok');
     } catch (e) { toast('保存失败: ' + e.message, 'err'); }
   });
+  $('btn-cloud-preset-dual-mac')?.addEventListener('click', () => withBtnBusy($('btn-cloud-preset-dual-mac'), '应用中…', async () => {
+    const st = await api('/api/cloud/repo/setup', {
+      method: 'POST',
+      body: JSON.stringify({
+        sync_cli_creds_vault: false,
+        auto_handoff: true,
+        auto_yield_on_remote_claim: true,
+      }),
+    });
+    renderCloud(st);
+    toast('已设为双机独立 CLI + 无感接力模式', 'ok');
+  }));
   $('btn-cloud-sync-now')?.addEventListener('click', () => runCloudSync('both'));
   $('btn-cloud-push')?.addEventListener('click', () => runCloudSync('push'));
   $('btn-cloud-pull')?.addEventListener('click', () => runCloudSync('pull'));
