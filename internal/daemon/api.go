@@ -392,6 +392,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"cli_updates":         s.cliTools.Summary(s.effectiveCLIToolsEnv(&cfg)),
 		"self_update":         s.selfUpdate.Summary(s.effectiveSelfUpdateEnv(&cfg)),
 		"cloud_sync":          s.cloudSync.Summary(),
+		"auto_heal":           s.autoHealSnapshot(&cfg),
+		"doctor_summary":      s.doctorSummarySnapshot(),
 		"privacy_summary":     s.privacySummary(&cfg),
 		"onboarding":          s.onboardingState(r.Context(), &cfg, false),
 	})
@@ -1147,6 +1149,7 @@ func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 	rep := host.RunDoctor(ctx, &cfg, true, s.gate.Snapshot())
+	s.recordDoctorSummary(rep)
 	writeJSON(w, http.StatusOK, rep)
 }
 
@@ -1409,6 +1412,7 @@ func (s *Server) handleDoctorFix(w http.ResponseWriter, r *http.Request) {
 
 	cfgAfter := s.configSnapshot()
 	freshRep := host.RunDoctor(ctx, &cfgAfter, true, s.gate.Snapshot())
+	s.recordDoctorSummary(freshRep)
 	statusCode := http.StatusOK
 	errMsg := ""
 	if len(errorsList) > 0 {
@@ -1848,6 +1852,7 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 		VMProxyEnabled        *bool     `json:"vm_proxy_enabled"`
 		AutoPeaceDesktop      *bool     `json:"auto_peace_desktop"`
 		SingleActiveDesktop   *bool     `json:"single_active_desktop"`
+		AutoHeal              *bool     `json:"auto_heal"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -1894,6 +1899,16 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.TelemetryShield != nil {
 		next.Shield.TelemetryShield = *body.TelemetryShield
+	}
+	if body.AutoHeal != nil {
+		v := *body.AutoHeal
+		next.Shield.AutoHeal = &v
+		if v {
+			s.resetAutoHealBackoff()
+			s.goBG(func(bgCtx context.Context) {
+				s.runAutoHealPass(bgCtx, "user_enabled")
+			})
+		}
 	}
 	if body.StrictDomainIsolation != nil {
 		next.Egress.StrictDomainIsolation = *body.StrictDomainIsolation

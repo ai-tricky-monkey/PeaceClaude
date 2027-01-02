@@ -733,8 +733,56 @@ func TestDialerNetworkChangeCooldownAndWarmPoolDrain(t *testing.T) {
 	lastIface := d.lastBoundInterface
 	fbUntil := d.bypassFallbackUntil
 	fbErr := d.bypassFallbackErr
+	consec := d.bypassConsecFails
 	d.routeMu.RUnlock()
-	if lastIface != "" || !fbUntil.IsZero() || fbErr != "" {
-		t.Fatalf("expected OnNetworkChange to clear route fallback state, got iface=%q until=%v err=%q", lastIface, fbUntil, fbErr)
+	if lastIface != "" || !fbUntil.IsZero() || fbErr != "" || consec != 0 {
+		t.Fatalf("expected OnNetworkChange to clear route fallback state, got iface=%q until=%v err=%q consec=%d", lastIface, fbUntil, fbErr, consec)
+	}
+}
+
+func TestBypassFallbackExponentialBackoff(t *testing.T) {
+	cases := []struct {
+		fails int
+		want  time.Duration
+	}{
+		{0, 30 * time.Second},
+		{1, 30 * time.Second},
+		{2, 2 * time.Minute},
+		{3, 5 * time.Minute},
+		{4, 10 * time.Minute},
+		{9, 10 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := nextBypassFallbackCooldown(tc.fails); got != tc.want {
+			t.Fatalf("nextBypassFallbackCooldown(%d) = %s, want %s", tc.fails, got, tc.want)
+		}
+	}
+
+	d := &Dialer{Mode: "direct-socks5", BypassVPN: true}
+	d.routeMu.Lock()
+	d.bypassConsecFails = 4
+	d.lastFallbackLogAt = time.Now()
+	d.routeMu.Unlock()
+	d.OnNetworkChange("wifi_switch")
+	d.routeMu.RLock()
+	if d.bypassConsecFails != 0 || !d.lastFallbackLogAt.IsZero() {
+		d.routeMu.RUnlock()
+		t.Fatalf("expected OnNetworkChange to reset backoff counter and log throttle")
+	}
+	d.routeMu.RUnlock()
+}
+
+func TestBypassFallbackCountsSimultaneousFailuresOnce(t *testing.T) {
+	d := &Dialer{Mode: "direct-socks5", BypassVPN: true}
+	for i := 0; i < 8; i++ {
+		d.noteBindFallback(errors.New("no route to host"))
+	}
+	if d.bypassConsecFails != 1 || time.Until(d.bypassFallbackUntil) > bypassFallbackCooldown {
+		t.Fatalf("one outage seen by 8 requests must count once, got consecutive=%d, cooldown=%s", d.bypassConsecFails, time.Until(d.bypassFallbackUntil))
+	}
+	d.bypassFallbackUntil = time.Now().Add(-time.Second)
+	d.noteBindFallback(errors.New("no route to host"))
+	if d.bypassConsecFails != 2 {
+		t.Fatalf("a failure after the cooldown must count again, got consecutive=%d", d.bypassConsecFails)
 	}
 }

@@ -93,11 +93,17 @@ type Server struct {
 	usageMu    sync.RWMutex
 	usageCache map[string]profile.UsageSnapshot
 
-	mobileDocMu     sync.Mutex
+	mobileDocMu     sync.RWMutex
 	mobileDocReport host.DoctorReport
 	mobileDocAt     time.Time
 	mobileDocOpen   bool
 	mobileDocProf   string
+
+	autoHealMu       sync.RWMutex
+	autoHealStatus   AutoHealStatus
+	doctorSummary    *DoctorSummary
+	runDoctorFn      func(ctx context.Context, cfg *config.Config, gateSnap egress.GateSnapshot) host.DoctorReport
+	safeHealActionFn func(ctx context.Context, cfg *config.Config, act string) (string, error)
 
 	remoteMgr        *remote.Manager
 	cloudSync        *cloudsync.Manager
@@ -466,6 +472,7 @@ func (s *Server) Start(ctx context.Context) error {
 		s.goBG(s.selfUpdateCheckLoop)
 		s.goBG(s.networkWatchLoop)
 		s.goBG(s.cloudSyncLoop)
+		s.goBG(s.autoHealLoop)
 	}
 	if !s.customHome && os.Getenv("PEACECLAUDE_NO_SYS_PAC") == "" && s.cfg.ShouldAutoEnableBrowserPAC() {
 		s.goBG(func(context.Context) {
@@ -632,6 +639,11 @@ func (s *Server) probeLoop(ctx context.Context) {
 			curSnap := s.gate.Snapshot()
 			if curSnap.EffectiveTimezone != prevSnap.EffectiveTimezone || curSnap.EffectiveLanguage != prevSnap.EffectiveLanguage {
 				s.goBG(s.syncNativeBrowserShield)
+			}
+			if !prevSnap.Open && curSnap.Open {
+				s.goBG(func(bgCtx context.Context) {
+					s.runAutoHealPass(bgCtx, "gate_recovered")
+				})
 			}
 		}
 	}

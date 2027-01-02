@@ -143,21 +143,43 @@ function sliceFn(startMarker, endMarker, tweak) {
 const escCode = sliceFn('  const esc = (s) =>', '  // Unified 16px', (c) => c.replace('const esc =', 'var esc ='));
 const fmtBytesCode = sliceFn('  const fmtBytes = (n) =>', '  // --- Color Math Helpers ---', (c) => c.replace('const fmtBytes =', 'var fmtBytes ='));
 const humanLeakCode = sliceFn('  function humanLeakKind(kind)', '  function humanCaptureAction(action)');
+const shortDevCode = sliceFn('  function formatShortDeviceName(raw)', '  function leaseBadgeHTML(acct, opts)');
 const semverCode = sliceFn('  function compareSemverSimple(a, b)', '  function cliToolCardHTML(t)');
 const mdCode = sliceFn('  function renderInlineReleaseMd(escapedLine)', '  function compactHomePath(p)');
 
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext([escCode, fmtBytesCode, humanLeakCode, semverCode, mdCode].join('\n'), ctx);
+vm.runInContext([escCode, fmtBytesCode, humanLeakCode, shortDevCode, semverCode, mdCode].join('\n'), ctx);
 
 // fmtBytes
 if (!ctx.fmtBytes(17150.3 * 1024 * 1024).endsWith('GB')) throw new Error('fmtBytes GB failed');
 if (ctx.fmtBytes(512) !== '512 B') throw new Error('fmtBytes B failed');
 
-// humanLeak* & formatCaptureProto
+// formatShortDeviceName
+if (ctx.formatShortDeviceName('Michaels-MacBook-Pro-M1.local') !== 'Michaels-MacBook-Pro-M1') throw new Error('formatShortDeviceName .local failed');
+if (ctx.formatShortDeviceName('  office-mac.LAN ') !== 'office-mac') throw new Error('formatShortDeviceName .LAN failed');
+if (ctx.formatShortDeviceName('') !== '其他设备') throw new Error('formatShortDeviceName empty failed');
+
+// humanLeak*, humanLeakStory & formatCaptureProto
 if (ctx.humanLeakKind('blocked_failclosed')[0] !== '门禁熔断拦截') throw new Error('humanLeakKind failclosed failed');
+if (ctx.humanLeakKind('auto_peace_takeover')[0] !== '自动隔离接管') throw new Error('humanLeakKind auto_peace failed');
 if (ctx.humanLeakAction('block_failclosed') !== '已强制拦下') throw new Error('humanLeakAction block_failclosed failed');
-if (!ctx.humanLeakReason('fail-closed: initializing egress check').includes('未走本机直连')) throw new Error('humanLeakReason failed');
+if (ctx.humanLeakAction('auto-peace') !== '已自动切换隔离') throw new Error('humanLeakAction auto-peace failed');
+if (!ctx.humanLeakReason('fail-closed: initializing egress check').includes('未走本机直连')) throw new Error('humanLeakReason init failed');
+const timeoutReason = ctx.humanLeakReason('fail-closed: upstream probe failed: ipify: Get "https://api.ipify.org/": context deadline exceeded');
+if (!timeoutReason.includes('未走本机直连')) throw new Error('humanLeakReason timeout missing reassurance');
+for (const rawTok of ['context deadline exceeded', 'upstream probe failed', 'ipify.org']) {
+  if (timeoutReason.includes(rawTok)) throw new Error('humanLeakReason leaked raw stack token: ' + rawTok);
+}
+const telReason = ctx.humanLeakReason('blocked by telemetry shield');
+if (telReason.includes('telemetry shield') || !telReason.includes('隐私')) throw new Error('humanLeakReason telemetry failed: ' + telReason);
+const story = ctx.humanLeakStory({
+  kind: 'blocked_failclosed',
+  action: 'block_failclosed',
+  reason: 'fail-closed: upstream probe failed: ipify: Get "https://api.ipify.org/": context deadline exceeded',
+});
+if (story.tone !== 'safe' || !story.headline || !story.valueBadge || !story.nextStep) throw new Error('humanLeakStory incomplete');
+if (/context deadline exceeded|upstream probe failed|ipify\.org/i.test(JSON.stringify(story))) throw new Error('humanLeakStory leaked raw error');
 if (ctx.formatCaptureProto('CONNECT', 'CONNECT') !== 'HTTPS 隧道') throw new Error('formatCaptureProto CONNECT CONNECT failed');
 if (ctx.formatCaptureProto('SOCKS5', '') !== 'SOCKS5') throw new Error('formatCaptureProto SOCKS5 failed');
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -34,6 +35,10 @@ type Gateway struct {
 
 	connMu         sync.Mutex
 	protectedConns map[net.Conn]struct{}
+
+	dialFailMu      sync.Mutex
+	dialFailLast    time.Time
+	dialFailSkipped int
 }
 
 func NewGateway(cfg *config.Config, eng *policy.Engine, gate *egress.Gate, store *audit.Store) *Gateway {
@@ -317,6 +322,67 @@ func dialWithRetry(ctx context.Context, primary, backup *upstream.Dialer, target
 	return nil, firstErr
 }
 
+const (
+	dialFailureLogInterval = 10 * time.Second
+	clientGaveUpMinWait    = 3 * time.Second
+
+	// Hold a tunnel request through a short upstream stall instead of failing it early.
+	tunnelDialBudget = 20 * time.Second
+)
+
+// resetClient drops the client connection without an HTTP reply. Antigravity ends the whole agent
+// run when CONNECT is answered with 502 but retries when the connection breaks.
+func resetClient(w http.ResponseWriter) bool {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return false
+	}
+	c, _, err := hj.Hijack()
+	if err != nil {
+		return false
+	}
+	if l, ok := c.(interface{ SetLinger(int) error }); ok {
+		_ = l.SetLinger(0)
+	}
+	_ = c.Close()
+	return true
+}
+
+// logDialFailure records that the gate was open but the upstream could not be reached.
+// It is throttled because every client retries at once during an outage, and it omits the
+// target host because the daemon log is world-readable.
+func (g *Gateway) logDialFailure(ctx context.Context, targetAddr string, waited time.Duration, err error) {
+	note := ""
+	if errors.Is(ctx.Err(), context.Canceled) {
+		// A client that waited and then left is how an upstream stall looks from here; one that
+		// left at once says nothing about the upstream.
+		if waited < clientGaveUpMinWait {
+			return
+		}
+		note = ", client gave up"
+	}
+
+	g.dialFailMu.Lock()
+	now := time.Now()
+	if !g.dialFailLast.IsZero() && now.Sub(g.dialFailLast) < dialFailureLogInterval {
+		g.dialFailSkipped++
+		g.dialFailMu.Unlock()
+		return
+	}
+	if g.dialFailSkipped > 0 {
+		note += fmt.Sprintf(", %d more since %s", g.dialFailSkipped, g.dialFailLast.Format("15:04:05"))
+	}
+	g.dialFailLast = now
+	g.dialFailSkipped = 0
+	g.dialFailMu.Unlock()
+
+	msg := strings.ReplaceAll(err.Error(), targetAddr, "<target>")
+	if host, _, splitErr := net.SplitHostPort(targetAddr); splitErr == nil && host != "" {
+		msg = strings.ReplaceAll(msg, host, "<target>")
+	}
+	log.Printf("[upstream-dial] failed after %s (gate open, no direct fallback%s): %s", waited.Round(100*time.Millisecond), note, msg)
+}
+
 func (g *Gateway) dialTarget(ctx context.Context, dec policy.Decision, targetAddr string) (net.Conn, error) {
 	switch dec.Action {
 	case policy.ActionDirectLocal, policy.ActionDirectCorporate:
@@ -327,7 +393,12 @@ func (g *Gateway) dialTarget(ctx context.Context, dec policy.Decision, targetAdd
 		dialer := g.dialer
 		backup := g.backupDialer
 		g.mu.RUnlock()
-		return dialWithRetry(ctx, dialer, backup, targetAddr)
+		start := time.Now()
+		conn, err := dialWithRetry(ctx, dialer, backup, targetAddr)
+		if err != nil {
+			g.logDialFailure(ctx, targetAddr, time.Since(start), err)
+		}
+		return conn, err
 	default:
 		return nil, fmt.Errorf("blocked by policy (%s): %s", dec.Action, dec.Reason)
 	}
@@ -692,13 +763,15 @@ func (g *Gateway) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dialCtx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	dialCtx, cancel := context.WithTimeout(r.Context(), tunnelDialBudget)
 	upConn, err := g.dialTarget(dialCtx, dec, target)
 	cancel()
 	if err != nil {
-		w.Header().Set("X-PeaceGate-Block", "upstream-dial-error")
-		w.Header().Set("X-PeaceClaude-Block", "upstream-dial-error")
-		http.Error(w, fmt.Sprintf("peacegate upstream failed (fail-closed, no direct fallback): %v", err), http.StatusBadGateway)
+		if policy.ProductForHost(dec.Host) != "antigravity" || !resetClient(w) {
+			w.Header().Set("X-PeaceGate-Block", "upstream-dial-error")
+			w.Header().Set("X-PeaceClaude-Block", "upstream-dial-error")
+			http.Error(w, fmt.Sprintf("peacegate upstream failed (fail-closed, no direct fallback): %v", err), http.StatusBadGateway)
+		}
 		g.audit.RecordCapture(audit.CaptureRecord{
 			Protocol:       "CONNECT",
 			Method:         http.MethodConnect,
@@ -1237,7 +1310,7 @@ func (g *Gateway) handleSOCKS5Conn(conn net.Conn) {
 		return
 	}
 
-	dialCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	dialCtx, cancel := context.WithTimeout(context.Background(), tunnelDialBudget)
 	upConn, err := g.dialTarget(dialCtx, dec, target)
 	cancel()
 	if err != nil {

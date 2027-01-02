@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-v0.5.2-E57A54?style=flat-square" alt="Version v0.5.2" />
+  <img src="https://img.shields.io/badge/版本-v0.5.3-E57A54?style=flat-square" alt="Version v0.5.3" />
   <img src="https://img.shields.io/badge/全平台-macOS%20%7C%20Windows%20%7C%20Ubuntu%20%7C%20iOS-18181B?style=flat-square" alt="macOS Windows Ubuntu iOS" />
   <img src="https://img.shields.io/badge/资源占用-~18MB%20内存%20%7C%20零虚拟机-10B981?style=flat-square" alt="Zero VM ~18MB RAM" />
   <img src="https://img.shields.io/badge/浏览器检测-2%2F100%20LOW%20RISK-0D9488?style=flat-square" alt="2/100 Low Risk" />
@@ -35,7 +35,13 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 多产品账号身份识别、180 天长效免登与双机无感接力（v0.5.2 新上线）
+### 小白级安心交互重构、默认自动巡检自愈与弱网抗抖动拨号（v0.5.3 新上线）
+
+- **大白话 UX 全面重塑 + 双层渐进披露**：多账号待命行「他机活跃」重构为单行精致胶囊（去 `.local` 后缀、严防账号名塌陷、修复首屏未拉 `host_id` 误标本机）；隐私保护改为单路径「保存隐私保护」（`核心全开 7/7`）+ 可选「同时保护终端直接运行的 `claude`」勾选框，进阶开关与 Docker 命令折叠收纳；泄漏审计抽屉升级为「安心防护记录」暖心结论卡（对称 `1+2×2` 信息格、彻底屏蔽 Go 英文超时堆栈、原始 JSON 默认折叠）与累计拦截安心条；账号与多机同步页头升级为「● 自动双向同步已开启」胶囊 +「高级 ▾」下拉菜单，核心开关变动即自动保存。
+- **后台定期自动巡检修复（默认开启）**：守护进程每 3 分钟自动静默自愈（并在出口恢复放行时异步触发复检），通过严格白名单覆盖 `recheck_egress`、`enable_hardening`、`repair_browser_shields`、`enable_pac`、`repair_binaries`，绝不擅自弹管理员密码或解开手动紧急熔断；含连续 2 次失败 15 分钟冷却熔断与页头一键开关胶囊。左侧 `11/11` 角标由后台 `doctor_summary` 实时同步。
+- **弱网与企业 VPN 抗抖动引擎**：上线 **Hedged Dial 并发竞速拨号**，将 `en0` 物理网卡绑定超时从 `4.5s` 降至 `1.8s` 并引入 `30s → 2m → 5m → 10m` 指数退避冷却与 `5s` 日志节流，新增节流结构化 `[upstream-dial]` 断流诊断日志（全程坚守 Fail-Closed，绝不回退本机直连）。
+
+### 多产品账号身份识别、180 天长效免登与双机无感接力（v0.5.2）
 
 - **多产品账号中心 + 纯本地只读身份解析**：点击顶部矩阵卡片（**Claude** / **GPT·Codex** / **Antigravity** / **Cursor** / **Gemini CLI**）即可就地切换账号列表与产品详情。纯离线、零联网只读解析各产品真实昵称、邮箱、套餐徽章（`Pro` / `Ultra` / `Google AI Ultra 5x`）、登录方式与 Cursor 隐私模式，**绝不触碰任何 Token、API Key 或 Cookie 原文**；Antigravity 自动跨 `app_storage.json`、`token_usage_archive_v2.json` 与 `state.vscdb` 按时间新鲜度选举主账号，仅同邮箱互补，杜绝旧 IDE 账号串号污染。
 - **GitHub 180 天滚动续期 + 原地重登免重输同步密码**：完整接入 GitHub Device Flow `refresh_token` 自动续期（到期前 30 分钟静默刷新、401 透明重试、`0600` 原子落盘，无需 `client_secret`）；原地重新授权、指定导入本机 `gh` 账号（`gh auth token --user &lt;账号&gt;`，无 8 小时过期）或绑定长效 PAT 时，经云端 Canary 验签后自动保留本地 E2EE 派生密钥，**同账号同仓库永远无需重输同步密码**。
@@ -240,10 +246,10 @@ flowchart LR
 
 ### 桌面与服务端（macOS · Windows · Ubuntu Linux）
 
-前往 [**GitHub Releases (`v0.5.2`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
+前往 [**GitHub Releases (`v0.5.3`)**](https://github.com/ai-tricky-monkey/PeaceClaude/releases/latest) 下载离线包或一键脚本安装：
 
 - **macOS 通用版（同时支持 Apple Silicon 与 Intel，免 Go 编译环境）**：
-  - **DMG 图形安装 ([`PeaceClaude-v0.5.2-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
+  - **DMG 图形安装 ([`PeaceClaude-v0.5.3-macos-universal.dmg`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-macos-universal.dmg))**：将 **`PeaceClaude.app`** 拖入 `Applications`，再双击镜像内的 **`Install-PeaceClaude-CLI.command`** 安装命令行并启动后台服务。
   - **命令行一键安装（自动解析最新官方 Release）**：
     ```bash
     curl -fsSL https://ai-tricky-monkey.github.io/PeaceClaude/install.sh | bash
@@ -252,8 +258,8 @@ flowchart LR
     ```bash
     xattr -dr com.apple.quarantine /Applications/PeaceClaude.app ~/.local/bin/peaceclaude
     ```
-- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.2-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
-- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.2-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
+- **Windows 10 / 11 (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.3-windows-amd64.zip`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-windows-amd64.zip) 解压后运行 `peaceclaude.exe service install`。
+- **Ubuntu / Debian Linux (`amd64` / `arm64`)**：下载 [`PeaceClaude-v0.5.3-ubuntu-amd64.deb`](https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-ubuntu-amd64.deb)，执行 `sudo apt-get install -y` 后运行 `peaceclaude service install`。
 - **源码编译安装（需 Go 1.25+）**：
   ```bash
   chmod +x ./install.sh && ./install.sh

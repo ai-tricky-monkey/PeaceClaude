@@ -21,10 +21,13 @@ import (
 )
 
 const (
-	defaultMaxWarmIdle      = 4
-	warmConnMaxAge          = 18 * time.Second
-	bypassFallbackCooldown  = 30 * time.Second
-	physicalBindMaxTryDelay = 4500 * time.Millisecond
+	defaultMaxWarmIdle     = 4
+	warmConnMaxAge         = 18 * time.Second
+	bypassFallbackCooldown = 30 * time.Second
+	bypassFallbackLogGap   = 5 * time.Second
+	hedgeDelay             = 1200 * time.Millisecond
+	dialAttemptTimeout     = 6 * time.Second
+	maxDialsInFlight       = 4
 )
 
 type warmConn struct {
@@ -68,6 +71,10 @@ type Dialer struct {
 	lastBoundInterface  string
 	bypassFallbackUntil time.Time
 	bypassFallbackErr   string
+	bypassConsecFails   int
+	lastFallbackLogAt   time.Time
+
+	slowConnectLogged atomic.Int64
 }
 
 func FromConfig(cfg config.UpstreamConfig) *Dialer {
@@ -277,93 +284,209 @@ func isPhysicalBindStaleError(err error) bool {
 	return false
 }
 
-func (d *Dialer) dialBoundPhysicalTCP(ctx context.Context, iface string, budget time.Duration) (net.Conn, error) {
+func nextBypassFallbackCooldown(fails int) time.Duration {
+	switch {
+	case fails <= 1:
+		return bypassFallbackCooldown
+	case fails == 2:
+		return 4 * bypassFallbackCooldown // 2m
+	case fails == 3:
+		return 10 * bypassFallbackCooldown // 5m
+	default:
+		return 20 * bypassFallbackCooldown // 10m cap
+	}
+}
+
+func (d *Dialer) dialBoundPhysicalTCP(ctx context.Context, iface string) (net.Conn, error) {
 	ctrl := bindSocketToInterface(iface)
 	if ctrl == nil {
 		return nil, fmt.Errorf("interface %s unavailable", iface)
 	}
-	bindCtx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	nd := &net.Dialer{
-		Timeout:   budget,
-		KeepAlive: 15 * time.Second,
-		Control:   ctrl,
-	}
-	return nd.DialContext(bindCtx, "tcp", d.Address)
+	nd := &net.Dialer{KeepAlive: 15 * time.Second, Control: ctrl}
+	return nd.DialContext(ctx, "tcp", d.Address)
 }
 
+// hedgedDial starts one attempt and adds another every delay, with at most limit in flight, until
+// one connects or ctx ends. A healthy upstream answers before the first delay and so gets exactly
+// one connection. During a stall each attempt is abandoned after life, because a fresh connection
+// gets through sooner after recovery than an old one waiting for its next SYN retransmission.
+func hedgedDial(ctx context.Context, limit int, delay, life time.Duration, dial func(ctx context.Context, n int) (net.Conn, error)) (net.Conn, error) {
+	type result struct {
+		conn net.Conn
+		err  error
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan result, limit)
+	started, pending := 0, 0
+	launch := func() {
+		n := started
+		started++
+		pending++
+		go func() {
+			attemptCtx, done := context.WithTimeout(ctx, life)
+			defer done()
+			conn, err := dial(attemptCtx, n)
+			results <- result{conn, err}
+		}()
+	}
+	closeLosers := func() {
+		go func(losers int) {
+			for ; losers > 0; losers-- {
+				if late := <-results; late.conn != nil {
+					_ = late.conn.Close()
+				}
+			}
+		}(pending)
+	}
+	launch()
+	ticker := time.NewTicker(delay)
+	defer ticker.Stop()
+	var lastErr error
+	for {
+		select {
+		case r := <-results:
+			pending--
+			if r.err == nil {
+				closeLosers()
+				return r.conn, nil
+			}
+			lastErr = r.err
+			if pending > 0 || isStallError(r.err) {
+				continue
+			}
+			// A definite answer such as "refused" will not change by waiting: one more try only.
+			if started >= 2 || ctx.Err() != nil {
+				return nil, r.err
+			}
+			launch()
+		case <-ticker.C:
+			if pending < limit && ctx.Err() == nil {
+				launch()
+			}
+		case <-ctx.Done():
+			closeLosers()
+			if lastErr == nil {
+				lastErr = ctx.Err()
+			}
+			return nil, lastErr
+		}
+	}
+}
+
+// isStallError reports errors that a later attempt may not hit: no answer, or a network that is
+// briefly away (for example while Wi-Fi reconnects).
+func isStallError(err error) bool {
+	var ne net.Error
+	return (errors.As(err, &ne) && ne.Timeout()) || isPhysicalBindStaleError(err)
+}
+
+// dialUpstreamTCP connects to the configured upstream address and nothing else. With BypassVPN it
+// prefers the physical interface and tries the system default route when that interface reports an
+// error, or on every third attempt while the interface gives no answer.
 func (d *Dialer) dialUpstreamTCP(ctx context.Context, timeout time.Duration) (net.Conn, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
-	canBind := d.BypassVPN &&
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	d.routeMu.RLock()
+	inFallback := !d.bypassFallbackUntil.IsZero() && time.Now().Before(d.bypassFallbackUntil)
+	d.routeMu.RUnlock()
+	canBind := d.BypassVPN && !inFallback &&
 		(d.Mode == "direct-http" || d.Mode == "direct-socks5") &&
 		!isLoopbackOrPrivateHost(d.Address)
 
-	if canBind {
-		d.routeMu.RLock()
-		inFallback := !d.bypassFallbackUntil.IsZero() && time.Now().Before(d.bypassFallbackUntil)
-		d.routeMu.RUnlock()
-
-		if !inFallback {
-			if iface := d.resolveTargetInterface(); iface != "" {
-				if bindSocketToInterface(iface) != nil {
-					bindBudget := timeout
-					if bindBudget > physicalBindMaxTryDelay {
-						bindBudget = physicalBindMaxTryDelay
+	var mu sync.Mutex
+	var boundErr error
+	begin := time.Now()
+	conn, err := hedgedDial(ctx, maxDialsInFlight, hedgeDelay, dialAttemptTimeout, func(ctx context.Context, n int) (net.Conn, error) {
+		mu.Lock()
+		bindErr := boundErr
+		mu.Unlock()
+		if canBind && bindErr == nil && n%3 != 2 {
+			if iface := d.resolveTargetInterface(); iface != "" && bindSocketToInterface(iface) != nil {
+				c, err := d.dialBoundPhysicalTCP(ctx, iface)
+				if err != nil && ctx.Err() == nil && isPhysicalBindStaleError(err) && strings.TrimSpace(d.OutboundInterface) == "" {
+					InvalidatePhysicalInterfaceCache()
+					if fresh := d.resolveTargetInterface(); fresh != "" && fresh != iface {
+						iface = fresh
+						c, err = d.dialBoundPhysicalTCP(ctx, iface)
 					}
-					conn, bindErr := d.dialBoundPhysicalTCP(ctx, iface, bindBudget)
-					if bindErr != nil && ctx.Err() == nil && isPhysicalBindStaleError(bindErr) && strings.TrimSpace(d.OutboundInterface) == "" {
-						InvalidatePhysicalInterfaceCache()
-						if newIface := d.resolveTargetInterface(); newIface != "" && newIface != iface {
-							if conn2, err2 := d.dialBoundPhysicalTCP(ctx, newIface, bindBudget); err2 == nil {
-								iface = newIface
-								conn = conn2
-								bindErr = nil
-							} else {
-								iface = newIface
-								bindErr = err2
-							}
-						}
-					}
-					if bindErr == nil {
-						d.routeMu.Lock()
-						d.lastBoundInterface = iface
-						d.bypassFallbackUntil = time.Time{}
-						d.bypassFallbackErr = ""
-						d.routeMu.Unlock()
-						return conn, nil
-					}
-					if ctx.Err() == nil {
-						// Automatic seamless fallback to system default routing if physical bind failed.
-						fbDialer := &net.Dialer{
-							Timeout:   timeout,
-							KeepAlive: 15 * time.Second,
-						}
-						if fbConn, fbErr := fbDialer.DialContext(ctx, "tcp", d.Address); fbErr == nil {
-							d.routeMu.Lock()
-							d.bypassFallbackUntil = time.Now().Add(bypassFallbackCooldown)
-							d.bypassFallbackErr = bindErr.Error()
-							d.routeMu.Unlock()
-							log.Printf("[upstream-route] physical interface %s bind failed (%v); fell back to system default route for %s", iface, bindErr, bypassFallbackCooldown)
-							return fbConn, nil
-						}
-					}
-					return nil, fmt.Errorf("connect upstream %s via %s: %w", d.Address, iface, bindErr)
 				}
+				if err != nil {
+					err = fmt.Errorf("connect upstream %s via %s: %w", d.Address, iface, err)
+					if ctx.Err() == nil {
+						mu.Lock()
+						boundErr = err
+						mu.Unlock()
+					}
+					return nil, err
+				}
+				d.routeMu.Lock()
+				d.lastBoundInterface = iface
+				d.bypassFallbackUntil = time.Time{}
+				d.bypassFallbackErr = ""
+				d.bypassConsecFails = 0
+				d.routeMu.Unlock()
+				return c, nil
 			}
 		}
+		nd := &net.Dialer{KeepAlive: 15 * time.Second}
+		c, err := nd.DialContext(ctx, "tcp", d.Address)
+		if err != nil {
+			return nil, fmt.Errorf("connect upstream %s: %w", d.Address, err)
+		}
+		return c, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	nd := &net.Dialer{
-		Timeout:   timeout,
-		KeepAlive: 15 * time.Second,
-	}
-	conn, err := nd.DialContext(ctx, "tcp", d.Address)
-	if err != nil {
-		return nil, fmt.Errorf("connect upstream %s: %w", d.Address, err)
+	mu.Lock()
+	bindErr := boundErr
+	mu.Unlock()
+	if bindErr != nil {
+		d.noteBindFallback(bindErr)
+	} else if waited := time.Since(begin); waited > 2*hedgeDelay {
+		d.logSlowConnect(waited)
 	}
 	return conn, nil
+}
+
+// noteBindFallback keeps dials on the system default route for a while, longer each time the
+// physical interface fails again. Requests that fail together count as one failure.
+func (d *Dialer) noteBindFallback(bindErr error) {
+	now := time.Now()
+	d.routeMu.Lock()
+	if now.Before(d.bypassFallbackUntil) {
+		d.routeMu.Unlock()
+		return
+	}
+	d.bypassConsecFails++
+	fails := d.bypassConsecFails
+	cooldown := nextBypassFallbackCooldown(fails)
+	d.bypassFallbackUntil = now.Add(cooldown)
+	d.bypassFallbackErr = bindErr.Error()
+	shouldLog := now.Sub(d.lastFallbackLogAt) >= bypassFallbackLogGap
+	if shouldLog {
+		d.lastFallbackLogAt = now
+	}
+	d.routeMu.Unlock()
+	if shouldLog {
+		log.Printf("[upstream-route] %v; fell back to system default route for %s (consecutive=%d)", bindErr, cooldown, fails)
+	}
+}
+
+// logSlowConnect leaves a trace of stalls that the extra attempts absorbed, at most every 10s.
+func (d *Dialer) logSlowConnect(waited time.Duration) {
+	now := time.Now().UnixNano()
+	last := d.slowConnectLogged.Load()
+	if now-last < int64(10*time.Second) || !d.slowConnectLogged.CompareAndSwap(last, now) {
+		return
+	}
+	log.Printf("[upstream-dial] upstream answered only after %s", waited.Round(100*time.Millisecond))
 }
 
 // ProbeSOCKS5Support checks once whether a direct-http dual-protocol upstream also speaks SOCKS5
@@ -516,6 +639,8 @@ func (d *Dialer) OnNetworkChange(reason string) {
 	d.lastBoundInterface = ""
 	d.bypassFallbackUntil = time.Time{}
 	d.bypassFallbackErr = ""
+	d.bypassConsecFails = 0
+	d.lastFallbackLogAt = time.Time{}
 	d.routeMu.Unlock()
 	d.DrainPool()
 }

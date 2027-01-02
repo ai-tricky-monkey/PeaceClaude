@@ -176,7 +176,15 @@ type ShieldConfig struct {
 	// EnabledProviderPacks lists built-in AI provider domain packs routed via the static-IP gate
 	// ("claude" is always on; others: "openai", "antigravity", "gemini", "cursor").
 	EnabledProviderPacks []string                `json:"enabled_provider_packs,omitempty"`
+	AutoHeal             *bool                   `json:"auto_heal,omitempty"`
 	ClaudeCodePrivacy    ClaudeCodePrivacyConfig `json:"claude_code_privacy"`
+}
+
+func (c *Config) ShouldAutoHeal() bool {
+	if c == nil || c.Shield.AutoHeal == nil {
+		return true
+	}
+	return *c.Shield.AutoHeal
 }
 
 // IntegrationsConfig controls PeaceGate workbench integrations (Orca / T3 Code / Claude CLI).
@@ -622,6 +630,7 @@ func defaultClaudeDesktopPath() string {
 
 func Default() *Config {
 	expectedIP := detectExpectedIPFromHost()
+	autoHeal := true
 	return &Config{
 		Version:       CurrentVersion,
 		ActiveProfile: "default",
@@ -670,6 +679,7 @@ func Default() *Config {
 			ExtraBlockedDomains:  []string{},
 			ExtraClaudeDomains:   []string{},
 			EnabledProviderPacks: []string{"claude"},
+			AutoHeal:             &autoHeal,
 		},
 		Rules: RulesConfig{
 			SharedEnabled: true,

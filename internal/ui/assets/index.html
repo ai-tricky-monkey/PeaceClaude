@@ -511,13 +511,19 @@
             <h1>安全检测与分诊</h1>
             <p class="muted">核验出口约束、DNS、时区语言、Fail-Closed 门禁、UDP/IPv6 与静态 IP 一致性，每项风险均支持直接一键修复</p>
           </div>
-          <div class="btn-row">
+          <div class="btn-row security-head-actions">
+            <button class="auto-heal-pill" id="btn-toggle-auto-heal" type="button" title="默认开启：后台每 3 分钟自动巡检并静默修复安全配置、浏览器护盾、PAC 与出口通道；涉及管理员密码或手动紧急熔断的项绝不擅自操作">
+              <span class="dot" aria-hidden="true"></span>
+              <span id="auto-heal-pill-text">自动巡检修复已开启</span>
+            </button>
             <button class="btn btn-ghost btn-sm" id="btn-copy-report" type="button">复制报告</button>
             <button class="btn btn-secondary btn-sm" id="btn-pause-recheck" type="button">暂停并重检</button>
             <button class="btn btn-secondary btn-sm" id="btn-fix-all-doctor" type="button" disabled>检测中…</button>
             <button class="btn btn-primary btn-sm" id="btn-run-doctor" type="button">运行全部 11 项检测</button>
           </div>
         </div>
+
+        <div class="auto-heal-banner hidden" id="security-auto-heal-banner"></div>
 
         <div class="grid-4">
           <div class="card kpi-card">
@@ -526,19 +532,19 @@
             <div class="kpi-sub">经已校验静态 IP 转发</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-label">Fail-Closed 熔断拦截</div>
+            <div class="kpi-label">断网防裸连拦截</div>
             <div class="kpi-value" id="kpi-blocked-fc">0</div>
-            <div class="kpi-sub">异常即拒绝，无直连回退</div>
+            <div class="kpi-sub">线路异常瞬间落闸，绝不走本机直连</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-label">遥测屏蔽盾拦截</div>
+            <div class="kpi-label">隐私追踪已拦截</div>
             <div class="kpi-value" id="kpi-blocked-tel">0</div>
-            <div class="kpi-sub">Sentry / Statsig / Segment</div>
+            <div class="kpi-sub">静默挡下后台统计与埋点上报</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-label">宿主机直连告警</div>
+            <div class="kpi-label">异常绕过直连</div>
             <div class="kpi-value" id="kpi-direct-leaks">0</div>
-            <div class="kpi-sub">lsof 扫描 Anthropic CIDR</div>
+            <div class="kpi-sub">实时巡检是否有绕过保护的连接</div>
           </div>
         </div>
 
@@ -623,98 +629,129 @@
           <div class="card" id="card-claude-privacy">
             <div class="card-head">
               <div>
-                <h2>Claude Code 隐私开关矩阵</h2>
-                <p class="muted">自动同步到全部隔离档案的 <code>settings.json</code> 与 CLI 启动环境；关闭项会直接删除键，绝不写 <code>"0"</code></p>
+                <h2>Claude 隐私与防上报保护</h2>
+                <p class="muted">核心防追踪默认开启，按需勾选后点击保存即生效</p>
               </div>
               <span class="status-tag pass" id="privacy-matrix-tag">—</span>
+            </div>
+            <div class="privacy-health-banner" id="privacy-health-banner">
+              <span class="status-dot ok" aria-hidden="true"></span>
+              <span id="privacy-sync-summary">等待读取隔离账号保护状态…</span>
             </div>
             <div class="privacy-switch-list">
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-disable-telemetry" checked />
                 <div>
-                  <strong>关闭使用统计与遥测（<code>DISABLE_TELEMETRY</code> / <code>DO_NOT_TRACK</code>）</strong>
-                  <small class="muted">停用 CLI 使用事件统计与行为上报</small>
+                  <strong>关闭使用统计与遥测</strong>
+                  <small class="muted">不上报日常使用习惯与行为统计</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-disable-error" checked />
                 <div>
-                  <strong>关闭错误崩溃上报（<code>DISABLE_ERROR_REPORTING</code>）</strong>
-                  <small class="muted">防止本地异常堆栈与环境信息上传</small>
+                  <strong>关闭错误崩溃上报</strong>
+                  <small class="muted">本地报错时不上传目录路径与堆栈详情</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-disable-survey" checked />
                 <div>
-                  <strong>关闭满意度调查弹窗（<code>CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY</code>）</strong>
-                  <small class="muted">静默工作流，不再弹出评分与反馈收集</small>
+                  <strong>关闭满意度评分弹窗</strong>
+                  <small class="muted">专注工作流，不再弹出问卷与打分提示</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-disable-feedback" checked />
                 <div>
-                  <strong>禁用 <code>/feedback</code> 诊断命令（<code>DISABLE_FEEDBACK_COMMAND</code>）</strong>
-                  <small class="muted">避免误触将诊断上下文发送至远端</small>
+                  <strong>禁用 <code>/feedback</code> 诊断上报</strong>
+                  <small class="muted">避免误输入命令把本地诊断上下文传到远端</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-disable-bug" checked />
                 <div>
-                  <strong>禁用 <code>/bug</code> 报告命令（<code>DISABLE_BUG_COMMAND</code>）</strong>
-                  <small class="muted">阻断命令主动打包并上报对话/环境调试数据</small>
+                  <strong>禁用 <code>/bug</code> 报告上报</strong>
+                  <small class="muted">防止误触发打包上传对话与环境调试信息</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-strip-host-fp" checked />
                 <div>
-                  <strong>自动剥离宿主环境特征变量</strong>
-                  <small class="muted">启动隔离 CLI 时过滤 <code>VSCODE_*</code>、<code>CURSOR_*</code>、<code>TERM_PROGRAM*</code>、<code>GITHUB_*</code>、<code>CI</code>、<code>SSH_*</code>、<code>JETBRAINS_*</code>、<code>ZED_*</code>、<code>SWE_BENCH_*</code> 等变量（保留 <code>TERM</code> 不影响终端显示）</small>
+                  <strong>自动隐藏宿主开发工具特征</strong>
+                  <small class="muted">启动 CLI 时自动擦除 IDE / CI / SSH 等环境变量（保留终端颜色与显示）</small>
                 </div>
               </label>
               <label class="privacy-switch-row">
                 <input type="checkbox" id="priv-deny-sensitive" checked />
                 <div>
-                  <strong>敏感文件读取黑名单（<code>permissions.deny</code>）</strong>
-                  <small class="muted">禁读 <code>.env</code> / <code>.env.*</code> / <code>**/*.pem</code> / <code>**/*.key</code> / <code>**/*secret*</code> / <code>~/.ssh/**</code> / <code>~/.aws/**</code> / <code>~/.gnupg/**</code> / <code>~/.kube/**</code>（拦截内置文件工具读取；阻断 Bash 命令读取请配合下方 Docker 隔离启动）</small>
-                </div>
-              </label>
-              <label class="privacy-switch-row warn-row">
-                <input type="checkbox" id="priv-disable-autoupdater" />
-                <div>
-                  <strong>关闭 CLI 后台自动更新检查（<code>DISABLE_AUTOUPDATER</code>）</strong>
-                  <small class="muted">可选：开启后停用启动与后台自动检查更新，改为手动升级</small>
-                </div>
-              </label>
-              <label class="privacy-switch-row warn-row">
-                <input type="checkbox" id="priv-disable-nonessential" />
-                <div>
-                  <strong>停用一切非必要后台联网（<code>CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC</code>）</strong>
-                  <small class="muted">注意：这是总闸，开启后会同时停用 Claude Code CLI 自动更新与远程控制</small>
+                  <strong>敏感密钥文件禁读黑名单</strong>
+                  <small class="muted">自动拦住 Claude 读取 <code>.env</code>、SSH 私钥、云账号凭证等高危文件</small>
                 </div>
               </label>
             </div>
-            <div class="btn-row" style="margin-top:14px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span class="muted" id="privacy-sync-summary" style="font-size:12px;">等待读取档案同步状态…</span>
-              <div class="btn-row" style="gap:8px;">
-                <button class="btn btn-secondary btn-sm" id="btn-sync-host-privacy" type="button">同步到宿主 ~/.claude</button>
-                <button class="btn btn-primary btn-sm" id="btn-save-claude-privacy" type="button">保存并同步到全部档案</button>
+
+            <div class="privacy-action-panel">
+              <div class="privacy-host-opt">
+                <label class="privacy-host-opt-label">
+                  <input type="checkbox" id="priv-also-sync-host" />
+                  <div>
+                    <strong>同时保护终端直接运行的 <code>claude</code> 命令 <span class="rec-pill">推荐</span></strong>
+                    <small class="muted" id="privacy-host-summary">正在读取本机终端 ~/.claude 保护状态…</small>
+                  </div>
+                </label>
+              </div>
+              <div class="privacy-primary-bar">
+                <span class="muted" id="privacy-save-hint" style="font-size:12px;">将立即同步到全部隔离账号</span>
+                <button class="btn btn-primary btn-sm" id="btn-save-claude-privacy" type="button">保存隐私保护</button>
               </div>
             </div>
-            <div class="muted" id="privacy-host-summary" style="font-size:11.5px; margin-top:6px;">等待读取宿主 ~/.claude/settings.json 状态…</div>
-            <div class="section-sep">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-                <div class="small-label" style="margin-bottom:0;">高敏仓库 Docker 隔离启动命令（仅挂载当前项目目录，不挂宿主机 <code>$HOME</code>）</div>
-                <button class="btn btn-secondary btn-sm" id="btn-copy-docker-cmd" type="button">复制命令</button>
+
+            <details class="tech-details" id="privacy-advanced-details">
+              <summary>进阶联网控制与技术细节（自动更新 · 非必要联网总闸 · 宿主独立同步）</summary>
+              <div class="tech-details-body">
+                <div class="privacy-switch-list">
+                  <label class="privacy-switch-row warn-row">
+                    <input type="checkbox" id="priv-disable-autoupdater" />
+                    <div>
+                      <strong>关闭 CLI 后台自动更新检查（<code>DISABLE_AUTOUPDATER</code>）</strong>
+                      <small class="muted">可选：开启后停用启动与后台自动检查更新，改为手动升级</small>
+                    </div>
+                  </label>
+                  <label class="privacy-switch-row warn-row">
+                    <input type="checkbox" id="priv-disable-nonessential" />
+                    <div>
+                      <strong>停用一切非必要后台联网（<code>CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC</code>）</strong>
+                      <small class="muted">注意：这是总闸，开启后会同时停用 CLI 自动更新与远程控制；一般用户不建议开启</small>
+                    </div>
+                  </label>
+                </div>
+                <p class="tech-details-note">
+                  技术说明：对应写入 <code>DISABLE_TELEMETRY</code>、<code>DO_NOT_TRACK</code>、<code>DISABLE_ERROR_REPORTING</code>、<code>CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY</code>、<code>DISABLE_FEEDBACK_COMMAND</code>、<code>DISABLE_BUG_COMMAND</code> 及 11 条 <code>permissions.deny</code> 黑名单；关闭项直接删除键，绝不写 <code>"0"</code>。宿主同步采用增量合并，完整保留原有代理与 <code>defaultMode</code>。
+                </p>
+                <div class="tech-details-actions">
+                  <span class="muted" style="font-size:11.5px;">如需仅更新本机终端 <code>~/.claude/settings.json</code>，可单独点击：</span>
+                  <button class="btn btn-secondary btn-sm" id="btn-sync-host-privacy" type="button">单独同步到宿主 ~/.claude/settings.json</button>
+                </div>
               </div>
-              <pre class="code-box" id="privacy-docker-cmd">等待生成隔离命令…</pre>
-            </div>
+            </details>
+
+            <details class="tech-details" id="privacy-docker-details">
+              <summary>高级隔离：高敏仓库 Docker 容器启动命令（可选）</summary>
+              <div class="tech-details-body">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                  <span class="muted" style="font-size:12px;">仅挂载当前项目目录，不挂宿主机 <code>$HOME</code>；可配合禁读黑名单阻断 Bash 命令读取</span>
+                  <button class="btn btn-secondary btn-sm" id="btn-copy-docker-cmd" type="button">复制命令</button>
+                </div>
+                <pre class="code-box" id="privacy-docker-cmd">等待生成隔离命令…</pre>
+              </div>
+            </details>
           </div>
 
           <div class="card" id="card-exposure-radar">
             <div class="card-head">
               <div>
                 <h2>设备与隐私暴露面透视（只读自检）</h2>
-                <p class="muted">基于公开风控调研做零侵入核查，如实区分「已保护」「需关注」与「诚实边界」</p>
+                <p class="muted">零侵入核查本机状态，如实标注已保护项、需关注项与系统边界</p>
               </div>
               <button class="btn btn-secondary btn-sm" id="btn-refresh-exposure" type="button">重新扫描</button>
             </div>
@@ -741,6 +778,7 @@
           </div>
         </div>
         <div class="card">
+          <div class="leaks-value-strip hidden" id="leaks-value-strip"></div>
           <div class="filter-pill-bar" id="leaks-product-filters"></div>
           <div id="host-sockets-banner" class="host-sockets-banner hidden"></div>
           <div class="table-wrap">
@@ -1069,10 +1107,26 @@
             <h1>账号与多机同步</h1>
             <p class="muted" id="cloud-summary-line">使用 GitHub 账号与本人私有仓库零后端加密同步多机 Profile、应用层指纹与静态出口</p>
           </div>
-          <div class="btn-row">
-            <button class="btn btn-secondary btn-sm hidden" id="btn-cloud-push" type="button">仅推送</button>
-            <button class="btn btn-secondary btn-sm hidden" id="btn-cloud-pull" type="button">仅拉取</button>
+          <div class="btn-row cloud-head-actions">
+            <span class="cloud-auto-pill hidden" id="cloud-auto-pill" title="每 5 分钟及切号时自动在多台设备间双向同步，无需手动干预">
+              <span class="dot" aria-hidden="true"></span>
+              <span id="cloud-auto-pill-text">自动双向同步已开启</span>
+            </span>
             <button class="btn btn-primary btn-sm hidden" id="btn-cloud-sync-now" type="button">立即同步</button>
+            <div class="cloud-adv-menu hidden" id="cloud-adv-menu-wrap">
+              <button class="btn btn-secondary btn-sm" id="btn-cloud-adv-menu" type="button" aria-haspopup="menu" aria-expanded="false">高级 ▾</button>
+              <div class="cloud-adv-menu-pop hidden" id="cloud-adv-menu-pop" role="menu">
+                <button class="cloud-adv-menu-item" id="btn-cloud-push" type="button" role="menuitem">
+                  <strong>仅推送到云端</strong>
+                  <small>以本机配置为准更新私有仓库</small>
+                </button>
+                <button class="cloud-adv-menu-item" id="btn-cloud-pull" type="button" role="menuitem">
+                  <strong>仅从云端拉取</strong>
+                  <small>拉取其他设备的最新状态到本机</small>
+                </button>
+                <div class="cloud-adv-menu-foot">日常直接依赖自动双向同步即可</div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1212,8 +1266,8 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h2>E2EE 加密保险箱与同步范围</h2>
-                <p class="muted">PBKDF2-SHA256 (600,000 次) + AES-256-GCM 本地端到端加密</p>
+                <h2>安全同步与多机接力</h2>
+                <p class="muted">敏感凭据先在本机加密再存入私有库，连 GitHub 也无法读取明文</p>
               </div>
               <span class="status-tag muted-tag" id="cloud-vault-tag">未解锁</span>
             </div>
@@ -1226,7 +1280,7 @@
               <div class="btn-row" style="justify-content:space-between; flex-wrap:wrap;">
                 <label class="switch-label" style="color:var(--text);">
                   <input type="checkbox" id="cloud-vault-persist" checked />
-                  <span>在本机 0600 配置文件记住派生密钥</span>
+                  <span>在本机安全记住密钥（重启免重输）</span>
                 </label>
                 <button class="btn btn-primary btn-sm" id="btn-cloud-vault-unlock" type="button">解锁保险箱</button>
               </div>
@@ -1235,50 +1289,69 @@
             <div id="cloud-vault-unlocked-box" class="hidden">
               <div class="cloud-unlocked-row">
                 <span class="status-dot ok"></span>
-                <span id="cloud-vault-unlocked-text" style="flex:1;">保险箱已解锁，可加密同步代理账密与 CLI 凭据</span>
+                <span id="cloud-vault-unlocked-text" style="flex:1;">加密同步已就绪 · 已在本机安全记住密钥，重启免再输密码</span>
                 <button class="btn btn-ghost btn-sm" id="btn-cloud-vault-lock" type="button">锁定</button>
               </div>
             </div>
 
             <div class="section-sep" style="margin-top:14px;">
-              <div class="cloud-toggle-list">
-                <label class="switch-label" style="color:var(--text);">
+              <div class="cloud-core-switches">
+                <label class="privacy-switch-row">
                   <input type="checkbox" id="cfg-cloud-auto" checked />
-                  <span>后台自动同步（每 5 分钟及切号时刷新租约）</span>
+                  <div>
+                    <strong>后台自动双向同步</strong>
+                    <small class="muted">每 5 分钟及切号时自动同步，无需手动推拉</small>
+                  </div>
                 </label>
-                <label class="switch-label" style="color:var(--text);">
-                  <input type="checkbox" id="cfg-cloud-upstream" checked />
-                  <span>同步上游静态代理配置与账密（E2EE 加密）</span>
-                </label>
-                <label class="switch-label" style="color:var(--text);">
-                  <input type="checkbox" id="cfg-cloud-cli" checked />
-                  <span>同步 Claude CLI OAuth 凭据（E2EE 加密）</span>
-                </label>
-                <label class="switch-label" style="color:var(--text);">
-                  <input type="checkbox" id="cfg-cloud-rules" checked />
-                  <span>同步共享规则文本文件（shared-rules/）</span>
-                </label>
-                <label class="switch-label" style="color:var(--text);">
-                  <input type="checkbox" id="cfg-cloud-proxy" checked />
-                  <span>优先复用 PeaceClaude 代理访问 GitHub（不通时直连）</span>
-                </label>
-                <label class="switch-label" style="color:var(--text);">
+                <label class="privacy-switch-row">
                   <input type="checkbox" id="cfg-cloud-auto-handoff" checked />
-                  <span>无感双机接力（启动或切号时自动接管租约）</span>
+                  <div>
+                    <strong>多台电脑无感无缝接力</strong>
+                    <small class="muted">换到这台电脑使用 Claude 时自动接管，不再报占线</small>
+                  </div>
                 </label>
-                <label class="switch-label" style="color:var(--text);">
+                <label class="privacy-switch-row">
                   <input type="checkbox" id="cfg-cloud-auto-yield" checked />
-                  <span>他机接管时自动让出本机同账号 Desktop（防双机并发）</span>
+                  <div>
+                    <strong>防两台电脑同时在线撞车</strong>
+                    <small class="muted">另一台电脑开始使用时，本机同账号 Desktop 自动静默让出</small>
+                  </div>
                 </label>
               </div>
               <div class="cloud-tip-banner hidden" id="cloud-multi-mac-cli-tip">
-                <span>检测到多台设备：建议关闭 CLI OAuth 凭据同步，让各 Mac 在同静态 IP 下各自独立登录一次 CLI，避免 refresh token 轮换撞车。</span>
-                <button class="btn btn-secondary btn-sm" id="btn-cloud-preset-dual-mac" type="button">一键设为双机独立 CLI</button>
+                <span>检测到你有两台电脑：建议设为「双机独立 CLI」，让各台 Mac 各自保持独立登录，避免 CLI 登录态互相顶掉。</span>
+                <button class="btn btn-secondary btn-sm" id="btn-cloud-preset-dual-mac" type="button">一键优化双机 CLI</button>
               </div>
-              <div class="btn-row" style="margin-top:12px; justify-content:space-between;">
-                <span class="muted" style="font-size:12px;">边界：Desktop/浏览器 Cookies 绑定本机钥匙串，绝不上传云端。</span>
-                <button class="btn btn-secondary btn-sm" id="btn-cloud-save-policy" type="button">保存策略</button>
-              </div>
+              <div class="cloud-autosave-note muted">开关变动后会自动保存并即时生效</div>
+              <details class="tech-details" id="cloud-policy-advanced">
+                <summary>高级同步内容与端到端加密细节（代理账密 · CLI 凭据 · 共享规则 · 加密算法）</summary>
+                <div class="tech-details-body">
+                  <div class="cloud-toggle-list">
+                    <label class="switch-label" style="color:var(--text);">
+                      <input type="checkbox" id="cfg-cloud-upstream" checked />
+                      <span>同步上游静态代理配置与账密（E2EE 加密）</span>
+                    </label>
+                    <label class="switch-label" style="color:var(--text);">
+                      <input type="checkbox" id="cfg-cloud-cli" checked />
+                      <span>同步 Claude CLI OAuth 凭据（E2EE 加密）</span>
+                    </label>
+                    <label class="switch-label" style="color:var(--text);">
+                      <input type="checkbox" id="cfg-cloud-rules" checked />
+                      <span>同步共享规则文本文件（<code>shared-rules/</code>）</span>
+                    </label>
+                    <label class="switch-label" style="color:var(--text);">
+                      <input type="checkbox" id="cfg-cloud-proxy" checked />
+                      <span>优先复用 PeaceClaude 代理访问 GitHub（不通时直连）</span>
+                    </label>
+                  </div>
+                  <p class="tech-details-note">
+                    加密边界：采用 <code>PBKDF2-SHA256 (600,000 次) + AES-256-GCM</code> 本地端到端加密，派生密钥仅以 <code>0600</code> 权限保存在本机；Desktop 与浏览器 Cookies 绑定本机钥匙串，绝不上传云端。
+                  </p>
+                  <div class="btn-row" style="justify-content:flex-end;">
+                    <button class="btn btn-secondary btn-sm" id="btn-cloud-save-policy" type="button">手动保存高级策略</button>
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
         </div>

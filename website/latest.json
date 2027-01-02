@@ -1,17 +1,17 @@
 {
-  "tag_name": "v0.5.2",
+  "tag_name": "v0.5.3",
   "assets": [
     {
-      "name": "PeaceClaude-v0.5.2-macos-universal.dmg",
-      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-macos-universal.dmg"
+      "name": "PeaceClaude-v0.5.3-macos-universal.dmg",
+      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-macos-universal.dmg"
     },
     {
-      "name": "PeaceClaude-v0.5.2-windows-amd64.zip",
-      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-windows-amd64.zip"
+      "name": "PeaceClaude-v0.5.3-windows-amd64.zip",
+      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-windows-amd64.zip"
     },
     {
-      "name": "PeaceClaude-v0.5.2-ubuntu-amd64.deb",
-      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.2/PeaceClaude-v0.5.2-ubuntu-amd64.deb"
+      "name": "PeaceClaude-v0.5.3-ubuntu-amd64.deb",
+      "browser_download_url": "https://github.com/ai-tricky-monkey/PeaceClaude/releases/download/v0.5.3/PeaceClaude-v0.5.3-ubuntu-amd64.deb"
     }
   ]
 }
